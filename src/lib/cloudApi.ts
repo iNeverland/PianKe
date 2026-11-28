@@ -24,6 +24,7 @@ interface Snapshot {
 const SNAPSHOT_TTL_MS = 60_000;
 const FILE_TOKEN_TTL_MS = 4 * 60_000;
 const SCREENSHOT_CACHE_TTL_MS = 60_000;
+const DIARY_MERGE_WINDOW_MS = 4 * 60 * 60 * 1000;
 // 云端缩略图尺寸：卡片优先使用 PocketBase 已预生成的尺寸，避免首次打开首页时
 // 每张海报都让服务器现场缩图；详情/灯箱再按需使用更大的 600x900。
 export const POSTER_CARD_THUMB_SIZE = '300x450';
@@ -556,16 +557,86 @@ function formDataWithFile(payload: Record<string, unknown>, field: string, file:
   return form;
 }
 
-async function createSystemDiary(movieId: string, kind: 'progress' | 'status', review: string, watchDate = getLocalDateStr()): Promise<CloudDiaryRecord> {
+function parseDiaryTimestamp(watchDate: string, watchTime?: string): number | null {
+  const date = parseLocalDate(watchDate);
+  if (!date) return null;
+  if (watchTime) {
+    const matched = watchTime.trim().match(/^(\d{1,2}):(\d{2})(?::(\d{2}))?$/);
+    if (!matched) return null;
+    date.setHours(Number(matched[1]), Number(matched[2]), Number(matched[3] ?? 0), 0);
+  }
+  return date.getTime();
+}
+
+/**
+ * 同一部影视剧在 4 小时内连续产生多条自动日记时，只保留最新的一条；
+ * 两条记录时间间隔超过 4 小时才作为新记录保留。返回按时间倒序排列。
+ */
+function dedupeDiaryByWindow(entries: DiaryEntry[]): DiaryEntry[] {
+  const ordered = [...entries].sort((a, b) =>
+    `${a.watchDate}${a.watchTime || ''}`.localeCompare(`${b.watchDate}${b.watchTime || ''}`),
+  );
+  const result: DiaryEntry[] = [];
+  let lastTs: number | null = null;
+  for (const entry of ordered) {
+    const ts = parseDiaryTimestamp(entry.watchDate, entry.watchTime);
+    if (result.length > 0 && lastTs !== null && ts !== null && ts - lastTs <= DIARY_MERGE_WINDOW_MS) {
+      result[result.length - 1] = entry;
+      lastTs = ts;
+    } else {
+      result.push(entry);
+      lastTs = ts;
+    }
+  }
+  return sortByMomentDesc(result);
+}
+
+async function createSystemDiary(movieId: string, kind: 'progress' | 'status', review: string, watchDate = getLocalDateStr(), watchTime = getLocalTimeStr()): Promise<CloudDiaryRecord> {
   return cloudWrite(() => pocketbase.collection('diary_entries').create<CloudDiaryRecord>({
-    owner: requireUserId(), movie: movieId, watchDate, watchTime: getLocalTimeStr(), rating: -1, kind, review,
+    owner: requireUserId(), movie: movieId, watchDate, watchTime, rating: -1, kind, review,
   }));
 }
 
 /**
- * 综艺 segments 变更 → 记录/合并 progress 日记（10 分钟内合并）。
- * 与本地 updateMovie 行为一致：最近 10 分钟内已有的 progress 日记被更新，
- * 否则新建一条，避免频繁编辑分段标签产生冗余记录。
+ * 写入或合并系统自动日记：同一部影视剧 4 小时内的更新只保留最新一条，
+ * 超过 4 小时才新增一条记录。
+ */
+async function upsertSystemDiary(movieId: string, kind: 'progress' | 'status', review: string, watchDate = getLocalDateStr()): Promise<void> {
+  const watchTime = getLocalTimeStr();
+  const nowTs = parseDiaryTimestamp(watchDate, watchTime);
+  const existing = await getDiaryEntriesForMovie(movieId).catch(() => []);
+  const latest = [...existing].sort((a, b) =>
+    `${stringField(b, 'watchDate')}${stringField(b, 'watchTime')}`.localeCompare(
+      `${stringField(a, 'watchDate')}${stringField(a, 'watchTime')}`,
+    ),
+  )[0];
+
+  if (latest && nowTs !== null) {
+    const lastTs = parseDiaryTimestamp(stringField(latest, 'watchDate'), stringField(latest, 'watchTime'));
+    if (lastTs !== null && nowTs - lastTs >= 0 && nowTs - lastTs <= DIARY_MERGE_WINDOW_MS) {
+      const updated = await cloudWrite(() =>
+        pocketbase.collection('diary_entries').update<CloudDiaryRecord>(latest.id, {
+          watchDate,
+          watchTime,
+          kind,
+          review,
+        }),
+      );
+      invalidateSnapshot();
+      scheduleCloudSync();
+      updateOfflineSnapshot((snapshot) => ({
+        ...snapshot,
+        diaries: snapshot.diaries.map((entry) => (entry.id === updated.id ? updated : entry)),
+      }));
+      return;
+    }
+  }
+
+  persistSystemDiary(await createSystemDiary(movieId, kind, review, watchDate, watchTime));
+}
+
+/**
+ * 综艺 segments 变更 → 记录/合并 progress 日记（与普通进度共用 4 小时合并窗口）。
  *
  * 只把「本次最新添加」的分段写进 review，避免期数很多时日记把整个历史分段列表
  * 累积显示出来（只显示最新添加的分段）。
@@ -578,27 +649,7 @@ async function upsertVarietyProgressDiary(movieId: string, segments: ProgressSeg
   const filled = segments.map(segmentText).filter(Boolean);
   const added = filled.filter((text) => !previous.has(text));
   const review = added.length > 0 ? added.join(' · ') : (filled.length > 0 ? filled.join(' · ') : '未标注观看进度');
-  const now = new Date();
-  const watchTime = getLocalTimeStr();
-  const TEN_MINUTES = 10 * 60 * 1000;
-
-  const existing = await getDiaryEntriesForMovie(movieId).catch(() => []);
-  const lastProgress = [...existing].reverse().find((entry) => stringField(entry, 'kind') === 'progress');
-  if (lastProgress) {
-    const entryTime = new Date(`${stringField(lastProgress, 'watchDate')}T${stringField(lastProgress, 'watchTime') || '00:00:00'}`);
-    if (now.getTime() - entryTime.getTime() <= TEN_MINUTES) {
-      // 10 分钟内已有一条 progress 日记 → 更新其 review 与 watchTime
-      const updated = await cloudWrite(() => pocketbase.collection('diary_entries').update<CloudDiaryRecord>(lastProgress.id, { watchTime, review }));
-      invalidateSnapshot();
-      scheduleCloudSync();
-      updateOfflineSnapshot((snapshot) => ({
-        ...snapshot,
-        diaries: snapshot.diaries.map((entry) => (entry.id === updated.id ? updated : entry)),
-      }));
-      return;
-    }
-  }
-  persistSystemDiary(await createSystemDiary(movieId, 'progress', review));
+  await upsertSystemDiary(movieId, 'progress', review);
 }
 
 /**
@@ -1628,7 +1679,7 @@ export const cloudApi = {
       persistMovieUpdate(updated);
       if (previous.status !== next.status && (next.status === '在看' || next.status === '已看完')) {
         try {
-          persistSystemDiary(await createSystemDiary(id, 'status', `状态变更为「${next.status}」`));
+          await upsertSystemDiary(id, 'status', `状态变更为「${next.status}」`);
         } catch (error) {
           console.warn('[cloud] Failed to create status diary after updating movie', error);
         }
@@ -1676,7 +1727,7 @@ export const cloudApi = {
       // 进度是主记录，自动日记是附属记录。两者无法在浏览器侧组成服务器事务。
       persistMovieUpdate(updated);
       try {
-        persistSystemDiary(await createSystemDiary(id, 'progress', `第${value}集 · 进度 ${Math.round(value / previous.progress.totalEpisodes * 100)}%`));
+        await upsertSystemDiary(id, 'progress', `第${value}集 · 进度 ${Math.round(value / previous.progress.totalEpisodes * 100)}%`);
       } catch (error) {
         console.warn('[cloud] Failed to create progress diary after updating movie', error);
       }
@@ -1748,7 +1799,8 @@ export const cloudApi = {
       const record = await getMovieRecord(movieId).catch(() => null);
       const mediaType = record ? stringField(record, 'mediaType') : '';
       const reviews = varietyProgressReviews(entries, mediaType, record ? progressField(record)?.segments : undefined);
-      return reviews.size > 0 ? entries.map((entry) => (reviews.has(entry.id) ? { ...entry, review: reviews.get(entry.id)! } : entry)) : entries;
+      const formatted = reviews.size > 0 ? entries.map((entry) => (reviews.has(entry.id) ? { ...entry, review: reviews.get(entry.id)! } : entry)) : entries;
+      return dedupeDiaryByWindow(formatted);
     },
     delete: async (_movieId: string, entryId: string): Promise<void> => {
       await cloudWrite(() => pocketbase.collection('diary_entries').delete(entryId));
@@ -1762,8 +1814,8 @@ export const cloudApi = {
       const byId = new Map(movies.map((record) => [record.id, toMetadata(record)]));
       const all = diaries.map((entry) => ({ entry: toDiary(entry), movie: byId.get(stringField(entry, 'movie')) })).filter((item): item is { entry: DiaryEntry; movie: MovieMetadata } => Boolean(item.movie && (item.movie.status === '已看完' || item.movie.progress)));
 
-      // 综艺进度日记只显示「最新添加」的期数，而非历史全部期数（对既有累积记录同样生效）。
-      const displayReviewByEntry = new Map<string, string>();
+      // 综艺进度日记只显示「最新添加」的期数，且每部影视 4 小时内的连续更新只保留最新一条。
+      const dedupedItems: Array<{ entry: DiaryEntry; movie: MovieMetadata }> = [];
       {
         const byMovie = new Map<string, { movie: MovieMetadata; entries: DiaryEntry[] }>();
         for (const { entry, movie } of all) {
@@ -1773,12 +1825,17 @@ export const cloudApi = {
         }
         for (const { movie, entries } of byMovie.values()) {
           const reviews = varietyProgressReviews(entries, movie.mediaType, movie.progress?.segments);
-          for (const [id, review] of reviews) displayReviewByEntry.set(id, review);
+          const formatted = reviews.size > 0
+            ? entries.map((entry) => (reviews.has(entry.id) ? { ...entry, review: reviews.get(entry.id)! } : entry))
+            : entries;
+          for (const entry of dedupeDiaryByWindow(formatted)) {
+            dedupedItems.push({ entry, movie });
+          }
         }
       }
 
       const months = new Map<string, Map<string, { date: string; weekday: string; items: Array<DiaryEntry & { movieId: string; movieTitle: string; movieThumbPath?: string }> }>>();
-      for (const { entry, movie } of all) { const month = entry.watchDate.slice(0, 7); const days = months.get(month) || new Map(); const parsedDate = parseLocalDate(entry.watchDate); const day = days.get(entry.watchDate) || { date: entry.watchDate, weekday: parsedDate ? WEEKDAYS[parsedDate.getDay()] : '', items: [] }; const displayEntry = displayReviewByEntry.has(entry.id) ? { ...entry, review: displayReviewByEntry.get(entry.id) } : entry; day.items.push({ ...displayEntry, movieId: movie.id, movieTitle: movie.title, movieThumbPath: movie.posterThumbPath }); days.set(entry.watchDate, day); months.set(month, days); }
+      for (const { entry, movie } of dedupedItems) { const month = entry.watchDate.slice(0, 7); const days = months.get(month) || new Map(); const parsedDate = parseLocalDate(entry.watchDate); const day = days.get(entry.watchDate) || { date: entry.watchDate, weekday: parsedDate ? WEEKDAYS[parsedDate.getDay()] : '', items: [] }; day.items.push({ ...entry, movieId: movie.id, movieTitle: movie.title, movieThumbPath: movie.posterThumbPath }); days.set(entry.watchDate, day); months.set(month, days); }
       return [...months.entries()].sort(([a], [b]) => b.localeCompare(a)).map(([month, days]) => ({ month, days: [...days.values()].sort((a, b) => b.date.localeCompare(a.date)).map((day) => ({ ...day, items: sortByMomentDesc(day.items) })) }));
     },
   },

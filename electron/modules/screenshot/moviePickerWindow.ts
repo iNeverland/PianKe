@@ -150,10 +150,6 @@ export function showMoviePickerWindow(baseDir: string, movies: ScreenshotMoviePi
       event.preventDefault();
       cancelPicker();
     }
-    if (input.key === 'Enter' && items.length === 1) {
-      event.preventDefault();
-      pickerWindow.webContents.send('screenshot:movie-picker-data', items);
-    }
   });
 
   pickerWindow.webContents.once('did-finish-load', reveal);

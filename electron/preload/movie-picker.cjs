@@ -26,6 +26,7 @@ window.addEventListener('DOMContentLoaded', () => {
   }
 
   let allMovies = [];
+  let filteredMovies = [];
   let renderToken = 0;
 
   function updateArrows() {
@@ -75,13 +76,13 @@ window.addEventListener('DOMContentLoaded', () => {
 
   function applyFilter() {
     const query = search.value.trim().toLowerCase();
-    const filtered = query
+    filteredMovies = query
       ? allMovies.filter((movie) =>
           movie.title.toLowerCase().includes(query) ||
           (movie.titleOriginal || '').toLowerCase().includes(query)
         )
       : allMovies;
-    renderList(filtered);
+    renderList(filteredMovies);
     list.scrollLeft = 0;
     requestAnimationFrame(updateArrows);
   }
@@ -109,8 +110,9 @@ window.addEventListener('DOMContentLoaded', () => {
     if (event.key === 'Escape') {
       cancel();
     }
-    if (event.key === 'Enter' && allMovies.length === 1) {
-      ipcRenderer.invoke('screenshot:movie-picker-select', allMovies[0].id);
+    if (event.key === 'Enter' && filteredMovies.length === 1) {
+      event.preventDefault();
+      ipcRenderer.invoke('screenshot:movie-picker-select', filteredMovies[0].id);
     }
   });
 
