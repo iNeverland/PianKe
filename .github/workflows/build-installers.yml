@@ -35,7 +35,7 @@ jobs:
       matrix:
         include:
           - name: macOS
-            os: macos-14
+            os: macos-15
             command: npm run electron:build --
             artifact: PianKe-macOS
             path: release/*.dmg
