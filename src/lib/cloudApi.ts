@@ -62,6 +62,7 @@ const screenshotRecordRequests = new Map<string, Promise<CloudRecord>>();
 const screenshotListCache = new Map<string, { value: CloudRecord[]; expiresAt: number }>();
 const screenshotListRequests = new Map<string, Promise<CloudRecord[]>>();
 const diaryEntriesRequests = new Map<string, Promise<CloudDiaryRecord[]>>();
+const pendingSystemDiaries = new Map<string, Promise<void>>();
 const watchRecordRequests = new Map<string, Promise<CloudRecord[]>>();
 let allScreenshotsRequest: Promise<Map<string, ScreenshotInfo[]>> | null = null;
 let allScreenshotsCache: { value: Map<string, ScreenshotInfo[]>; expiresAt: number } | null = null;
@@ -653,27 +654,75 @@ async function upsertVarietyProgressDiary(movieId: string, segments: ProgressSeg
 }
 
 /**
+ * 将系统自动日记的写入放到后台按影片串行排队：
+ * - 不阻塞主操作（如更新集数、切换状态）的返回，把 2 次跨境串行请求降为 1 次；
+ * - 同部影片连续快速更新时按顺序执行，避免并发写入产生重复日记；
+ * - 详情页随后调用 `diary.getByMovie` 时会等待该队列完成，确保日记列表能及时刷新。
+ */
+function enqueueSystemDiary(movieId: string, label: string, task: () => Promise<void>): void {
+  const previous = pendingSystemDiaries.get(movieId) ?? Promise.resolve();
+  const next = previous
+    .then(task)
+    .catch((error) => {
+      console.warn(`[cloud] Failed to ${label} after updating movie`, error);
+    })
+    .finally(() => {
+      if (pendingSystemDiaries.get(movieId) === next) {
+        pendingSystemDiaries.delete(movieId);
+      }
+    });
+  pendingSystemDiaries.set(movieId, next);
+}
+
+/**
+ * 通用图片缩放压缩：使用 Canvas 将超长边缩放到 maxEdge 以内并输出 JPEG Blob。
+ * 当原图已经足够小且无需缩放时返回 null，由调用方决定是否保留原图或转换格式。
+ */
+async function resizeImageSourceToJpeg(
+  source: Blob | string,
+  maxEdge: number,
+  quality: number,
+  allowUpscaleOrKeepSmaller = false,
+): Promise<Blob | null> {
+  const objectUrl = typeof source === 'string' ? null : URL.createObjectURL(source);
+  try {
+    const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+      const image = new Image();
+      image.onload = () => resolve(image);
+      image.onerror = () => reject(new Error('decode failed'));
+      image.src = objectUrl ?? (source as string);
+    });
+    const scale = Math.min(1, maxEdge / Math.max(img.naturalWidth, img.naturalHeight));
+    if (scale >= 1 && !allowUpscaleOrKeepSmaller) return null;
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.max(1, Math.round(img.naturalWidth * scale));
+    canvas.height = Math.max(1, Math.round(img.naturalHeight * scale));
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return null;
+    ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+    return await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/jpeg', quality));
+  } catch {
+    return null;
+  } finally {
+    if (objectUrl) URL.revokeObjectURL(objectUrl);
+  }
+}
+
+/**
  * 截图上传前本地压缩：超长边（默认 1920px）以上的原图先缩放并转成 JPEG，
  * 大幅减小上传体积，缩短云端上传时间与服务器缩略图生成时间。
  * 压缩失败或原图已足够小则原样返回。
  */
 async function compressScreenshotForUpload(dataUrl: string, maxEdge = 1920, quality = 0.85): Promise<string> {
   try {
-    const img = await new Promise<HTMLImageElement>((resolve, reject) => {
-      const image = new Image();
-      image.onload = () => resolve(image);
-      image.onerror = () => reject(new Error('decode failed'));
-      image.src = dataUrl;
+    const blob = await resizeImageSourceToJpeg(dataUrl, maxEdge, quality);
+    if (!blob) return dataUrl;
+    return await new Promise<string>((resolve) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(typeof reader.result === 'string' ? reader.result : dataUrl);
+      reader.onerror = () => resolve(dataUrl);
+      reader.readAsDataURL(blob);
     });
-    const scale = Math.min(1, maxEdge / Math.max(img.naturalWidth, img.naturalHeight));
-    if (scale >= 1) return dataUrl; // 已经足够小，不做处理
-    const canvas = document.createElement('canvas');
-    canvas.width = Math.round(img.naturalWidth * scale);
-    canvas.height = Math.round(img.naturalHeight * scale);
-    const ctx = canvas.getContext('2d');
-    if (!ctx) return dataUrl;
-    ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-    return canvas.toDataURL('image/jpeg', quality);
   } catch {
     return dataUrl; // 压缩失败不影响上传，原样发送
   }
@@ -682,58 +731,39 @@ async function compressScreenshotForUpload(dataUrl: string, maxEdge = 1920, qual
 /**
  * 文件版压缩：与 compressScreenshotForUpload 同样的「超长边缩放 + 转 JPEG」策略，
  * 但全程走 Blob + Canvas，不产生 base64 中间串，也不把原图整份复制到内存。
- *
- * 为什么需要它：base64 路径下同一张图会同时存在 3 份（base64 字符串、atob 结果、
- * Uint8Array 拷贝）。批量上传大图时这是渲染进程内存暴涨、进程被杀（随后自动
- * reload，未保存的表单输入全丢）的主要来源。
  */
 async function compressImageFileForUpload(file: File, maxEdge = 1920, quality = 0.85): Promise<Blob> {
   if (!file.type.startsWith('image/')) return file;
-  const objectUrl = URL.createObjectURL(file);
-  try {
-    const img = await new Promise<HTMLImageElement>((resolve, reject) => {
-      const image = new Image();
-      image.onload = () => resolve(image);
-      image.onerror = () => reject(new Error('decode failed'));
-      image.src = objectUrl;
-    });
-    const scale = Math.min(1, maxEdge / Math.max(img.naturalWidth, img.naturalHeight));
-    if (scale >= 1) return file; // 已经足够小，不做处理
-    const canvas = document.createElement('canvas');
-    canvas.width = Math.round(img.naturalWidth * scale);
-    canvas.height = Math.round(img.naturalHeight * scale);
-    const ctx = canvas.getContext('2d');
-    if (!ctx) return file;
-    ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-    const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/jpeg', quality));
-    return blob ?? file;
-  } catch {
-    return file; // 压缩失败不影响上传，原样发送
-  } finally {
-    // 图像已解码并绘制完毕，可以安全释放
-    URL.revokeObjectURL(objectUrl);
-  }
+  const blob = await resizeImageSourceToJpeg(file, maxEdge, quality);
+  return blob ?? file;
 }
 
-/** 截图上传成功后的统一收尾：失效缓存、更新本地快照、预热缩略图。 */
-function afterScreenshotUpload(movieId: string, created: CloudRecord): void {
+/** 截图上传成功后的统一收尾：失效缓存、更新本地快照、本地生成或预热缩略图。 */
+function afterScreenshotUpload(movieId: string, created: CloudRecord, localBlob?: Blob): void {
   invalidateSnapshot();
   scheduleCloudSync();
   screenshotRecordCache.set(created.id, created);
   updateOfflineSnapshot((snapshot) => ({ ...snapshot, screenshots: [...snapshot.screenshots, created] }));
   screenshotListCache.delete(movieId);
   allScreenshotsCache = null;
-  // 上传成功后立即预热新截图的缩略图：触发服务端生成并缓存到本地 IndexedDB，
-  // 让照片墙/详情页无需再等首次缩略图请求，秒开显示。
+  // 优先用本地已上传的图片直接生成 960px 缩略图并写入内存/IndexedDB：
+  // 页面立即就能秒开显示，同时省去 1 核服务器现场缩图与跨国回传的开销。
   void (async () => {
     try {
       const ownerId = getCloudUser()?.id;
       if (!ownerId) return;
       const filename = stringField(created, 'image');
       if (!filename) return;
+      const mediaKey = `screenshots:${created.id}:${filename}:${SCREENSHOT_THUMB_SIZE}`;
+      if (localBlob) {
+        const thumbBlob = (await resizeImageSourceToJpeg(localBlob, 960, 0.82, true)) ?? localBlob;
+        mediaObjectUrlFor(`${ownerId}:${mediaKey}`, thumbBlob);
+        await saveOfflineMedia(ownerId, mediaKey, thumbBlob).catch(() => {});
+        return;
+      }
       const token = await getProtectedFileToken();
       const remoteUrl = pocketbase.files.getURL({ ...created, collectionName: 'screenshots' }, filename, { token, thumb: SCREENSHOT_THUMB_SIZE });
-      await cacheRemoteMedia(ownerId, `screenshots:${created.id}:${filename}:${SCREENSHOT_THUMB_SIZE}`, remoteUrl);
+      await cacheRemoteMedia(ownerId, mediaKey, remoteUrl);
     } catch {
       // 预热失败不影响上传结果；页面仍会按需加载缩略图。
     }
@@ -1678,11 +1708,9 @@ export const cloudApi = {
       // 影片记录已经成功写入后，不应因可选的自动日记失败而向界面返回失败。
       persistMovieUpdate(updated);
       if (previous.status !== next.status && (next.status === '在看' || next.status === '已看完')) {
-        try {
-          await upsertSystemDiary(id, 'status', `状态变更为「${next.status}」`);
-        } catch (error) {
-          console.warn('[cloud] Failed to create status diary after updating movie', error);
-        }
+        enqueueSystemDiary(id, 'create status diary', () =>
+          upsertSystemDiary(id, 'status', `状态变更为「${next.status}」`),
+        );
       }
       // 综艺 segments 变更 → 记录/合并 progress 日记（与本地行为一致）
       if (
@@ -1690,11 +1718,9 @@ export const cloudApi = {
         next.progress?.segments &&
         JSON.stringify(previous.progress?.segments) !== JSON.stringify(next.progress.segments)
       ) {
-        try {
-          await upsertVarietyProgressDiary(id, next.progress.segments, previous.progress?.segments);
-        } catch (error) {
-          console.warn('[cloud] Failed to create variety progress diary after updating movie', error);
-        }
+        enqueueSystemDiary(id, 'create variety progress diary', () =>
+          upsertVarietyProgressDiary(id, next.progress!.segments!, previous.progress?.segments),
+        );
       }
       return next;
     },
@@ -1724,13 +1750,11 @@ export const cloudApi = {
       if (!previous.progress?.totalEpisodes) throw new Error('该影视不支持进度追踪');
       const value = Math.max(0, Math.min(episode, previous.progress.totalEpisodes));
       const updated = await cloudWrite(() => pocketbase.collection('movies').update<CloudMovieRecord>(id, { progress: { ...previous.progress, episode: value } }));
-      // 进度是主记录，自动日记是附属记录。两者无法在浏览器侧组成服务器事务。
+      // 进度是主记录，自动日记是附属记录：主记录写入后立即返回，日记在后台按影片串行排队写入。
       persistMovieUpdate(updated);
-      try {
-        await upsertSystemDiary(id, 'progress', `第${value}集 · 进度 ${Math.round(value / previous.progress.totalEpisodes * 100)}%`);
-      } catch (error) {
-        console.warn('[cloud] Failed to create progress diary after updating movie', error);
-      }
+      enqueueSystemDiary(id, 'create progress diary', () =>
+        upsertSystemDiary(id, 'progress', `第${value}集 · 进度 ${Math.round(value / previous.progress!.totalEpisodes * 100)}%`),
+      );
       return toMetadata(updated);
     },
     addTag: async (id: string, tag: string): Promise<MovieMetadata> => { const movie = await cloudApi.movie.getById(id); return cloudApi.movie.update(id, { tags: [...new Set([...movie.tags, tag])] }); },
@@ -1747,9 +1771,10 @@ export const cloudApi = {
       const [header, content = ''] = optimized.split(',', 2); const mime = header.match(/^data:([^;]+);base64$/)?.[1] || 'image/jpeg';
       const bytes = Uint8Array.from(atob(content || optimized), (char) => char.charCodeAt(0));
       const compressedExt = mime === 'image/png' ? '.png' : mime === 'image/webp' ? '.webp' : '.jpg';
-      const form = new FormData(); form.append('owner', requireUserId()); form.append('movie', movieId); form.append('image', new File([bytes], `screenshot${compressedExt}`, { type: mime }));
+      const file = new File([bytes], `screenshot${compressedExt}`, { type: mime });
+      const form = new FormData(); form.append('owner', requireUserId()); form.append('movie', movieId); form.append('image', file);
       const created = await cloudWrite(() => pocketbase.collection('screenshots').create<CloudRecord>(form));
-      afterScreenshotUpload(movieId, created);
+      afterScreenshotUpload(movieId, created, file);
       return cloudApi.movie.listScreenshots(movieId);
     },
     /**
@@ -1767,7 +1792,7 @@ export const cloudApi = {
       form.append('movie', movieId);
       form.append('image', new File([payload], name, { type: payload.type || 'image/jpeg' }));
       const created = await cloudWrite(() => pocketbase.collection('screenshots').create<CloudRecord>(form));
-      afterScreenshotUpload(movieId, created);
+      afterScreenshotUpload(movieId, created, payload);
       return cloudApi.movie.listScreenshots(movieId);
     },
     deleteScreenshot: async (movieId: string, screenshotId: string): Promise<ScreenshotInfo[]> => {
@@ -1795,6 +1820,7 @@ export const cloudApi = {
   },
   diary: {
     getByMovie: async (movieId: string): Promise<DiaryEntry[]> => {
+      await pendingSystemDiaries.get(movieId);
       const entries = sortByMomentDesc((await getDiaryEntriesForMovie(movieId)).map(toDiary));
       const record = await getMovieRecord(movieId).catch(() => null);
       const mediaType = record ? stringField(record, 'mediaType') : '';

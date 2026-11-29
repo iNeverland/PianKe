@@ -347,16 +347,23 @@ export default function MovieDetail() {
   }
 
   async function handleUpdateProgress() {
-    if (!id) return;
-    const totalEpisodes = movie?.progress?.totalEpisodes;
-    const reachingLast = Boolean(totalEpisodes && progressForm.episode >= totalEpisodes);
-    const targetEpisode = reachingLast ? totalEpisodes! : progressForm.episode;
+    if (!id || !movie?.progress?.totalEpisodes) return;
+    const previousMovie = movie;
+    const previousEpisode = movie.progress.episode;
+    const totalEpisodes = movie.progress.totalEpisodes;
+    const clampedEpisode = Math.max(0, Math.min(progressForm.episode, totalEpisodes));
+    const reachingLast = clampedEpisode >= totalEpisodes;
+    const targetEpisode = reachingLast ? totalEpisodes : clampedEpisode;
+
+    // 先乐观更新界面并关闭弹窗，避免等云端往返期间界面无响应。
+    setMovie({ ...movie, progress: { ...movie.progress, episode: targetEpisode } });
+    setProgressForm({ episode: targetEpisode });
+    setShowProgress(false);
     try {
       // 先持久化进度，再弹出「看完了？」弹窗；取消弹窗不会丢失已到达最后一集的进度。
       const updated = await api.movie.updateProgress(id, targetEpisode);
       setMovie(updated);
       setProgressForm({ episode: updated.progress?.episode ?? targetEpisode });
-      setShowProgress(false);
       void refreshDiary();
       if (reachingLast) {
         setShowFinishWatching(true);
@@ -364,6 +371,8 @@ export default function MovieDetail() {
         showToast('进度已更新');
       }
     } catch (err: any) {
+      setMovie(previousMovie);
+      setProgressForm({ episode: previousEpisode });
       showErrorToast(err.message || '更新失败');
     }
   }
@@ -448,7 +457,9 @@ export default function MovieDetail() {
     // （render-process-gone 后自动 reload，未保存的表单输入会丢）。
     const upload = async (file: File) => {
       try {
-        await api.movie.addScreenshotFile(id, file);
+        const updated = await api.movie.addScreenshotFile(id, file);
+        // 每传完一张就立即刷新截图列表（配合本地缩略图缓存可秒出），无需等整批传完。
+        setScreenshots(updated);
       } catch {
         failures++;
       }
@@ -458,7 +469,6 @@ export default function MovieDetail() {
       for (let offset = 0; offset < validFiles.length; offset += 2) {
         await Promise.all(validFiles.slice(offset, offset + 2).map(upload));
       }
-      setScreenshots(await api.movie.listScreenshots(id));
       if (failures) showErrorToast(`${validFiles.length - failures} 张已上传，${failures} 张失败`);
       else showToast(`已上传 ${validFiles.length} 张截图`);
     } finally {
