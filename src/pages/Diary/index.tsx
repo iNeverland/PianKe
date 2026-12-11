@@ -1,3 +1,5 @@
+import ActionButton from '@/components/common/ActionButton';
+import Panel from '@/components/common/Panel';
 import { useState, useEffect, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
 import api from '@/lib/api';
@@ -283,7 +285,7 @@ export default function Diary() {
       </div>
 
       {/* 日期筛选栏 */}
-      <div className="flex items-center gap-3 mb-6">
+      <Panel className="flex items-center gap-3 mb-6">
         <CustomDatePicker value={dateFrom} onChange={setDateFrom} />
         <span className="text-xs text-text-muted">至</span>
         <CustomDatePicker value={dateTo} onChange={setDateTo} />
@@ -298,7 +300,7 @@ export default function Diary() {
         {!isFiltered && (
           <span className="text-[11px] text-text-muted">选填：筛选日期范围查看</span>
         )}
-      </div>
+      </Panel>
 
       {/* 左右两栏：时间线 + 热力图（窄视口由 .diary-layout 断点改为单栏，见 index.css） */}
       <div className="diary-layout">
@@ -470,7 +472,7 @@ export default function Diary() {
                         style={style}
                         className="w-full h-full rounded-[4px] flex flex-col items-center justify-center"
                       >
-                        <div className="text-[0.62rem] font-medium leading-none mb-0.5 opacity-80">{MONTH_NAMES[m - 1]}</div>
+                        <div className="text-[0.62rem] font-medium leading-tight mb-0.5 opacity-80">{MONTH_NAMES[m - 1]}</div>
                         <div className="text-sm font-display font-semibold leading-none">{count}</div>
                       </div>
                     </div>
@@ -503,8 +505,8 @@ export default function Diary() {
           确定要删除「{deletingDiary?.movieTitle}」的这条观影日记吗？
         </p>
         <div className="flex gap-3 justify-end">
-          <button onClick={() => setDeletingDiary(null)} className="btn btn-ghost">取消</button>
-          <button onClick={deleteDiaryEntry} className="btn btn-danger">删除</button>
+          <ActionButton onClick={() => setDeletingDiary(null)} className="btn btn-ghost">取消</ActionButton>
+          <ActionButton onClick={deleteDiaryEntry} className="btn btn-danger">删除</ActionButton>
         </div>
       </Modal>
 

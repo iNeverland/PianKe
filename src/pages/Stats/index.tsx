@@ -1,3 +1,4 @@
+import Panel from '@/components/common/Panel';
 import { useState, useEffect, useMemo } from 'react';
 import ReactECharts from 'echarts-for-react';
 import api from '@/lib/api';
@@ -101,6 +102,7 @@ function formatMonthHours(hours: number): string {
 }
 
 interface ChartTheme {
+  fontFamily: string;
   text: string;
   muted: string;
   border: string;
@@ -128,6 +130,7 @@ function useChartTheme(): ChartTheme {
     const isDark = document.documentElement.getAttribute('data-theme') === 'dark'
       || (!document.documentElement.hasAttribute('data-theme') && window.matchMedia('(prefers-color-scheme: dark)').matches);
     return {
+      fontFamily: style.getPropertyValue('--font-body').trim() || 'sans-serif',
       text: style.getPropertyValue('--text-secondary').trim() || '#6b6b6b',
       muted: style.getPropertyValue('--text-muted').trim() || '#9e9d99',
       border: style.getPropertyValue('--border').trim() || '#e8e7e3',
@@ -152,6 +155,7 @@ function useChartTheme(): ChartTheme {
 function buildRankedBarOption(items: { label: string; value: number }[], theme: ChartTheme) {
   const ranked = [...items].reverse();
   return {
+    textStyle: { fontFamily: theme.fontFamily },
     // ECharts 内置无障碍：自动生成图表描述（读屏可读）。
     // 纹理（decal）显式关闭：ECharts 在 aria 场景下可能默认带斜纹，这里按设计反馈去掉；
     // 系列区分改由轴标签/图例文案与数值标签承担，不是"仅靠颜色"。
@@ -274,6 +278,7 @@ export default function Stats() {
   }, [byGenre]);
 
   const trendOption = useMemo(() => ({
+    textStyle: { fontFamily: theme.fontFamily },
     // ECharts 内置无障碍：自动生成图表描述（读屏可读）。
     // 纹理（decal）显式关闭：ECharts 在 aria 场景下可能默认带斜纹，这里按设计反馈去掉；
     // 系列区分改由轴标签/图例文案与数值标签承担，不是"仅靠颜色"。
@@ -361,6 +366,7 @@ export default function Stats() {
   }, [diaryRatingDist, theme]);
 
   const ratingPieOption = useMemo(() => ({
+    textStyle: { fontFamily: theme.fontFamily },
     // ECharts 内置无障碍：自动生成图表描述（读屏可读）。
     // 纹理（decal）显式关闭：ECharts 在 aria 场景下可能默认带斜纹，这里按设计反馈去掉；
     // 系列区分改由轴标签/图例文案与数值标签承担，不是"仅靠颜色"。
@@ -414,6 +420,7 @@ export default function Stats() {
     }), [byType, theme]);
 
   const typePieOption = useMemo(() => ({
+    textStyle: { fontFamily: theme.fontFamily },
     // ECharts 内置无障碍：自动生成图表描述（读屏可读）。
     // 纹理（decal）显式关闭：ECharts 在 aria 场景下可能默认带斜纹，这里按设计反馈去掉；
     // 系列区分改由轴标签/图例文案与数值标签承担，不是"仅靠颜色"。
@@ -479,10 +486,10 @@ export default function Stats() {
 
       {/* 概览卡片（方案 D：数值 + 变化量 + 上下文）。
           卡片内的图标尺寸由 .stat-card-icon 的 font-size 统一控制，
-          AppIcon 的两种渲染形态（内联 SVG / .app-icon-source）都取 1em，
+          AppIcon 直接渲染 Lucide SVG 图标，尺寸随字号缩放，
           因此这里不再逐个指定 w/h，避免混用导致四个图标大小不一。 */}
       <div className="stats-row mb-5">
-        <div className="stat-card">
+        <Panel className="stat-card">
           <div className="stat-card-top">
             <span className="stat-card-icon"><AppIcon name="stats" /></span>
             <span className="stat-card-label">影视总数</span>
@@ -495,9 +502,9 @@ export default function Stats() {
           <div className="stat-foot stat-foot-single">
             <span>已看完 {overview?.statusCounts?.已看完 ?? 0} · 在看 {overview?.statusCounts?.在看 ?? 0} · 想看 {overview?.statusCounts?.想看 ?? 0}</span>
           </div>
-        </div>
+        </Panel>
 
-        <div className="stat-card">
+        <Panel className="stat-card">
           <div className="stat-card-top">
             <span className="stat-card-icon"><AppIcon name="clock" /></span>
             <span className="stat-card-label">观影时长</span>
@@ -509,9 +516,9 @@ export default function Stats() {
           <div className="stat-foot stat-foot-single">
             <span>约 {formatDays(overview?.totalHours ?? 0)} 天</span>
           </div>
-        </div>
+        </Panel>
 
-        <div className="stat-card">
+        <Panel className="stat-card">
           <div className="stat-card-top">
             <span className="stat-card-icon"><AppIcon name="star" /></span>
             <span className="stat-card-label">平均评分</span>
@@ -533,9 +540,9 @@ export default function Stats() {
               : <span>评分后显示</span>}
             <span>{overview?.topRating ? `最多 ${overview.topRating} 分` : '满分 10'}</span>
           </div>
-        </div>
+        </Panel>
 
-        <div className="stat-card">
+        <Panel className="stat-card">
           <div className="stat-card-top">
             <span className="stat-card-icon"><AppIcon name="diary" /></span>
             <span className="stat-card-label">最爱类型</span>
@@ -554,27 +561,27 @@ export default function Stats() {
             <span>{overview?.topGenre ? `Top1 ${overview.topGenre} ${overview.topGenreCount} 部` : '暂无类型数据'}</span>
             <span>{genreRunnerUp ?? ''}</span>
           </div>
-        </div>
+        </Panel>
       </div>
 
       {/* 类型分布 + 国家分布（双栏横条） */}
       <div className="grid grid-cols-2 gap-4 mb-4">
-        <div className="stat-card-contained">
+        <Panel className="stat-card-contained">
           <h3 className="section-title">类型分布</h3>
           {topGenres.length === 0 ? <EmptyHint /> : (
             <ReactECharts option={genreOption} notMerge={true} style={{ height: Math.max(topGenres.length * 42, 280) }} />
           )}
-        </div>
-        <div className="stat-card-contained">
+        </Panel>
+        <Panel className="stat-card-contained">
           <h3 className="section-title">影视国家</h3>
           {topCountries.length === 0 ? <EmptyHint /> : (
             <ReactECharts option={countryOption} notMerge={true} style={{ height: Math.max(topCountries.length * 42, 280) }} />
           )}
-        </div>
+        </Panel>
       </div>
 
       {/* 观影趋势（全宽折线） */}
-      <div className="stat-card-contained mb-4">
+      <Panel className="stat-card-contained mb-4">
         <h3 className="section-title">观影趋势</h3>
         {/* monthlyTrend 现在是定长 12 格（缺月补 0），不能再用 length 判断"有没有数据"，
             否则新用户会看到一张全 0 的折线，而不是这句引导文案。 */}
@@ -583,24 +590,24 @@ export default function Stats() {
         ) : (
           <ReactECharts option={trendOption} notMerge={true} style={{ height: 280 }} />
         )}
-      </div>
+      </Panel>
 
       {/* 评分分布 + 影视类型（双饼图） */}
       <div className="grid grid-cols-2 gap-4 mb-4">
-        <div className="stat-card-contained">
+        <Panel className="stat-card-contained">
           <h3 className="section-title">评分分布</h3>
           {ratingPieData.length === 0 ? (
             <p className="text-text-muted text-xs py-10 text-center">添加评分后显示</p>
           ) : (
             <ReactECharts option={ratingPieOption} notMerge={true} style={{ height: 250 }} />
           )}
-        </div>
-        <div className="stat-card-contained">
+        </Panel>
+        <Panel className="stat-card-contained">
           <h3 className="section-title">影视类型</h3>
           {typePieData.length === 0 ? <EmptyHint /> : (
             <ReactECharts option={typePieOption} notMerge={true} style={{ height: 250 }} />
           )}
-        </div>
+        </Panel>
       </div>
 
     </div>

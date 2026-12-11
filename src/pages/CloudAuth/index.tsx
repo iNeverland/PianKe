@@ -1,3 +1,6 @@
+import ActionButton from '@/components/common/ActionButton';
+import Panel from '@/components/common/Panel';
+import { Input } from '@arco-design/web-react';
 import { useEffect, useState, type FormEvent } from 'react';
 import appLogo from '@/assets/brand/PianKe.svg';
 import PasswordInput from '@/components/common/PasswordInput';
@@ -74,21 +77,21 @@ export default function CloudAuth() {
 
   return (
     <main className="welcome-page">
-      <div className="welcome-content">
+      <Panel className="welcome-content">
         <div className="welcome-logo"><img src={appLogo} alt="PianKe" /></div>
         <h1 className="welcome-title">PianKe</h1>
         <p className="welcome-subtitle">登录后，你的影视记录将安全同步到私人云端</p>
         <form className="w-full max-w-[360px] mt-8 space-y-3" onSubmit={submit}>
           {isRegistering && (
-            <input className="form-input w-full" value={displayName} onChange={(e) => setDisplayName(e.target.value)} placeholder="昵称（可选）" autoComplete="name" />
+            <Input className="form-input w-full" value={displayName} onChange={value => setDisplayName(value)} placeholder="昵称（可选）" autoComplete="name" />
           )}
-          <input className="form-input w-full" type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="邮箱" autoComplete="email" required autoFocus
+          <Input className="form-input w-full" type="email" value={email} onChange={value => setEmail(value)} placeholder="邮箱" autoComplete="email" required autoFocus
             aria-invalid={Boolean(error)} aria-describedby={error ? 'auth-error' : undefined} aria-label="邮箱" />
           {(isRegistering || isResetting) && (
             <div className="flex gap-2">
-              <input className="form-input min-w-0 flex-1" value={code} onChange={(e) => setCode(e.target.value)} placeholder="邮箱验证码" autoComplete="one-time-code" required
+              <Input className="form-input min-w-0 flex-1" value={code} onChange={value => setCode(value)} placeholder="邮箱验证码" autoComplete="one-time-code" required
                 aria-invalid={Boolean(error)} aria-describedby={error ? 'auth-error' : undefined} aria-label="邮箱验证码" />
-              <button className="btn btn-secondary whitespace-nowrap" type="button" onClick={sendCode} disabled={sendingCode || codeCooldown > 0}>{sendingCode ? '发送中…' : codeCooldown > 0 ? `${codeCooldown} 秒后重发` : '获取验证码'}</button>
+              <ActionButton className="btn btn-secondary whitespace-nowrap" type="button" onClick={sendCode} disabled={sendingCode || codeCooldown > 0}>{sendingCode ? '发送中…' : codeCooldown > 0 ? `${codeCooldown} 秒后重发` : '获取验证码'}</ActionButton>
             </div>
           )}
           <PasswordInput value={password} onChange={setPassword} placeholder={isResetting ? '新密码（至少 8 位）' : '密码（至少 8 位）'} autoComplete={isRegistering || isResetting ? 'new-password' : 'current-password'} required minLength={8} className="w-full" invalid={Boolean(error)} describedBy={error ? 'auth-error' : undefined} />
@@ -96,16 +99,16 @@ export default function CloudAuth() {
             <PasswordInput value={passwordConfirm} onChange={setPasswordConfirm} placeholder="确认新密码" autoComplete="new-password" required minLength={8} className="w-full" />
           )}
           {error && <p id="auth-error" role="alert" className="text-xs text-red text-left px-1">{error}</p>}
-          <button className="btn btn-primary w-full" type="submit" disabled={submitting}>
+          <ActionButton className="btn btn-primary w-full" type="submit" disabled={submitting}>
             {submitting ? '请稍候…' : isRegistering ? '创建账号并进入' : isResetting ? '重置密码并登录' : '登录并进入'}
-          </button>
+          </ActionButton>
         </form>
         <div className="mt-3 flex justify-center gap-2">
-          {mode !== 'login' && <button className="btn btn-ghost btn-sm" onClick={() => { setMode('login'); setError(''); setCode(''); setPassword(''); setPasswordConfirm(''); }}>返回登录</button>}
-          {mode === 'login' && <button className="btn btn-ghost btn-sm" onClick={() => { setMode('reset'); setError(''); setCode(''); setPassword(''); }}>忘记密码？</button>}
-          {mode !== 'register' && <button className="btn btn-ghost btn-sm" onClick={() => { setMode('register'); setError(''); setCode(''); setPassword(''); setPasswordConfirm(''); }}>创建账号</button>}
+          {mode !== 'login' && <ActionButton className="btn btn-ghost btn-sm" onClick={() => { setMode('login'); setError(''); setCode(''); setPassword(''); setPasswordConfirm(''); }}>返回登录</ActionButton>}
+          {mode === 'login' && <ActionButton className="btn btn-ghost btn-sm" onClick={() => { setMode('reset'); setError(''); setCode(''); setPassword(''); }}>忘记密码？</ActionButton>}
+          {mode !== 'register' && <ActionButton className="btn btn-ghost btn-sm" onClick={() => { setMode('register'); setError(''); setCode(''); setPassword(''); setPasswordConfirm(''); }}>创建账号</ActionButton>}
         </div>
-      </div>
+      </Panel>
       <div className="welcome-footer"><span>数据由你专属账号隔离</span><span>HTTPS 加密传输</span></div>
     </main>
   );

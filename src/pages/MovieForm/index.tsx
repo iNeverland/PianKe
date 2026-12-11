@@ -1,5 +1,9 @@
+import ActionButton from '@/components/common/ActionButton';
+import Panel from '@/components/common/Panel';
+import { Input } from '@arco-design/web-react';
 import { useState, useEffect, useRef, useMemo } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
+import { Star } from 'lucide-react';
 import api from '@/lib/api';
 import { getSegmentInputWidth } from '@/lib/segmentInput';
 import { parseSegmentText, segmentText } from '@/lib/segmentGroups';
@@ -422,10 +426,10 @@ export default function MovieForm() {
     <div>
       <Header title={isEditing ? '编辑影视' : '添加影视'} subtitle={isEditing ? '修改影视信息与进度' : '记录一部新的影视'} showAdd={false} />
 
-      <button onClick={handleGoBack} className="section-link mb-6">
+      <ActionButton onClick={handleGoBack} className="section-link mb-6">
         <AppIcon name="chevronLeft" className="w-3.5 h-3.5" />
         返回
-      </button>
+      </ActionButton>
 
       {/* 两栏布局：左海报 + 右表单 */}
       <div className="form-layout">
@@ -461,8 +465,8 @@ export default function MovieForm() {
           </div>
           {shownPoster && (
             <div className="form-poster-actions">
-              <button type="button" onClick={() => fileInputRef.current?.click()} className="form-poster-btn">更换</button>
-              <button type="button" onClick={handleRemovePoster} className="form-poster-btn form-poster-btn-danger">移除</button>
+              <ActionButton type="button" onClick={() => fileInputRef.current?.click()} className="form-poster-btn">更换</ActionButton>
+              <ActionButton type="button" onClick={handleRemovePoster} className="form-poster-btn form-poster-btn-danger">移除</ActionButton>
             </div>
           )}
           <input ref={fileInputRef} type="file" accept="image/*" onChange={handlePosterSelect} className="hidden" />
@@ -470,21 +474,21 @@ export default function MovieForm() {
 
         {/* 右栏：表单字段 */}
         <div className="form-fields-col">
-          <div className="form-section-card">
+          <Panel className="form-section-card">
             <div className="form-section-title">从 TMDB 导入</div>
             <div className="flex gap-2">
-              <input
+              <Input
                 type="search"
                 value={tmdbQuery}
-                onChange={(e) => setTmdbQuery(e.target.value)}
+                onChange={value => setTmdbQuery(value)}
                 onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); void handleTmdbSearch(); } }}
                 className="form-input flex-1"
                 placeholder="输入片名，例如：星际穿越"
                 aria-label="搜索 TMDB"
               />
-              <button type="button" onClick={() => void handleTmdbSearch()} disabled={tmdbSearching} className="btn btn-secondary whitespace-nowrap">
+              <ActionButton type="button" onClick={() => void handleTmdbSearch()} disabled={tmdbSearching} className="btn btn-secondary whitespace-nowrap">
                 {tmdbSearching ? '搜索中...' : '搜索'}
-              </button>
+              </ActionButton>
             </div>
             {tmdbResults.length > 0 && (
               <div className="mt-3 max-h-64 overflow-y-auto border-t border-border divide-y divide-border">
@@ -522,25 +526,25 @@ export default function MovieForm() {
             {!tmdbSearching && tmdbQuery.trim() && tmdbResults.length === 0 && (
               <p className="mt-2 text-xs text-text-muted">搜索后会在此处显示结果。</p>
             )}
-          </div>
+          </Panel>
 
           {/* 基本信息 */}
-          <div className="form-section-card basic-info-card">
+          <Panel className="form-section-card basic-info-card">
             <div className="form-section-title">基本信息</div>
             <div className="grid grid-cols-2 gap-5">
               <div>
                 <label className="form-label" htmlFor="form-title">标题 *</label>
-                <input id="form-title" type="text" value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} className="form-input" placeholder="星际穿越" />
+                <Input id="form-title" type="text" value={form.title} onChange={value => setForm({ ...form, title: value })} className="form-input" placeholder="星际穿越" />
               </div>
               <div>
                 <label className="form-label" htmlFor="form-title-original">原始标题</label>
-                <input id="form-title-original" type="text" value={form.titleOriginal} onChange={(e) => setForm({ ...form, titleOriginal: e.target.value })} className="form-input" placeholder="Interstellar" />
+                <Input id="form-title-original" type="text" value={form.titleOriginal} onChange={value => setForm({ ...form, titleOriginal: value })} className="form-input" placeholder="Interstellar" />
               </div>
             </div>
             <div className="grid grid-cols-2 gap-5">
               <div>
                 <label className="form-label" htmlFor="form-director">导演</label>
-                <input id="form-director" type="text" value={form.director} onChange={(e) => setForm({ ...form, director: e.target.value })} className="form-input" placeholder="克里斯托弗·诺兰" />
+                <Input id="form-director" type="text" value={form.director} onChange={value => setForm({ ...form, director: value })} className="form-input" placeholder="克里斯托弗·诺兰" />
               </div>
               <div>
                 <label className="form-label">上映日期</label>
@@ -549,7 +553,7 @@ export default function MovieForm() {
             </div>
             <div>
               <label className="form-label" htmlFor="form-cast">主演</label>
-              <input id="form-cast" type="text" value={form.cast} onChange={(e) => setForm({ ...form, cast: e.target.value })} className="form-input" placeholder={'多个主演用 / 号分隔'} />
+              <Input id="form-cast" type="text" value={form.cast} onChange={value => setForm({ ...form, cast: value })} className="form-input" placeholder={'多个主演用 / 号分隔'} />
             </div>
             <div className="grid grid-cols-3 gap-5">
               <div>
@@ -584,26 +588,24 @@ export default function MovieForm() {
               </div>
               <div>
                 <label className="form-label" htmlFor="form-country">国家</label>
-                <input id="form-country" type="text" value={form.country} onChange={(e) => setForm({ ...form, country: e.target.value })} className="form-input" placeholder="美国 / 英国 / 加拿大" />
+                <Input id="form-country" type="text" value={form.country} onChange={value => setForm({ ...form, country: value })} className="form-input" placeholder="美国 / 英国 / 加拿大" />
               </div>
             </div>
             <div className="grid grid-cols-2 gap-5">
               <div>
                 <label className="form-label" htmlFor="form-runtime">片长</label>
-                <input id="form-runtime" type="number" min="0" max="10000" value={form.runtime || ''} onChange={(e) => setForm({ ...form, runtime: clampNumber(e.target.value, 0, 10000, 0) })} className="form-input" placeholder="169分钟" />
+                <Input id="form-runtime" type="number" min="0" max="10000" value={String(form.runtime || '')} onChange={value => setForm({ ...form, runtime: clampNumber(value, 0, 10000, 0) })} className="form-input" placeholder="169分钟" />
               </div>
               <div>
                 <label className="form-label" htmlFor="form-rating">评分</label>
                 <div className="rating-input-wrap">
-                  <input id="form-rating" type="number" step="0.1" min="0" max="10" value={form.rating || ''} onChange={(e) => setForm({ ...form, rating: clampNumber(e.target.value, 0, 10, 0, 1) })} className="form-input flex-1" placeholder="9.4" />
+                  <Input id="form-rating" type="number" step="0.1" min="0" max="10" value={String(form.rating || '')} onChange={value => setForm({ ...form, rating: clampNumber(value, 0, 10, 0, 1) })} className="form-input flex-1" placeholder="9.4" />
                   {form.rating > 0 && (
                     <span className="rating-stars-preview" title={`${form.rating} 分`}>
                       {(() => {
                         const stars = Math.round(form.rating / 2);
                         return Array.from({ length: 5 }, (_, i) => (
-                          <svg key={i} viewBox="0 0 24 24" fill={i < stars ? 'currentColor' : 'none'} stroke="currentColor" strokeWidth="1.5">
-                            <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26" />
-                          </svg>
+                          <Star key={i} fill={i < stars ? 'currentColor' : 'none'} stroke="currentColor" strokeWidth={1.5} aria-hidden="true" />
                         ));
                       })()}
                     </span>
@@ -611,10 +613,10 @@ export default function MovieForm() {
                 </div>
               </div>
             </div>
-          </div>
+          </Panel>
 
           {/* 剧集进度 */}
-          <div className="form-section-card">
+          <Panel className="form-section-card">
             <div className="form-section-title">剧集信息</div>
             <label className="flex items-center gap-2 cursor-pointer select-none" onClick={() => {
               if (form.progress) {
@@ -699,25 +701,25 @@ export default function MovieForm() {
                 <div className="grid grid-cols-2 gap-5 mt-4">
                   <div>
                     <label className="form-label">总集数</label>
-                    <input type="number" min="1" value={p.totalEpisodes} onChange={(e) => {
-                      const total = Math.max(1, Number(e.target.value) || 1);
+                    <Input type="number" min="1" value={String(p.totalEpisodes)} onChange={value => {
+                      const total = Math.max(1, Number(value) || 1);
                       setForm({ ...form, progress: { totalEpisodes: total, episode: Math.min(p.episode, total) } });
                     }} className="form-input" />
                   </div>
                   <div>
                     <label className="form-label">当前集号</label>
-                    <input type="number" min="0" max={p.totalEpisodes} value={p.episode} onChange={(e) => {
-                      const ep = Math.min(p.totalEpisodes, Math.max(0, Number(e.target.value) || 0));
+                    <Input type="number" min="0" max={p.totalEpisodes} value={String(p.episode)} onChange={value => {
+                      const ep = Math.min(p.totalEpisodes, Math.max(0, Number(value) || 0));
                       setForm({ ...form, progress: { ...p, episode: ep } });
                     }} className="form-input" />
                   </div>
                 </div>
               );
             })()}
-          </div>
+          </Panel>
 
           {/* 类型标签 */}
-          <div className="form-section-card">
+          <Panel className="form-section-card">
             <div className="form-section-title">分类标签</div>
             <div className="flex flex-wrap gap-1.5">
               {GENRE_OPTIONS.map((g) => (
@@ -728,7 +730,7 @@ export default function MovieForm() {
               <label className="form-label">自定义标签</label>
               <div className="flex gap-2">
                 <input type="text" value={tagInput} onChange={(e) => setTagInput(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); addTag(); } }} placeholder="输入标签后回车添加" className="form-tag-input" />
-                <button type="button" onClick={addTag} className="btn btn-secondary btn-sm form-tag-add-btn">添加</button>
+                <ActionButton type="button" onClick={addTag} className="btn btn-secondary btn-sm form-tag-add-btn">添加</ActionButton>
               </div>
             </div>
             {form.tags.length > 0 && (
@@ -744,18 +746,18 @@ export default function MovieForm() {
                 ))}
               </div>
             )}
-          </div>
+          </Panel>
 
           {/* 简介 */}
-          <div className="form-section-card">
+          <Panel className="form-section-card">
             <div className="form-section-title">简介</div>
-            <textarea id="form-synopsis" value={form.synopsis} onChange={(e) => setForm({ ...form, synopsis: e.target.value })} rows={4} className="review-textarea resize-none" placeholder="输入影视简介..." aria-label="简介" />
-          </div>
+            <Input.TextArea id="form-synopsis" value={form.synopsis} onChange={value => setForm({ ...form, synopsis: value })} rows={4} className="review-textarea resize-none" placeholder="输入影视简介..." aria-label="简介" />
+          </Panel>
 
           {/* 操作 — sticky 底部栏 */}
           <div className="form-actions-bar">
-            <button type="button" onClick={handleGoBack} className="btn btn-ghost">取消</button>
-            <button type="button" onClick={handleSave} className="btn btn-primary" disabled={saving}>{saving ? '保存中…' : isEditing ? '保存修改' : '保存'}</button>
+            <ActionButton type="button" onClick={handleGoBack} className="btn btn-ghost">取消</ActionButton>
+            <ActionButton type="button" onClick={handleSave} className="btn btn-primary" disabled={saving}>{saving ? '保存中…' : isEditing ? '保存修改' : '保存'}</ActionButton>
           </div>
         </div>
       </div>

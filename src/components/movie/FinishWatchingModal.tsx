@@ -1,3 +1,5 @@
+import ActionButton from '@/components/common/ActionButton';
+import { Input } from '@arco-design/web-react';
 import { useEffect, useState } from 'react';
 import Modal from '@/components/common/Modal';
 import StarRating from '@/components/common/StarRating';
@@ -48,20 +50,20 @@ export default function FinishWatchingModal({ open, movieTitle, onClose, onCompl
         </div>
         <div>
           <label className="form-label">短评</label>
-          <textarea
+          <Input.TextArea
             value={review}
-            onChange={(e) => setReview(e.target.value)}
+            onChange={value => setReview(value)}
             rows={3}
             className="review-textarea resize-none"
             placeholder="写下你的感受..."
           />
         </div>
         <div className="flex items-center justify-end gap-2.5 pt-1">
-          <button onClick={onClose} className="btn btn-ghost" disabled={submitting}>取消</button>
-          <button onClick={() => submit(false)} className="btn btn-secondary" disabled={submitting}>仅标记看完</button>
-          <button onClick={() => submit(true)} className="btn btn-primary" disabled={submitting}>
+          <ActionButton onClick={onClose} className="btn btn-ghost" disabled={submitting}>取消</ActionButton>
+          <ActionButton onClick={() => submit(false)} className="btn btn-secondary" disabled={submitting}>仅标记看完</ActionButton>
+          <ActionButton onClick={() => submit(true)} className="btn btn-primary" disabled={submitting}>
             {submitting ? '保存中...' : '保存追剧记录并看完'}
-          </button>
+          </ActionButton>
         </div>
       </div>
     </Modal>

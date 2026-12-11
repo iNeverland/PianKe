@@ -1,3 +1,6 @@
+import ActionButton from '@/components/common/ActionButton';
+import Panel from '@/components/common/Panel';
+import { Input } from '@arco-design/web-react';
 import { useState, useEffect, useMemo, useRef, useCallback } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import api from '@/lib/api';
@@ -144,8 +147,8 @@ export default function MovieDetail() {
         if (!file) continue;
         // 直传 File：不再走 base64（省掉两份额外副本）
         try {
-          const updated = await api.movie.addScreenshotFile(id, file);
-          setScreenshots(updated);
+          const screenshot = await api.movie.addScreenshotFile(id, file);
+          appendScreenshot(screenshot);
         } catch (err: any) {
           showErrorToast(err.message || '上传失败');
         }
@@ -190,9 +193,9 @@ export default function MovieDetail() {
   // screenshot:saved 事件刷新本页截图列表，避免保存逻辑依赖页面是否挂载。
   useEffect(() => {
     const handleSaved = (e: Event) => {
-      const detail = (e as CustomEvent).detail as { movieId: string; updated: ScreenshotInfo[] } | undefined;
+      const detail = (e as CustomEvent).detail as { movieId: string; screenshot: ScreenshotInfo } | undefined;
       if (!detail || detail.movieId !== id) return;
-      setScreenshots(detail.updated);
+      appendScreenshot(detail.screenshot);
     };
     window.addEventListener('screenshot:saved', handleSaved);
     return () => window.removeEventListener('screenshot:saved', handleSaved);
@@ -238,16 +241,15 @@ export default function MovieDetail() {
         setProgressForm({ episode: movieData.progress.episode });
       }
 
-      void Promise.allSettled([
-        api.diary.getByMovie(id),
-        api.watchRecord.getByMovie(id),
-        api.movie.listScreenshots(id),
-      ]).then(([diaries, records, shots]) => {
-        if (!isActive()) return;
-        if (diaries.status === 'fulfilled') setDiaryEntries(diaries.value);
-        if (records.status === 'fulfilled') setEntries(records.value);
-        if (shots.status === 'fulfilled') setScreenshots(shots.value);
-      });
+      void api.diary.getByMovie(id).then((diaries) => {
+        if (isActive()) setDiaryEntries(diaries);
+      }).catch(() => {});
+      void api.watchRecord.getByMovie(id).then((records) => {
+        if (isActive()) setEntries(records);
+      }).catch(() => {});
+      void api.movie.listScreenshots(id).then((shots) => {
+        if (isActive()) setScreenshots(shots);
+      }).catch(() => {});
     } catch (err: any) {
       if (isActive()) {
         setLoadError(true);
@@ -436,6 +438,12 @@ export default function MovieDetail() {
     }
   }
 
+  function appendScreenshot(screenshot: ScreenshotInfo) {
+    setScreenshots((previous) => previous.some((item) => item.filename === screenshot.filename)
+      ? previous
+      : [...previous, screenshot]);
+  }
+
   async function handleUploadScreenshots(e: React.ChangeEvent<HTMLInputElement>) {
     const files = Array.from(e.target.files || []);
     if (!files || !id) return;
@@ -457,9 +465,8 @@ export default function MovieDetail() {
     // （render-process-gone 后自动 reload，未保存的表单输入会丢）。
     const upload = async (file: File) => {
       try {
-        const updated = await api.movie.addScreenshotFile(id, file);
-        // 每传完一张就立即刷新截图列表（配合本地缩略图缓存可秒出），无需等整批传完。
-        setScreenshots(updated);
+        const screenshot = await api.movie.addScreenshotFile(id, file);
+        appendScreenshot(screenshot);
       } catch {
         failures++;
       }
@@ -480,16 +487,16 @@ export default function MovieDetail() {
   async function handleDeleteScreenshot(filename: string) {
     if (!id) return;
     try {
-      const updated = await api.movie.deleteScreenshot(id, filename);
-      setScreenshots(updated);
+      await api.movie.deleteScreenshot(id, filename);
+      setScreenshots((previous) => previous.filter((shot) => shot.filename !== filename));
       // 清理编辑状态
       if (editingTimestampFile === filename) setEditingTimestampFile(null);
       // 如果删除的是灯箱中当前图片，关闭灯箱或调整索引
       if (lightboxIndex !== null && screenshots[lightboxIndex]?.filename === filename) {
-        if (updated.length === 0) {
+        if (screenshots.length <= 1) {
           setLightboxIndex(null);
         } else {
-          setLightboxIndex(Math.min(lightboxIndex, updated.length - 1));
+          setLightboxIndex(Math.min(lightboxIndex, screenshots.length - 2));
         }
       }
       showToast('截图已删除');
@@ -514,7 +521,7 @@ export default function MovieDetail() {
         seconds: parseValue(timestampForm.seconds, 0, 59, '秒数'),
       };
       const updated = await api.movie.updateScreenshotInfo(id, filename, info);
-      setScreenshots(updated);
+      setScreenshots((previous) => previous.map((shot) => shot.filename === filename ? updated : shot));
       setEditingTimestampFile(null);
     } catch (err: any) {
       showErrorToast(err.message || '保存失败');
@@ -584,16 +591,16 @@ export default function MovieDetail() {
   return (
     <div>
       {/* Back button */}
-      <button
+      <ActionButton
         onClick={() => navigate(-1)}
-        className="section-link mb-6"
+        className="section-link detail-back-link mb-6"
       >
         <AppIcon name="chevronLeft" className="w-3.5 h-3.5" />
         返回
-      </button>
+      </ActionButton>
 
       {/* Hero section */}
-      <div className="detail-hero">
+      <Panel className="detail-hero">
         {/* Poster */}
         <div className="detail-poster">
           {posterUrl ? (
@@ -621,7 +628,7 @@ export default function MovieDetail() {
           {/* Status switcher */}
           <div className="detail-status-switcher">
             {(['在看', '已看完', '想看'] as const).map((s) => (
-              <button
+              <ActionButton
                 key={s}
                 type="button"
                 aria-pressed={movie.status === s}
@@ -629,7 +636,7 @@ export default function MovieDetail() {
                 className={`status-btn${movie.status === s ? ` ${statusConfig[s].cls}` : ''}`}
               >
                 {statusConfig[s].label}
-              </button>
+              </ActionButton>
             ))}
           </div>
 
@@ -721,7 +728,7 @@ export default function MovieDetail() {
 
 
         </div>
-      </div>
+      </Panel>
 
       {/* Synopsis */}
       {movie.synopsis && (
@@ -782,12 +789,12 @@ export default function MovieDetail() {
                     className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-105"
                   />
                 </button>
-                <button
+                <ActionButton
                   type="button"
                   onClick={(e) => { e.stopPropagation(); setDeletingScreenshotFile(shot.filename); }}
                   className="hover-reveal screenshot-delete-btn absolute top-1.5 right-1.5 z-10 w-7 h-7 rounded-full bg-black/60 text-white flex items-center justify-center text-sm border-none cursor-pointer"
                   title="删除截图" aria-label={`删除第 ${i + 1} 张截图`}
-                >×</button>
+                >×</ActionButton>
               </div>
 
               {/* 时间戳区域 */}
@@ -856,7 +863,7 @@ export default function MovieDetail() {
           >
             <div className="aspect-video rounded-lg border border-dashed border-border flex flex-col items-center justify-center hover:border-accent transition-colors gap-1 w-full">
               <AppIcon name="add" className="w-6 h-6 text-text-muted" />
-              <span className="text-xs text-text-muted">{uploadHovered ? 'Ctrl+V 粘贴' : '上传截图'}</span>
+              <span className="text-xs text-text-muted">{uploadingScreenshots ? '上传中…' : uploadHovered ? 'Ctrl+V 粘贴' : '上传截图'}</span>
             </div>
             <input
               type="file"
@@ -1029,7 +1036,7 @@ export default function MovieDetail() {
           : displayGroups;
 
         return (
-          <div className="stat-card-contained mt-9">
+          <Panel className="stat-card-contained mt-9">
             <div className="flex items-center justify-between mb-4">
               <div className="flex items-baseline gap-2">
                 <span className="text-sm font-semibold text-text-primary">追剧进度</span>
@@ -1157,13 +1164,13 @@ export default function MovieDetail() {
                 <span aria-hidden="true">+</span> 添加一期
               </button>
             </div>
-          </div>
+          </Panel>
         );
       })()}
 
       {/* Progress Card — 剧集：分段进度条 */}
       {movie.mediaType !== '综艺' && movie.progress?.totalEpisodes ? (
-        <div className="stat-card-contained mt-9">
+        <Panel className="stat-card-contained mt-9">
           <div className="flex items-center justify-between mb-4">
             <div className="flex items-baseline gap-2">
               <span className="text-sm font-semibold text-text-primary">追剧进度</span>
@@ -1194,23 +1201,23 @@ export default function MovieDetail() {
             <span className="text-xs text-text-secondary font-semibold tabular-nums min-w-[34px] text-right flex-shrink-0">{progressPercent}%</span>
           </div>
           <div className="flex items-center gap-2">
-            <button type="button" onClick={() => setShowProgress(true)} className="btn btn-secondary btn-sm">
+            <ActionButton type="button" onClick={() => setShowProgress(true)} className="btn btn-secondary btn-sm">
               更新进度
-            </button>
-            <button type="button" onClick={handleNextEpisode} className="btn btn-primary btn-sm" title="下一集" disabled={updatingProgress}>
+            </ActionButton>
+            <ActionButton type="button" onClick={handleNextEpisode} className="btn btn-primary btn-sm" title="下一集" disabled={updatingProgress}>
               下一集
-            </button>
+            </ActionButton>
           </div>
-        </div>
+        </Panel>
       ) : null}
 
       {/* Watch records */}
       <div className="diary-section mt-9">
         <div className="diary-section-header">
           <span className="diary-section-title">追剧记录 ({entries.length})</span>
-          <button onClick={() => { setEditingEntryId(null); setDiaryForm({ watchDate: getLocalDateStr(), watchTime: getLocalTimeStr(), rating: 0, review: '' }); setShowAddDiary(true); }} className="btn btn-secondary btn-sm">
+          <ActionButton onClick={() => { setEditingEntryId(null); setDiaryForm({ watchDate: getLocalDateStr(), watchTime: getLocalTimeStr(), rating: 0, review: '' }); setShowAddDiary(true); }} className="btn btn-secondary btn-sm">
             添加
-          </button>
+          </ActionButton>
         </div>
         {entries.length === 0 ? (
           <p className="text-text-muted text-sm py-4">暂无追剧记录</p>
@@ -1272,12 +1279,12 @@ export default function MovieDetail() {
               </div>
             ))}
             {entries.length > 5 && (
-              <button
+              <ActionButton
                 onClick={() => setRecordsExpanded(!recordsExpanded)}
                 className="btn btn-secondary btn-sm mt-3"
               >
                 {recordsExpanded ? '收起' : `展开全部 (${entries.length})`}
-              </button>
+              </ActionButton>
             )}
           </div>
         )}
@@ -1325,12 +1332,12 @@ export default function MovieDetail() {
               </div>
             ))}
             {diaryEntries.length > 5 && (
-              <button
+              <ActionButton
                 onClick={() => setDiaryExpanded(!diaryExpanded)}
                 className="btn btn-secondary btn-sm mt-3"
               >
                 {diaryExpanded ? '收起' : `展开全部 (${diaryEntries.length})`}
-              </button>
+              </ActionButton>
             )}
           </div>
         )}
@@ -1349,14 +1356,14 @@ export default function MovieDetail() {
           </div>
           <div>
             <label className="form-label">短评</label>
-            <textarea value={diaryForm.review} onChange={(e) => setDiaryForm({ ...diaryForm, review: e.target.value })}
+            <Input.TextArea value={diaryForm.review} onChange={value => setDiaryForm({ ...diaryForm, review: value })}
               rows={3} className="review-textarea resize-none" placeholder="写下你的感受..." />
           </div>
           <div className="flex justify-end gap-2.5 pt-2">
-            <button onClick={() => { setShowAddDiary(false); }} className="btn btn-ghost">取消</button>
-            <button onClick={editingEntryId ? handleUpdateDiary : handleAddDiary} className="btn btn-primary">
+            <ActionButton onClick={() => { setShowAddDiary(false); }} className="btn btn-ghost">取消</ActionButton>
+            <ActionButton onClick={editingEntryId ? handleUpdateDiary : handleAddDiary} className="btn btn-primary">
               {editingEntryId ? '更新' : '保存'}
-            </button>
+            </ActionButton>
           </div>
         </div>
       </Modal>
@@ -1366,8 +1373,8 @@ export default function MovieDetail() {
         <div className="flex flex-col gap-4">
           <div>
             <label className="form-label">当前集号</label>
-            <input type="number" min={0} max={movie.progress?.totalEpisodes || 1} value={progressForm.episode}
-              onChange={(e) => setProgressForm({ episode: Math.min(movie.progress?.totalEpisodes || 1, Math.max(0, Number(e.target.value) || 0)) })}
+            <Input type="number" min={0} max={movie.progress?.totalEpisodes || 1} value={String(progressForm.episode)}
+              onChange={value => setProgressForm({ episode: Math.min(movie.progress?.totalEpisodes || 1, Math.max(0, Number(value) || 0)) })}
               className="form-input" />
           </div>
           {movie.progress?.totalEpisodes && (
@@ -1376,7 +1383,7 @@ export default function MovieDetail() {
             </div>
           )}
           <div className="flex items-center justify-between">
-            <button
+            <ActionButton
               onClick={() => {
                 setProgressForm({ episode: movie.progress?.totalEpisodes || 1 });
               }}
@@ -1384,10 +1391,10 @@ export default function MovieDetail() {
               type="button"
             >
               全部看完
-            </button>
+            </ActionButton>
             <div className="flex gap-2.5">
-              <button onClick={() => setShowProgress(false)} className="btn btn-ghost">取消</button>
-              <button onClick={handleUpdateProgress} className="btn btn-primary">更新</button>
+              <ActionButton onClick={() => setShowProgress(false)} className="btn btn-ghost">取消</ActionButton>
+              <ActionButton onClick={handleUpdateProgress} className="btn btn-primary">更新</ActionButton>
             </div>
           </div>
         </div>
@@ -1404,8 +1411,8 @@ export default function MovieDetail() {
       <Modal open={showDeleteConfirm} onClose={() => setShowDeleteConfirm(false)} title="确认删除" width="400px">
         <p className="text-text-secondary text-sm mb-5">确定要删除「{movie.title}」吗？此操作不可撤销。</p>
         <div className="flex gap-3 justify-end">
-          <button onClick={() => setShowDeleteConfirm(false)} className="btn btn-ghost">取消</button>
-          <button onClick={handleDelete} className="btn btn-danger">删除</button>
+          <ActionButton onClick={() => setShowDeleteConfirm(false)} className="btn btn-ghost">取消</ActionButton>
+          <ActionButton onClick={handleDelete} className="btn btn-danger">删除</ActionButton>
         </div>
       </Modal>
 
@@ -1422,8 +1429,8 @@ export default function MovieDetail() {
             : '确定要删除这张截图吗？此操作不可撤销。'}
         </p>
         <div className="flex gap-3 justify-end">
-          <button onClick={() => setDeletingScreenshotFile(null)} className="btn btn-ghost">取消</button>
-          <button
+          <ActionButton onClick={() => setDeletingScreenshotFile(null)} className="btn btn-ghost">取消</ActionButton>
+          <ActionButton
             onClick={() => {
               const filename = deletingScreenshotFile;
               if (!filename) return;
@@ -1434,7 +1441,7 @@ export default function MovieDetail() {
             className="btn btn-danger"
           >
             删除
-          </button>
+          </ActionButton>
         </div>
       </Modal>
 
@@ -1442,26 +1449,26 @@ export default function MovieDetail() {
       <Modal open={Boolean(deletingEntryId)} onClose={() => setDeletingEntryId(null)} title="删除追剧记录" width="400px">
         <p className="text-text-secondary text-sm mb-5">确定要删除这条追剧记录吗？</p>
         <div className="flex gap-3 justify-end">
-          <button onClick={() => setDeletingEntryId(null)} className="btn btn-ghost">取消</button>
-          <button
+          <ActionButton onClick={() => setDeletingEntryId(null)} className="btn btn-ghost">取消</ActionButton>
+          <ActionButton
             onClick={() => deletingEntryId && handleDeleteEntry(deletingEntryId)}
             className="btn btn-danger"
           >
             删除
-          </button>
+          </ActionButton>
         </div>
       </Modal>
 
       <Modal open={Boolean(deletingDiaryEntryId)} onClose={() => setDeletingDiaryEntryId(null)} title="删除观影日记" width="400px">
         <p className="text-text-secondary text-sm mb-5">确定要删除这条观影日记吗？</p>
         <div className="flex gap-3 justify-end">
-          <button onClick={() => setDeletingDiaryEntryId(null)} className="btn btn-ghost">取消</button>
-          <button
+          <ActionButton onClick={() => setDeletingDiaryEntryId(null)} className="btn btn-ghost">取消</ActionButton>
+          <ActionButton
             onClick={() => deletingDiaryEntryId && handleDeleteDiaryEntry(deletingDiaryEntryId)}
             className="btn btn-danger"
           >
             删除
-          </button>
+          </ActionButton>
         </div>
       </Modal>
 

@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react';
+import { Copy, Minus, Square, X } from 'lucide-react';
 import api from '@/lib/api';
 import { platform } from '@/platform';
 
@@ -36,27 +37,17 @@ export default function TitleBar() {
       {!isMac && (
         <div className="titlebar-controls">
           <button className="titlebar-btn" onClick={handleMinimize} title="最小化" aria-label="最小化">
-            <svg width="12" height="12" viewBox="0 0 12 12">
-              <rect x="2" y="5.5" width="8" height="1" rx="0.5" fill="currentColor" />
-            </svg>
+            <Minus width={12} height={12} strokeWidth={1.5} aria-hidden="true" />
           </button>
           <button className="titlebar-btn" onClick={handleMaximize} title={isMaximized ? '还原' : '最大化'} aria-label={isMaximized ? '还原' : '最大化'}>
             {isMaximized ? (
-              <svg width="12" height="12" viewBox="0 0 12 12">
-                <rect x="3" y="1" width="8" height="8" rx="1.5" fill="none" stroke="currentColor" strokeWidth="1.2" />
-                <rect x="1" y="3" width="8" height="8" rx="1.5" fill="none" stroke="currentColor" strokeWidth="1.2" />
-              </svg>
+              <Copy width={12} height={12} strokeWidth={1.5} aria-hidden="true" />
             ) : (
-              <svg width="12" height="12" viewBox="0 0 12 12">
-                <rect x="1.5" y="1.5" width="9" height="9" rx="1.5" fill="none" stroke="currentColor" strokeWidth="1.2" />
-              </svg>
+              <Square width={12} height={12} strokeWidth={1.5} aria-hidden="true" />
             )}
           </button>
           <button className="titlebar-btn titlebar-btn-close" onClick={handleClose} title="关闭" aria-label="关闭">
-            <svg width="12" height="12" viewBox="0 0 12 12">
-              <line x1="2" y1="2" x2="10" y2="10" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" />
-              <line x1="10" y1="2" x2="2" y2="10" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" />
-            </svg>
+            <X width={12} height={12} strokeWidth={1.5} aria-hidden="true" />
           </button>
         </div>
       )}

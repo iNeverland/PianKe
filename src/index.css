@@ -1,16 +1,64 @@
+@import "@arco-design/web-react/dist/css/arco.css" layer(arco.vendor);
+
 /* Geist 由 @fontsource-variable 在 main.tsx 本地加载。 */
 
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
 
+/* Keep Arco surfaces and portal controls in the active PianKe theme. */
+body {
+  --primary-1: 255, 243, 232;
+  --primary-2: 255, 224, 199;
+  --primary-3: 255, 199, 158;
+  --primary-4: 255, 170, 105;
+  --primary-5: 255, 146, 65;
+  --primary-6: 239, 120, 0;
+  --primary-7: 213, 85, 0;
+  --color-primary-light-1: var(--accent-dim);
+  --color-primary-light-2: var(--accent-glow);
+  --color-primary-light-3: var(--accent-glow-strong);
+  --color-bg-1: var(--bg-primary);
+  --color-bg-2: var(--bg-card);
+  --color-bg-3: var(--bg-elevated);
+  --color-bg-popup: var(--bg-elevated);
+  --color-text-1: var(--text-primary);
+  --color-text-2: var(--text-secondary);
+  --color-text-3: var(--text-muted);
+  --color-text-4: var(--text-muted);
+  --color-fill-1: var(--bg-primary);
+  --color-fill-2: var(--bg-secondary);
+  --color-fill-3: var(--bg-card-hover);
+  --color-fill-4: var(--border-light);
+  --color-border-1: var(--border-light);
+  --color-border-2: var(--border);
+  --color-border-3: var(--border-control);
+  --color-border-4: var(--border-control);
+}
+
+@layer arco {
+  /* Arco provides the behavior. Existing Pianke classes style these controls. */
+  .app-panel.arco-card,
+  .app-action.arco-btn,
+  .arco-input.form-input,
+  .arco-textarea.form-input,
+  .arco-textarea.review-textarea,
+  .search-bar input.arco-input {
+    all: revert;
+  }
+  .app-panel > .arco-card-body { display: contents; }
+}
+
 /* ═══ CSS 字体变量 ═══ */
 :root {
-  /* 英文采用 Geist；中文由系统的 Microsoft YaHei UI / Microsoft YaHei 渲染。 */
-  --font-display: 'Geist Variable', 'Microsoft YaHei UI', 'Microsoft YaHei', sans-serif;
-  --font-number: 'Geist Variable', 'Microsoft YaHei UI', 'Microsoft YaHei', sans-serif;
-  --font-body: 'Geist Variable', 'Microsoft YaHei UI', 'Microsoft YaHei', sans-serif;
-  --font-ui: 'Geist Variable', 'Microsoft YaHei UI', 'Microsoft YaHei', sans-serif;
+  /* 中文界面的中英混排优先共用一套字形度量。独立数字继续使用 Geist。 */
+  --font-cjk: 'Microsoft YaHei UI', 'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', 'Noto Sans SC';
+  --font-body: var(--font-cjk), 'Geist Variable', system-ui, sans-serif;
+  --font-display: var(--font-body);
+  --font-ui: var(--font-body);
+  --font-number: 'Geist Variable', var(--font-body);
+  --line-height-body: 1.5;
+  --line-height-control: 1.4;
 }
 
 /* ═══ Light Theme (暖白纸张) ═══ */
@@ -268,6 +316,22 @@ textarea,
   -webkit-user-select: text;
 }
 
+:where(button, input, select, textarea) {
+  font-family: inherit;
+  line-height: var(--line-height-control);
+}
+
+/* 按钮的图标间距由各控件的 gap 控制。 */
+.app-action > svg + span,
+.app-action > span + svg {
+  margin-inline: 0;
+}
+
+/* Arco 把按钮文字包在独立的 span。给顶部留一点余量，平衡中文字形的视觉位置。 */
+.app-action:lang(zh) > span:where(:not([class], [aria-hidden])) {
+  padding-block-start: 1px;
+}
+
 /*
  * 自动填充：Chromium 在深色模式下仍会给出浅黄/浅蓝底 + 深色字，
  * 与主题表面冲突。统一改为主题表面色与前景色。
@@ -314,17 +378,7 @@ input:-webkit-autofill:focus {
   stroke-linejoin: round;
   vector-efficiency: non-scaling-stroke;
 }
-.app-icon-source {
-  display: inline-block;
-  width: 1em;
-  height: 1em;
-  line-height: 0;
-}
-.app-icon-source svg {
-  display: block;
-  width: 100%;
-  height: 100%;
-}
+:where(.app-icon) { width: 1em; height: 1em; }
 .icon-sm  { width: 14px; height: 14px; }
 .icon-md  { width: 18px; height: 18px; }
 .icon-lg  { width: 22px; height: 22px; }
@@ -602,7 +656,6 @@ select:focus-visible,
 .profile-dialog-content { display: flex; flex-direction: column; gap: 14px; width: 100%; }
 .profile-dialog-close { display: grid; place-items: center; width: 30px; height: 30px; padding: 0; border: 0; border-radius: 50%; color: var(--text-muted); background: transparent; cursor: pointer; line-height: 0; transition: color 0.2s ease, background 0.2s ease; }
 .profile-dialog-close:hover { color: var(--text-primary); background: var(--bg-secondary); }
-.profile-dialog-close .app-icon-source,
 .profile-dialog-close svg { display: block; width: 17px; height: 17px; line-height: 0; }
 .profile-panel { width: 100%; padding: 24px; background: var(--bg-card); border: 1px solid var(--border); border-radius: var(--radius-xl); box-shadow: var(--shadow-sm); }
 .profile-panel-heading { margin-bottom: 20px; }
@@ -779,10 +832,6 @@ select:focus-visible,
   stroke-linecap: round;
   stroke-linejoin: round;
 }
-.nav-item .app-icon-source {
-  width: 20px;
-  height: 20px;
-}
 
 /* 深色主题导航项颜色 */
 :root[data-theme="dark"] .nav-item {
@@ -825,6 +874,7 @@ select:focus-visible,
   -webkit-backdrop-filter: blur(12px);
   color: #fff;
   font-size: 0.75rem;
+  line-height: var(--line-height-control);
   font-weight: 500;
   white-space: nowrap;
   pointer-events: none;
@@ -1051,8 +1101,7 @@ select:focus-visible,
   padding: 7px 14px;
   font-size: 0.78rem;
 }
-.btn-toolbar svg,
-.btn-toolbar .app-icon-source { width: 14px; height: 14px; }
+.btn-toolbar svg { width: 14px; height: 14px; }
 
 /* ══════════════════════════════════════════╗
    ══  STAT CARDS                           ══
@@ -1080,21 +1129,13 @@ select:focus-visible,
   transform: translateY(-1px);
 }
 
-/* 图标尺寸的唯一控制点：AppIcon 有两条渲染路径——内联 SVG（.app-icon）与包裹原始
-   SVG 的 .app-icon-source。两者都取 1em，且这里用后代选择器直接给出尺寸，
-   不依赖与 Tailwind 工具类的层叠顺序（两者特异性同为 0,1,0，谁后加载谁生效，
-   曾导致同组图标一大一小）。 */
+/* 统计卡片用字号控制 Lucide 图标尺寸。 */
 .stat-card-icon {
   font-size: 24px;
   line-height: 1;
   color: var(--accent-text);
   opacity: 0.6;
   margin-bottom: 10px;
-}
-.stat-card-icon .app-icon,
-.stat-card-icon .app-icon-source {
-  width: 1em;
-  height: 1em;
 }
 
 /* ── 概览卡的「数值 + 变化量 + 上下文」结构 ──────────────────────────
@@ -1442,8 +1483,7 @@ select:focus-visible,
   opacity: 0;
   transition: opacity 0.2s ease, background-color 0.2s ease, color 0.2s ease;
 }
-.segment-remove svg,
-.segment-remove .app-icon-source { width: 8px; height: 8px; }
+.segment-remove svg { width: 8px; height: 8px; }
 .segment-cell:hover .segment-remove,
 .segment-remove:focus-visible { opacity: 1; }
 /* hover：实心白底 + 红色叉号，并轻微放大、加一圈阴影，让它明显"浮"在方块之上。
@@ -1459,15 +1499,15 @@ select:focus-visible,
 /* 分段方块：未看 = 虚线空框；已看 = 浅橙底 + 强调色文字（对 accent-dim 4.92:1） */
 .segment-item {
   min-width: 44px;
-  height: 28px;
-  padding: 0 10px;
+  min-height: 28px;
+  padding: 4px 10px;
   border-radius: 4px;
   border: 1px dashed var(--border-strong);
   background: transparent;
   color: var(--text-muted);
-  font-size: 0.72rem;
+  font-size: 0.75rem;
   font-family: var(--font-body);
-  line-height: 1;
+  line-height: var(--line-height-control);
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -1489,13 +1529,13 @@ select:focus-visible,
 }
 
 .segment-edit-input {
-  height: 28px;
-  padding: 0 10px;
+  min-height: 28px;
+  padding: 4px 10px;
   border-radius: 4px;
   border: 1px solid var(--accent);
   background: var(--bg-elevated);
   color: var(--text-primary);
-  font-size: 0.72rem;
+  font-size: 0.75rem;
   font-family: var(--font-body);
   text-align: center;
   outline: none;
@@ -1568,8 +1608,7 @@ select:focus-visible,
   border-color: var(--accent);
   color: var(--accent-text);
 }
-.segment-toggle svg,
-.segment-toggle .app-icon-source { width: 11px; height: 11px; }
+.segment-toggle svg { width: 11px; height: 11px; }
 
 /* ═══ 追剧进度（剧集）═══ */
 
@@ -1634,6 +1673,13 @@ select:focus-visible,
   display: inline-flex; align-items: center; gap: 4px;
 }
 .section-link:hover { color: var(--accent-text); }
+
+.detail-back-link {
+  display: inline-grid;
+  grid-auto-flow: column;
+  place-items: center;
+  gap: 3px;
+}
 
 /* ══════════════════════════════════════════╗
    ══  MOVIE GRID & CARDS                   ══
@@ -2082,7 +2128,7 @@ select:focus-visible,
   font-size: 1.35rem;
   font-weight: 700;
   color: var(--text-primary);
-  line-height: 1;
+  line-height: 1.25;
   letter-spacing: -0.015em;
 }
 
@@ -2216,6 +2262,9 @@ button.back-to-top:hover:not(:disabled) {
 .quick-actions { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
 
 .quick-action-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   padding: 4px 10px; border-radius: var(--radius);
   font-size: 0.7rem; font-weight: 500; cursor: pointer;
   border: 1px solid var(--border); background: transparent;
@@ -2429,6 +2478,12 @@ button.back-to-top:hover:not(:disabled) {
 .form-input:focus { border-bottom-color: var(--accent-text); }
 .form-input::placeholder { color: var(--text-muted); }
 
+input::placeholder,
+textarea::placeholder,
+.custom-datepicker-placeholder {
+  opacity: 0.3;
+}
+
 /* 密码输入框 — 内部右侧眼睛按钮 */
 .password-input-wrap {
   position: relative;
@@ -2583,9 +2638,9 @@ select.form-input {
   gap: 4px; padding: 5px 0;
 }
 .photo-wall-index button {
-  /* WCAG 2.2 AA 2.5.8：命中区至少 24×24（原 25×17）；字母本身视觉不变 */
-  width: 25px; min-height: 24px; height: 24px; padding: 0; border: none; background: transparent;
-  color: var(--text-muted); font-family: var(--font-body); font-size: 0.68rem; line-height: 1;
+  display: inline-flex; align-items: center; justify-content: center;
+  min-width: 25px; min-height: 24px; padding: 2px 4px; border: none; background: transparent;
+  color: var(--text-muted); font-family: var(--font-body); font-size: 0.75rem;
   cursor: pointer; transition: color var(--transition), transform var(--transition);
 }
 .photo-wall-index button:hover, .photo-wall-index button.active { color: var(--accent-text); transform: scale(1.16); }
@@ -2636,8 +2691,7 @@ select.form-input {
   font-size: 0.78rem; cursor: pointer; transition: color var(--transition);
 }
 .photo-wall-expand:hover { color: var(--accent-text); }
-.photo-wall-expand svg,
-.photo-wall-expand .app-icon-source { width: 14px; height: 14px; }
+.photo-wall-expand svg { width: 14px; height: 14px; }
 .photo-wall-empty { padding: 72px 0; color: var(--text-muted); font-size: 0.85rem; text-align: center; }
 .photo-wall-lightbox {
   position: fixed; inset: 0; z-index: 300; display: flex; align-items: center; justify-content: center;
@@ -2654,7 +2708,6 @@ select.form-input {
   z-index: 20;
 }
 .photo-wall-lightbox-close:hover { background: rgba(255, 255, 255, 0.22); }
-.photo-wall-lightbox-close .app-icon-source,
 .photo-wall-lightbox-close svg { display: block; width: 20px; height: 20px; }
 .photo-wall-lightbox-nav {
   position: absolute; top: 50%; width: 48px; height: 48px; padding: 0; transform: translateY(-50%);
@@ -2666,7 +2719,6 @@ select.form-input {
 .photo-wall-lightbox-nav:disabled { opacity: 0.18; cursor: default; }
 .photo-wall-lightbox-nav.previous { left: 24px; }
 .photo-wall-lightbox-nav.next { right: 24px; }
-.photo-wall-lightbox-nav .app-icon-source,
 .photo-wall-lightbox-nav svg { display: block; width: 24px; height: 24px; }
 
 @media (max-width: 720px) {
@@ -2879,6 +2931,9 @@ select.form-input {
 }
 
 .custom-datepicker-title-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   font-family: var(--font-display);
   font-size: 0.88rem;
   font-weight: 600;
@@ -3099,6 +3154,9 @@ select.form-input {
 
 /* 筛选标签（首页弹出筛选面板） */
 .filter-chip {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   padding: 4px 12px;
   border-radius: 20px;
   font-size: 0.78rem;
@@ -3161,10 +3219,6 @@ select.form-input {
   stroke-linejoin: round;
   flex-shrink: 0;
 }
-.tool-icon .app-icon-source {
-  width: 20px;
-  height: 20px;
-}
 .tool-icon svg * {
   vector-effect: non-scaling-stroke;
 }
@@ -3208,20 +3262,17 @@ select.form-input {
 }
 
 /* 展开态输入框内放大镜图标 */
-.search-bar.open::before {
-  content: '';
+.search-bar > .search-bar-glyph { display: none; }
+.search-bar.open > .search-bar-glyph {
+  display: block;
   position: absolute;
   left: 10px;
   top: 50%;
   transform: translateY(-50%);
   width: 14px;
   height: 14px;
-  mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2'%3E%3Ccircle cx='11' cy='11' r='8'/%3E%3Cline x1='21' y1='21' x2='16.65' y2='16.65'/%3E%3C/svg%3E");
-  mask-size: contain;
-  mask-repeat: no-repeat;
-  background: var(--text-muted);
+  color: var(--text-muted);
   pointer-events: none;
-  z-index: 1;
 }
 
 /* ═══ CONTEXT MENU ═══ */
@@ -3708,7 +3759,7 @@ select.form-input {
  * 页面、导航与内容层使用不透明的 Mica 感基底，以避免噪声与接缝。
  */
 html { font-size: 100%; }
-body { background: var(--bg-deep); font-size: 14px; line-height: 20px; }
+body { background: var(--bg-deep); font-size: 0.875rem; line-height: var(--line-height-body); }
 
 /* 恢复原有页面底色。 */
 .app-shell,
@@ -3739,8 +3790,8 @@ body { background: var(--bg-deep); font-size: 14px; line-height: 20px; }
 .section-title { font-family: var(--font-ui); font-size: 20px; font-weight: 600; line-height: 28px; letter-spacing: 0; }
 
 /* Windows 控件：4px 圆角、32px 高度、状态由填充和文字共同表达。 */
-.btn { min-height: 32px; height: auto; padding: 6px 16px; border: 1px solid transparent; border-radius: 4px; font-size: 14px; font-weight: 600; line-height: 20px; transition: background var(--transition), border-color var(--transition), color var(--transition), transform 83ms ease; }
-.btn-sm { min-height: 28px; height: auto; padding: 4px 12px; font-size: 12px; line-height: 16px; }
+.btn { min-height: 32px; height: auto; padding: 6px 16px; border: 1px solid transparent; border-radius: 4px; font-size: 14px; font-weight: 600; line-height: var(--line-height-control); transition: background var(--transition), border-color var(--transition), color var(--transition), transform 83ms ease; }
+.btn-sm { min-height: 28px; height: auto; padding: 4px 12px; font-size: 12px; }
 .btn-primary { background: var(--accent); border-color: var(--accent); }
 .btn-primary:hover { background: color-mix(in srgb, var(--accent) 10%, transparent); color: var(--accent-text); filter: none; }
 .btn-primary:active { background: color-mix(in srgb, var(--accent) 78%, #000); transform: scale(0.98); filter: none; }
@@ -3788,7 +3839,7 @@ body { background: var(--bg-deep); font-size: 14px; line-height: 20px; }
 .detail-synopsis { text-align: left; line-height: 24px; }
 .status-btn,
 .tag,
-.filter-chip { min-height: 28px; padding: 4px 10px; border-radius: 4px; font-size: 12px; line-height: 16px; }
+.filter-chip { min-height: 28px; padding: 4px 10px; border-radius: 4px; font-size: 12px; line-height: var(--line-height-control); }
 .status-btn { border-color: var(--border); }
 .tag { background: var(--bg-secondary); border-color: transparent; }
 .tag.media-type,
@@ -3814,7 +3865,7 @@ button.timeline-item:hover:not(:disabled) {
   border-color: transparent;
   color: inherit;
 }
-.quick-action-btn { min-height: 28px; padding: 4px 10px; border-radius: 4px; font-size: 12px; line-height: 16px; }
+.quick-action-btn { min-height: 28px; padding: 4px 10px; border-radius: 4px; font-size: 12px; line-height: var(--line-height-control); }
 .quick-action-btn:hover:not(:disabled) { background: color-mix(in srgb, var(--accent) 10%, transparent); color: var(--accent-text); border-color: var(--accent-text); }
 .quick-action-btn.primary { background: var(--accent); border-color: var(--accent); }
 
@@ -3834,7 +3885,7 @@ button.timeline-item:hover:not(:disabled) {
 .tool-icon:hover,
 .sort-trigger:hover { background: color-mix(in srgb, var(--accent) 10%, transparent); color: var(--accent-text); }
 .tool-icon.active { background: var(--accent-dim); color: var(--accent-text); }
-.search-bar.open input { height: 32px; border-radius: 4px; background: var(--bg-elevated); }
+.search-bar.open input { min-height: 32px; border-radius: 4px; background: var(--bg-elevated); }
 .filter-chip { color: var(--text-secondary); }
 .filter-chip:hover { background: color-mix(in srgb, var(--accent) 10%, transparent); color: var(--accent-text); }
 .filter-chip.active { background: var(--accent); color: var(--on-accent); }
@@ -3949,9 +4000,9 @@ button.titlebar-btn-close:hover {
 .form-label { font-size: 12px; line-height: 16px; font-weight: 600; }
 .form-input,
 .review-textarea,
-.form-tag-input { border: 1px solid var(--border); border-radius: 4px; background: var(--bg-elevated); font-size: 14px; line-height: 20px; }
+.form-tag-input { border: 1px solid var(--border); border-radius: 4px; background: var(--bg-elevated); font-size: 14px; line-height: var(--line-height-control); }
 .form-input { min-height: 32px; padding: 5px 11px; }
-.review-textarea { padding: 8px 11px; }
+.review-textarea { padding: 8px 11px; line-height: var(--line-height-body); }
 .form-input:focus,
 .review-textarea:focus,
 .form-tag-input:focus { border-color: var(--accent-text); box-shadow: none; }
@@ -3963,7 +4014,7 @@ button.titlebar-btn-close:hover {
   border-radius: 4px;
   background: var(--bg-elevated);
   font-size: 14px;
-  line-height: 20px;
+  line-height: var(--line-height-control);
   transition: border-color var(--transition), box-shadow var(--transition);
 }
 .form-layout .custom-select-trigger:focus,

@@ -78,7 +78,7 @@ export default function App() {
   const [cloudUser, setCloudUser] = useState<CloudUser | null>(getCloudUser);
   const [libraryLoaded, setLibraryLoaded] = useState(isPhotoWallPreview || Boolean(getCloudUser()));
   const [libraryName, setLibraryName] = useState<string>(() => getCloudUser()?.displayName || getCloudUser()?.email || '我的云端影院');
-  const [checking, setChecking] = useState(!isPhotoWallPreview);
+  const [checking, setChecking] = useState(() => !isPhotoWallPreview && !getCloudUser());
 
   // 云端为唯一权威数据源；认证状态变化会自动切换到登录页或主应用。
   useEffect(() => subscribeCloudAuth((user) => {
@@ -86,9 +86,12 @@ export default function App() {
     setLibraryLoaded(isPhotoWallPreview || Boolean(user));
     setLibraryName(user?.displayName || user?.email || '我的云端影院');
     setChecking(false);
-    // 缓存恢复不阻塞首屏；后续页面会优先从 IndexedDB 显示最近一次同步的数据。
-    if (user) void hydrateOfflineCloudCache();
   }), []);
+
+  const ownerId = cloudUser?.id;
+  useEffect(() => {
+    if (ownerId) void hydrateOfflineCloudCache();
+  }, [ownerId]);
 
   // 初始化主题 + 标题栏颜色
   useEffect(() => {
@@ -192,8 +195,8 @@ export default function App() {
 
     const unsub = platform.onScreenshotCropped((movieId, dataUrl) => {
       void api.movie.addScreenshot(movieId, dataUrl, '.png')
-        .then((updated) => {
-          window.dispatchEvent(new CustomEvent('screenshot:saved', { detail: { movieId, updated } }));
+        .then((screenshot) => {
+          window.dispatchEvent(new CustomEvent('screenshot:saved', { detail: { movieId, screenshot } }));
           platform.showScreenToast('截图已保存');
         })
         .catch((err: any) => platform.showScreenToast(err?.message || '截图保存失败'));

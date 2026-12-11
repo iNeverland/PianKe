@@ -1,3 +1,6 @@
+import ActionButton from '@/components/common/ActionButton';
+import Panel from '@/components/common/Panel';
+import { Input } from '@arco-design/web-react';
 import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import api from '@/lib/api';
@@ -148,7 +151,7 @@ export default function Watching() {
             const totalPercent = totalEps > 0 ? Math.min(100, Math.round(watchedEps / totalEps * 100)) : 0;
 
             return (
-              <div key={movie.id} className="row-item">
+              <Panel key={movie.id} className="row-item">
                 <button
                   type="button"
                   onClick={() => navigate(`/movie/${movie.id}`)}
@@ -186,32 +189,32 @@ export default function Watching() {
                 </div>
 
                 <div className="quick-actions">
-                  <button
+                  <ActionButton
                     onClick={() => handleQuickProgress(movie)}
                     className="quick-action-btn"
                     title="下一集"
                     disabled={updatingMovieIds.has(movie.id)}
                   >
                     +1集
-                  </button>
-                  <button
+                  </ActionButton>
+                  <ActionButton
                     onClick={() => openJumpModal(movie)}
                     className="quick-action-btn"
                     title="跳转到指定集数"
                     disabled={updatingMovieIds.has(movie.id)}
                   >
                     跳集
-                  </button>
-                  <button
+                  </ActionButton>
+                  <ActionButton
                     onClick={() => setFinishingMovie(movie)}
                     className="quick-action-btn primary"
                     title="标记已看完"
                     disabled={updatingMovieIds.has(movie.id)}
                   >
                     看完
-                  </button>
+                  </ActionButton>
                 </div>
-              </div>
+              </Panel>
             );
           })}
         </div>
@@ -221,20 +224,20 @@ export default function Watching() {
         <div className="flex flex-col gap-4">
           <div>
             <label className="form-label">目标集数</label>
-            <input
+            <Input
               type="number"
               min={1}
               max={jumpMovie?.progress?.totalEpisodes || 1}
-              value={jumpEpisode}
-              onChange={(e) => setJumpEpisode(Math.min(jumpMovie?.progress?.totalEpisodes || 1, Math.max(1, Number(e.target.value) || 1)))}
+              value={String(jumpEpisode)}
+              onChange={value => setJumpEpisode(Math.min(jumpMovie?.progress?.totalEpisodes || 1, Math.max(1, Number(value) || 1)))}
               className="form-input"
               autoFocus
             />
           </div>
           <p className="text-xs text-text-muted">共 {jumpMovie?.progress?.totalEpisodes || 0} 集；跳至最后一集将进入完成记录。</p>
           <div className="flex justify-end gap-2.5">
-            <button onClick={() => setJumpMovie(null)} className="btn btn-ghost">取消</button>
-            <button onClick={handleJumpSave} className="btn btn-primary">更新进度</button>
+            <ActionButton onClick={() => setJumpMovie(null)} className="btn btn-ghost">取消</ActionButton>
+            <ActionButton onClick={handleJumpSave} className="btn btn-primary">更新进度</ActionButton>
           </div>
         </div>
       </Modal>

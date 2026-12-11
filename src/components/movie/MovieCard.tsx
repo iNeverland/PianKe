@@ -32,42 +32,63 @@ export default function MovieCard({ movie, onStatusChange, onDelete }: MovieCard
   // 卡片接近视口后才解析/下载海报，避免首页一次性为几十张卡片发请求。
   const { ref: cardRef, inView } = useInView<HTMLButtonElement>();
   const posterImgRef = useRef<HTMLImageElement | null>(null);
+  const retryPoster = useRef<((failedUrl?: string) => void) | null>(null);
 
   useEffect(() => {
     let active = true;
+    retryPoster.current = null;
     setPosterUrl(null);
     setImgLoaded(false);
     if (!inView || !movie.posterThumbPath) {
       setPosterLoading(false);
       return () => { active = false; };
     }
-    setPosterLoading(true);
-    api.movie.getPosterCardUrl(movie.id)
-      .then((url) => {
-        if (!active) return;
-        setPosterLoading(false);
-        if (!url) return;
-        setPosterUrl(url);
-        setImgLoaded(false);
-      })
-      .catch(() => {
-        if (active) setPosterLoading(false);
-      });
-    return () => { active = false; };
+    const loadOriginal = (failedUrl?: string) => {
+      retryPoster.current = null;
+      void load(false, failedUrl);
+    };
+    async function load(thumbnail: boolean, failedUrl?: string) {
+      setPosterLoading(true);
+      let url: string | null = null;
+      try {
+        url = await (thumbnail ? api.movie.getPosterCardUrl(movie.id) : api.movie.getPosterUrl(movie.id));
+      } catch {
+        // 缩略图请求失败后仍可尝试原图。
+      }
+      if (!active) return;
+      if (!url && thumbnail) {
+        loadOriginal();
+        return;
+      }
+      setImgLoaded(false);
+      setPosterUrl(url === failedUrl ? null : url);
+      setPosterLoading(false);
+    }
+    retryPoster.current = loadOriginal;
+    void load(true);
+    return () => {
+      active = false;
+      retryPoster.current = null;
+    };
   }, [inView, movie.id, movie.posterThumbPath]);
 
   // blob URL 可能已经解码完成，早于 onLoad 监听；用 img.complete 兜底，
   // 避免缓存命中时图片一直停在 opacity:0 的骨架屏状态。
   useEffect(() => {
-    if (posterUrl && posterImgRef.current?.complete) setImgLoaded(true);
+    if (posterUrl && posterImgRef.current?.complete && posterImgRef.current.naturalWidth > 0) setImgLoaded(true);
   }, [posterUrl]);
 
   const handleImgLoad = useCallback(() => setImgLoaded(true), []);
   const handleImgError = useCallback(() => {
+    const failedUrl = posterImgRef.current?.src;
+    setPosterUrl(null);
+    if (retryPoster.current) {
+      retryPoster.current(failedUrl);
+      return;
+    }
     // 海报 URL 失效/离线时回退到占位图标，避免骨架屏与评分/状态徽标永久隐藏。
     setImgLoaded(true);
     setPosterLoading(false);
-    setPosterUrl(null);
   }, []);
 
   const handleContextMenu = (e: React.MouseEvent) => {

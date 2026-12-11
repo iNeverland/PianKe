@@ -124,7 +124,6 @@ export default defineConfig({
     copySplashPlugin(),
     electron([
       {
-        entry: 'electron/main.ts',
         vite: {
           build: {
             outDir: 'dist-electron',
@@ -154,6 +153,9 @@ export default defineConfig({
               },
             },
             lib: {
+              // 只在这里声明入口。插件的 entry 简写会因 package.json 的
+              // type: module 默认加入 es 格式，Vite 合并数组后会构建两次，
+              // 而两种格式的输出文件名都被固定为 main.cjs。
               entry: 'electron/main.ts',
               formats: ['cjs'],
               fileName: () => 'main.cjs',

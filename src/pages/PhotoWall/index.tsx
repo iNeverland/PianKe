@@ -1,3 +1,5 @@
+import ActionButton from '@/components/common/ActionButton';
+import Panel from '@/components/common/Panel';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useLocation } from 'react-router-dom';
 import api from '@/lib/api';
@@ -147,7 +149,7 @@ function PhotoWallGroup({ movie, initial, wallWidth, onPreview }: { movie: WallM
   const hiddenCount = movie.media.length - visibleLimit;
 
   return (
-    <section className="photo-wall-group" data-photo-wall-initial={initial}>
+    <Panel role="region" aria-label={movie.title} className="photo-wall-group" data-photo-wall-initial={initial}>
       <div className="photo-wall-group-heading">
         <h3 className="photo-wall-movie-title">{movie.title}</h3>
         <div className="photo-wall-divider" />
@@ -157,12 +159,12 @@ function PhotoWallGroup({ movie, initial, wallWidth, onPreview }: { movie: WallM
         {visibleMedia.map((media) => <PhotoTile key={media.key} movieId={movie.id} movieTitle={movie.title} media={media} onPreview={onPreview} />)}
       </div>
       {canCollapse && (
-        <button className="photo-wall-expand" onClick={() => setExpanded((value) => !value)}>
+        <ActionButton className="photo-wall-expand" onClick={() => setExpanded((value) => !value)}>
           {expanded ? '收起图片' : `展开其余 ${hiddenCount} 张图片`}
           <AppIcon name={expanded ? 'chevronUp' : 'chevronDown'} />
-        </button>
+        </ActionButton>
       )}
-    </section>
+    </Panel>
   );
 }
 
@@ -369,7 +371,7 @@ export default function PhotoWall() {
     <div className="photo-wall-page">
       <Header title="照片墙" subtitle={previewMode ? '本地预览数据' : `${sortedMovies.length} 部影视 · ${screenshotCount} 张截图`} showAdd={false} />
       {sortedMovies.length === 0 ? (
-        <div className="photo-wall-empty">添加影视海报或截图后，它们会在这里按影片汇集展示。</div>
+        <Panel className="photo-wall-empty">添加影视海报或截图后，它们会在这里按影片汇集展示。</Panel>
       ) : (
         <div className="photo-wall-layout">
           <div className="photo-wall-list">

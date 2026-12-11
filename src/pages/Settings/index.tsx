@@ -1,3 +1,5 @@
+import ActionButton from '@/components/common/ActionButton';
+import Panel from '@/components/common/Panel';
 import { useState, useEffect, useRef } from 'react';
 import api from '@/lib/api';
 import { platform } from '@/platform';
@@ -178,7 +180,7 @@ export default function Settings() {
       <Header title="设置" subtitle="管理你的影片库和偏好" showAdd={false} />
 
       {/* 外观 */}
-      <div className="settings-section">
+      <Panel className="settings-section">
         <div className="settings-section-title">外观</div>
         <div className="settings-row">
           <div>
@@ -218,10 +220,10 @@ export default function Settings() {
             </button>
           </div>
         </div>
-      </div>
+      </Panel>
 
       {/* 快捷键 */}
-      <div className="settings-section">
+      <Panel className="settings-section">
         <div className="settings-section-title">快捷键</div>
         <div className="settings-row">
           <div>
@@ -240,13 +242,13 @@ export default function Settings() {
                 <span className="text-sm text-text-primary font-semibold bg-bg-elevated px-3 py-1 rounded-md border border-border">
                   {toDisplayText(screenshotShortcut)}
                 </span>
-                <button
+                <ActionButton
                   className="btn btn-secondary btn-sm"
                   onClick={() => { void beginShortcutCapture(); }}
                 >
                   修改
-                </button>
-                <button
+                </ActionButton>
+                <ActionButton
                   className="btn btn-ghost btn-sm text-text-muted"
                   title="恢复默认"
                   onClick={() => {
@@ -270,37 +272,37 @@ export default function Settings() {
                   }}
                 >
                   重置
-                </button>
+                </ActionButton>
               </>
             )}
           </div>
         </div>
-      </div>
+      </Panel>
 
       {/* 数据管理 */}
-      <div className="settings-section">
+      <Panel className="settings-section">
         <div className="settings-section-title">数据管理</div>
         <div className="settings-row">
           <div>
             <div className="settings-row-label">导出 Excel</div>
             <div className="settings-row-desc">导出影视清单、自动观影日记和手动追剧记录为 .xlsx；不嵌入海报、截图等图片</div>
           </div>
-          <button className="btn btn-primary btn-sm" onClick={handleExportExcel} disabled={exportingExcel}>
+          <ActionButton className="btn btn-primary btn-sm" onClick={handleExportExcel} disabled={exportingExcel}>
             {exportingExcel ? '导出中…' : '导出'}
-          </button>
+          </ActionButton>
         </div>
-      </div>
+      </Panel>
 
       {/* 版本号 */}
-      <div className="settings-section">
+      <Panel className="settings-section">
         <div className="settings-section-title">版本号</div>
         <div className="settings-row">
           <div className="settings-row-label">v{appVersion}</div>
-          <button className="btn btn-secondary btn-sm" onClick={() => { void handleCheckUpdate(); }} disabled={checkingUpdate}>
+          <ActionButton className="btn btn-secondary btn-sm" onClick={() => { void handleCheckUpdate(); }} disabled={checkingUpdate}>
             {checkingUpdate ? '检查中…' : '检查更新'}
-          </button>
+          </ActionButton>
         </div>
-      </div>
+      </Panel>
     </div>
   );
 }

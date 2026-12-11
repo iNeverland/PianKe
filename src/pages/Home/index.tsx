@@ -1,4 +1,6 @@
-import { useState, useEffect, useMemo, useRef } from 'react';
+import { useState, useEffect, useMemo, useRef, type ComponentRef } from 'react';
+import { Input } from '@arco-design/web-react';
+import ActionButton from '@/components/common/ActionButton';
 import { useNavigate } from 'react-router-dom';
 import api from '@/lib/api';
 import type { MovieSummary, WatchStatus, MediaType } from '@shared/types/index';
@@ -25,13 +27,21 @@ const STATUS_OPTIONS: { label: string; value: WatchStatus | '' }[] = [
   { label: '想看', value: '想看' },
 ];
 
-const SORT_OPTIONS: { label: string; value: string }[] = [
+const SORT_OPTIONS = [
+  { label: '最近修改', value: 'updated' },
   { label: '最近观看', value: 'recent' },
   { label: '评分最高', value: 'rating' },
   { label: '最新上映', value: 'year' },
   { label: '添加时间', value: 'added' },
   { label: '标题', value: 'title' },
-];
+] as const;
+
+type MovieSort = (typeof SORT_OPTIONS)[number]['value'];
+
+function modificationTime(movie: MovieSummary): number {
+  const updated = Date.parse(movie.updatedAt ?? '');
+  return Number.isNaN(updated) ? (Date.parse(movie.createdAt ?? '') || 0) : updated;
+}
 
 /** 首屏只渲染一页卡片；配合 MovieCard 的视口懒加载，避免一次请求几十张海报。 */
 const PAGE_SIZE = 24;
@@ -46,6 +56,14 @@ function getRecentDays(): number {
     }
   } catch { /* 隐私模式等极端情况 */ }
   return 7;
+}
+
+function getRecentMovies(movies: MovieSummary[]): MovieSummary[] {
+  const cutoff = new Date();
+  cutoff.setDate(cutoff.getDate() - getRecentDays());
+  const cutoffText = `${cutoff.getFullYear()}-${String(cutoff.getMonth() + 1).padStart(2, '0')}-${String(cutoff.getDate()).padStart(2, '0')}`;
+  return movies.filter((movie) => (movie.latestWatchDate || '') >= cutoffText)
+    .sort((a, b) => (b.latestWatchDate || '').localeCompare(a.latestWatchDate || ''));
 }
 
 /**
@@ -122,11 +140,11 @@ export default function Home() {
   const [filterStatus, setFilterStatus] = useState<WatchStatus | ''>('');
   const [filterRating, setFilterRating] = useState('');
   const [filterOpen, setFilterOpen] = useState(false);
-  const [sortBy, setSortBy] = useState('recent');
+  const [sortBy, setSortBy] = useState<MovieSort>('updated');
   const [sortOpen, setSortOpen] = useState(false);
   const sortRef = useRef<HTMLDivElement>(null);
   const filterRef = useRef<HTMLDivElement>(null);
-  const searchInputRef = useRef<HTMLInputElement>(null);
+  const searchInputRef = useRef<ComponentRef<typeof Input>>(null);
   const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
 
   // 监听全局键盘快捷键触发的聚焦搜索框事件
@@ -158,24 +176,25 @@ export default function Home() {
     let active = true;
     setLoading(true);
     setLoadError(false);
+    const applySummary = (summary: MovieSummary[]) => {
+      if (!active) return;
+      setAllMovies(summary);
+      setRecentMovies(getRecentMovies(summary));
+    };
+    const refresh = api.library.refreshHomeSummary().catch(() => null);
     (async () => {
       try {
-        // 最近观看只是完整摘要的派生结果；一次读取即可，避免冷启动时重复请求云端。
-        const summary = await api.library.getSummary();
-        const cutoff = new Date();
-        cutoff.setDate(cutoff.getDate() - getRecentDays());
-        const cutoffText = `${cutoff.getFullYear()}-${String(cutoff.getMonth() + 1).padStart(2, '0')}-${String(cutoff.getDate()).padStart(2, '0')}`;
-        const recent = summary
-          .filter((movie) => (movie.latestWatchDate || '') >= cutoffText)
-          .sort((a, b) => (b.latestWatchDate || '').localeCompare(a.latestWatchDate || ''));
-        if (!active) return;
-        setAllMovies(summary);
-        setRecentMovies(recent);
+        applySummary(await api.library.getInitialHomeSummary());
       } catch (err) {
         console.error(err);
         if (active) setLoadError(true);
       } finally {
         if (active) setLoading(false);
+      }
+      const refreshed = await refresh;
+      if (refreshed) {
+        applySummary(refreshed);
+        if (active) setLoadError(false);
       }
     })();
     return () => { active = false; };
@@ -235,12 +254,13 @@ export default function Home() {
     });
     return [...filtered].sort((a, b) => {
       switch (sortBy) {
+        case 'updated': return modificationTime(b) - modificationTime(a)
+          || (b.createdAt || '').localeCompare(a.createdAt || '');
         case 'rating': return b.rating - a.rating;
         case 'year': return b.releaseDate.localeCompare(a.releaseDate);
         case 'added': return (b.createdAt || '').localeCompare(a.createdAt || '');
         case 'title': return a.title.localeCompare(b.title, 'zh');
-        case 'recent':
-        default: {
+        case 'recent': {
           const d = (b.latestWatchDate || '').localeCompare(a.latestWatchDate || '');
           return d !== 0 ? d : (b.createdAt || '').localeCompare(a.createdAt || '');
         }
@@ -254,12 +274,9 @@ export default function Home() {
     try {
       // 卡片上改状态后，「全部影视」与搜索结果里那份旧对象也要一起更新，
       // 否则角标与筛选项会停在改之前的状态，直到离开页面重进。
-      const [summary, recent] = await Promise.all([
-        api.library.getSummary(),
-        api.library.getRecentWatches(getRecentDays()),
-      ]);
+      const summary = await api.library.getSummary();
       setAllMovies(summary);
-      setRecentMovies(recent);
+      setRecentMovies(getRecentMovies(summary));
       setSearchResults((prev) => (prev
         ? prev.map((movie) => summary.find((item) => item.id === movie.id) ?? movie)
         : prev));
@@ -301,41 +318,43 @@ export default function Home() {
       <Header title="我的影院" subtitle={`${allMovies.length} 部影视 · 记录每一次观影`}>
         {/* 搜索 */}
         <div className={`search-bar ${searchOpen || search ? 'open' : ''}`}>
-          <button
+          <ActionButton
             className="tool-icon"
             onClick={() => { setSearchOpen(true); setTimeout(() => searchInputRef.current?.focus(), 100); }}
             aria-label="搜索"
           >
             <AppIcon name="search" />
-          </button>
-          <input
+          </ActionButton>
+          <Input
             ref={searchInputRef}
             type="text"
             value={search}
-            onChange={(e) => setSearch(e.target.value)}
+            onChange={setSearch}
             onBlur={() => { if (!search) setSearchOpen(false); }}
             placeholder="搜索..."
             aria-label="搜索影视"
           />
+          <AppIcon name="search" className="search-bar-glyph" />
         </div>
 
         {/* 筛选下拉 */}
         <div className="sort-dropdown" ref={filterRef}>
-          <button
+          <ActionButton
             onClick={() => setFilterOpen(!filterOpen)}
             className={`tool-icon ${filterOpen || filterType || filterStatus || filterRating ? 'active' : ''}`}
             title="筛选"
             aria-label="筛选"
+            aria-expanded={filterOpen}
           >
             <AppIcon name="filter" />
-          </button>
+          </ActionButton>
           {filterOpen && (
             <div className="sort-menu !w-[320px] !p-3.5">
               <div className="mb-3">
                 <div className="text-xs text-text-muted mb-2 font-medium">类型</div>
                 <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
                   {TYPE_OPTIONS.map(opt => (
-                    <button
+                    <ActionButton
                       key={opt.value}
                       type="button"
                       aria-pressed={filterType === opt.value}
@@ -343,7 +362,7 @@ export default function Home() {
                       onClick={() => setFilterType(opt.value)}
                     >
                       {opt.label}
-                    </button>
+                    </ActionButton>
                   ))}
                 </div>
               </div>
@@ -351,7 +370,7 @@ export default function Home() {
                 <div className="text-xs text-text-muted mb-2 font-medium">状态</div>
                 <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
                   {STATUS_OPTIONS.map(opt => (
-                    <button
+                    <ActionButton
                       key={opt.value}
                       type="button"
                       aria-pressed={filterStatus === opt.value}
@@ -359,7 +378,7 @@ export default function Home() {
                       onClick={() => setFilterStatus(opt.value)}
                     >
                       {opt.label}
-                    </button>
+                    </ActionButton>
                   ))}
                 </div>
               </div>
@@ -367,7 +386,7 @@ export default function Home() {
                 <div className="text-xs text-text-muted mb-2 font-medium">个人评分</div>
                 <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
                   {RATING_OPTIONS.map(opt => (
-                    <button
+                    <ActionButton
                       key={opt.value}
                       type="button"
                       aria-pressed={filterRating === opt.value}
@@ -375,7 +394,7 @@ export default function Home() {
                       onClick={() => setFilterRating(opt.value)}
                     >
                       {opt.label}
-                    </button>
+                    </ActionButton>
                   ))}
                 </div>
               </div>
@@ -385,13 +404,13 @@ export default function Home() {
 
         {/* 排序 */}
         <div className="sort-dropdown" ref={sortRef}>
-          <button className="tool-icon" onClick={() => setSortOpen(!sortOpen)} title="排序" aria-label="排序">
+          <ActionButton className="tool-icon" onClick={() => setSortOpen(!sortOpen)} title="排序" aria-label="排序" aria-expanded={sortOpen}>
             <AppIcon name="sort" />
-          </button>
+          </ActionButton>
           {sortOpen && (
             <div className="sort-menu">
               {SORT_OPTIONS.map(opt => (
-                <button
+                <ActionButton
                   key={opt.value}
                   type="button"
                   aria-pressed={sortBy === opt.value}
@@ -402,7 +421,7 @@ export default function Home() {
                   }}
                 >
                   {opt.label}
-                </button>
+                </ActionButton>
               ))}
             </div>
           )}
@@ -414,10 +433,10 @@ export default function Home() {
         <>
           <div className="section-header">
             <span className="section-title !mb-0">最近观看</span>
-            <button className="section-link" onClick={() => navigate('/diary')}>
+            <ActionButton className="section-link" onClick={() => navigate('/diary')}>
               全部
               <AppIcon name="chevronRight" className="w-3 h-3" />
-            </button>
+            </ActionButton>
           </div>
           <MovieGrid movies={recentMovies.slice(0, 5)} onStatusChange={handleStatusChange} onDelete={handleMovieDelete} />
           <div className="mb-8" />
@@ -432,20 +451,20 @@ export default function Home() {
 
       <MovieGrid
         movies={displayedMovies}
-        emptyTitle={search ? '没有找到匹配的影视' : '还没有添加影视'}
-        emptyDescription={search ? '试试其他关键词或筛选条件' : '点击右上角「添加」开始记录'}
+        emptyTitle={search || filterType || filterStatus || filterRating ? '没有找到匹配的影视' : '还没有添加影视'}
+        emptyDescription={search || filterType || filterStatus || filterRating ? '试试其他关键词或筛选条件' : '点击右上角「添加」开始记录'}
         onStatusChange={handleStatusChange}
         onDelete={handleMovieDelete}
       />
 
       {visibleCount < filteredMovies.length && (
         <div className="flex justify-center py-8">
-          <button
+          <ActionButton
             onClick={() => setVisibleCount(prev => prev + PAGE_SIZE)}
             className="btn btn-secondary"
           >
             加载更多（剩余 {filteredMovies.length - visibleCount} 部）
-          </button>
+          </ActionButton>
         </div>
       )}
     </div>

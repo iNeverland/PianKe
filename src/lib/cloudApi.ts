@@ -111,7 +111,7 @@ function mediaObjectUrlFor(key: string, blob: Blob): string {
 
 // 列表与统计不需要传输简介、演员等大字段；详情页仍通过 getOne 读取完整资料。
 // 首次同步保存完整文本资料，离线时才能浏览详情、日记和追剧记录。
-const SNAPSHOT_MOVIE_FIELDS = 'id,title,titleOriginal,mediaType,director,cast,releaseDate,country,genre,tags,runtime,synopsis,rating,poster,status,progress,created,rewatchCount';
+const SNAPSHOT_MOVIE_FIELDS = 'id,title,titleOriginal,mediaType,director,cast,releaseDate,country,genre,tags,runtime,synopsis,rating,poster,status,progress,created,updated,rewatchCount';
 const SNAPSHOT_DIARY_FIELDS = 'id,movie,watchDate,watchTime,rating,review,kind,created';
 const SNAPSHOT_WATCH_RECORD_FIELDS = 'id,movie,watchDate,watchTime,rating,review,created';
 const DETAIL_DIARY_FIELDS = 'id,movie,watchDate,watchTime,rating,review,kind,created';
@@ -191,15 +191,18 @@ function updateOfflineSnapshot(update: (snapshot: Snapshot) => Snapshot): void {
   void saveOfflineSnapshot(ownerId, next).catch(() => {});
 }
 
-function persistMovieUpdate(updated: CloudMovieRecord): void {
+function persistMovieUpdate(record: CloudMovieRecord): void {
+  const updated = withMovieUpdateTime(record);
   invalidateSnapshot();
   scheduleCloudSync();
-  movieRecordCache.set(updated.id, updated);
-  movieDetailCache.set(updated.id, updated);
   updateOfflineSnapshot((snapshot) => ({
     ...snapshot,
-    movies: snapshot.movies.map((movie) => (movie.id === updated.id ? updated : movie)),
+    movies: snapshot.movies.some((movie) => movie.id === updated.id)
+      ? snapshot.movies.map((movie) => (movie.id === updated.id ? updated : movie))
+      : [...snapshot.movies, updated],
   }));
+  movieRecordCache.set(updated.id, updated);
+  movieDetailCache.set(updated.id, updated);
 }
 
 function persistSystemDiary(diary: CloudDiaryRecord): void {
@@ -328,11 +331,12 @@ async function fetchRemoteSnapshot(ownerId?: string): Promise<Snapshot> {
   if (snapshotRequest) return snapshotRequest;
   const generation = snapshotGeneration;
   const request = Promise.all([
-    pocketbase.collection('movies').getFullList<CloudMovieRecord>({ fields: SNAPSHOT_MOVIE_FIELDS }),
+    fetchRemoteMovieRecords(ownerId),
     pocketbase.collection('diary_entries').getFullList<CloudDiaryRecord>({ fields: SNAPSHOT_DIARY_FIELDS }),
     pocketbase.collection('watch_records').getFullList<CloudRecord>({ fields: SNAPSHOT_WATCH_RECORD_FIELDS }),
     pocketbase.collection('screenshots').getFullList<CloudRecord>({ fields: SCREENSHOT_FIELDS }),
   ]).then(([movies, diaries, watchRecords, screenshots]) => {
+    if ((ownerId ?? null) !== cacheOwnerId) throw new Error('登录状态已变更');
     const value = { movies, diaries, watchRecords, screenshots };
     if (generation === snapshotGeneration) {
       indexSnapshot(value);
@@ -341,6 +345,9 @@ async function fetchRemoteSnapshot(ownerId?: string): Promise<Snapshot> {
       offlineSnapshotOwnerId = ownerId || null;
       if (ownerId) void saveOfflineSnapshot(ownerId, value).catch(() => {});
       if (ownerId) void warmMediaThumbnails(value, ownerId);
+    }
+    if (generation !== snapshotGeneration) {
+      return currentCachedSnapshot() ?? fetchRemoteSnapshot(ownerId);
     }
     return value;
   }).catch((error) => {
@@ -400,6 +407,7 @@ function toMetadata(record: CloudMovieRecord): MovieMetadata {
     status: stringField(record, 'status') as WatchStatus,
     progress: progressField(record),
     createdAt: record.created,
+    updatedAt: stringField(record, 'updated') || undefined,
     rewatchCount: Number(record.rewatchCount || 0),
   };
 }
@@ -453,12 +461,12 @@ function toSummary(movie: MovieMetadata, diaryEntries: CloudDiaryRecord[], recor
     progress: movie.progress,
     latestWatchDate: latestMoment(diaryEntries),
     createdAt: movie.createdAt,
+    updatedAt: movie.updatedAt,
     rewatchCount: movie.rewatchCount,
   };
 }
 
-async function summaries(): Promise<MovieSummary[]> {
-  const { movies, diaries, watchRecords } = await loadSnapshot();
+function summarizeSnapshot({ movies, diaries, watchRecords }: Snapshot): MovieSummary[] {
   const diaryByMovie = new Map<string, CloudDiaryRecord[]>();
   const recordsByMovie = new Map<string, CloudRecord[]>();
   for (const entry of diaries) {
@@ -470,6 +478,10 @@ async function summaries(): Promise<MovieSummary[]> {
     recordsByMovie.set(movieId, [...(recordsByMovie.get(movieId) || []), entry]);
   }
   return movies.map(toMetadata).map((movie) => toSummary(movie, diaryByMovie.get(movie.id) || [], recordsByMovie.get(movie.id) || []));
+}
+
+async function summaries(): Promise<MovieSummary[]> {
+  return summarizeSnapshot(await loadSnapshot());
 }
 
 async function listMovieRecords(): Promise<CloudMovieRecord[]> {
@@ -484,10 +496,27 @@ async function listMovieRecords(): Promise<CloudMovieRecord[]> {
       return stored.movies;
     }
   }
+  return fetchRemoteMovieRecords(ownerId);
+}
+
+function fetchRemoteMovieRecords(ownerId?: string): Promise<CloudMovieRecord[]> {
+  if (movieListRequest) return movieListRequest;
+  const generation = snapshotGeneration;
   const request = pocketbase.collection('movies').getFullList<CloudMovieRecord>({ fields: SNAPSHOT_MOVIE_FIELDS })
     .then((records) => {
-      records.forEach((record) => movieRecordCache.set(record.id, record));
-      movieListCache = { value: records, expiresAt: Date.now() + SNAPSHOT_TTL_MS };
+      if ((ownerId ?? null) !== cacheOwnerId) throw new Error('登录状态已变更');
+      if (snapshotGeneration === generation) {
+        const updated = records.map((record) => {
+          const cached = movieRecordCache.get(record.id);
+          const localTime = cached && stringField(cached, 'updated');
+          return !stringField(record, 'updated') && localTime ? { ...record, updated: localTime } : record;
+        });
+        updated.forEach((record) => movieRecordCache.set(record.id, record));
+        movieListCache = { value: updated, expiresAt: Date.now() + SNAPSHOT_TTL_MS };
+        return updated;
+      } else if (movieListCache) {
+        return movieListCache.value;
+      }
       return records;
     })
     .finally(() => {
@@ -495,6 +524,16 @@ async function listMovieRecords(): Promise<CloudMovieRecord[]> {
     });
   movieListRequest = request;
   return request;
+}
+
+/** 首屏优先使用已有完整快照。首次同步只等影视列表，附属数据随后补齐。 */
+async function getInitialHomeSummary(): Promise<MovieSummary[]> {
+  const ownerId = getCloudUser()?.id;
+  if (!ownerId) return summaries();
+  const stored = currentCachedSnapshot() ?? await restoreOfflineSnapshot(ownerId);
+  if (cacheOwnerId !== ownerId) throw new Error('登录状态已变更');
+  if (stored) return summarizeSnapshot(stored);
+  return (await listMovieRecords()).map((record) => toSummary(toMetadata(record), [], []));
 }
 
 /** 轻量行列表不需要观看记录与日记的衍生字段，直接按状态查询影视集合。 */
@@ -521,6 +560,11 @@ export async function listCloudMediaMovies(): Promise<MovieSummary[]> {
 function publicFields(data: Record<string, unknown>): Record<string, unknown> {
   const allowed = ['title', 'titleOriginal', 'mediaType', 'director', 'cast', 'releaseDate', 'country', 'genre', 'tags', 'runtime', 'synopsis', 'rating', 'status', 'progress', 'rewatchCount'];
   return Object.fromEntries(allowed.filter((key) => data[key] !== undefined).map((key) => [key, data[key]]));
+}
+
+/** 旧版服务端还没有更新时间时，保留本机确认保存的时间。 */
+function withMovieUpdateTime(record: CloudMovieRecord): CloudMovieRecord {
+  return stringField(record, 'updated') ? record : { ...record, updated: new Date().toISOString() };
 }
 
 function posterFile(data: Record<string, unknown>): File | null {
@@ -738,36 +782,45 @@ async function compressImageFileForUpload(file: File, maxEdge = 1920, quality = 
   return blob ?? file;
 }
 
-/** 截图上传成功后的统一收尾：失效缓存、更新本地快照、本地生成或预热缩略图。 */
-function afterScreenshotUpload(movieId: string, created: CloudRecord, localBlob?: Blob): void {
+/** 云端确认后更新已读取的列表。首次读取仍会获取该影片的完整截图列表。 */
+function persistScreenshotChange(movieId: string, id: string, record?: CloudRecord): void {
+  const known = screenshotListCache.get(movieId)?.value
+    ?? currentCachedSnapshot()?.screenshots.filter((item) => stringField(item, 'movie') === movieId);
+  const apply = (records: CloudRecord[]) => record
+    ? records.some((item) => item.id === id)
+      ? records.map((item) => item.id === id ? record : item)
+      : [...records, record]
+    : records.filter((item) => item.id !== id);
   invalidateSnapshot();
   scheduleCloudSync();
-  screenshotRecordCache.set(created.id, created);
-  updateOfflineSnapshot((snapshot) => ({ ...snapshot, screenshots: [...snapshot.screenshots, created] }));
-  screenshotListCache.delete(movieId);
+  updateOfflineSnapshot((snapshot) => ({ ...snapshot, screenshots: apply(snapshot.screenshots) }));
+  if (record) screenshotRecordCache.set(id, record);
+  else screenshotRecordCache.delete(id);
+  if (known) screenshotListCache.set(movieId, { value: apply(known), expiresAt: Date.now() + SCREENSHOT_CACHE_TTL_MS });
+  screenshotListRequests.delete(movieId);
+  allScreenshotsRequest = null;
   allScreenshotsCache = null;
-  // 优先用本地已上传的图片直接生成 960px 缩略图并写入内存/IndexedDB：
-  // 页面立即就能秒开显示，同时省去 1 核服务器现场缩图与跨国回传的开销。
+}
+
+function cacheUploadedMedia(record: CloudRecord, field: 'poster' | 'image', blob: Blob): void {
+  const ownerId = getCloudUser()?.id;
+  const filename = stringField(record, field);
+  if (!ownerId || !filename) return;
+  const collectionName = record.collectionName || (field === 'poster' ? 'movies' : 'screenshots');
+  const key = `${collectionName}:${record.id}:${filename}`;
+  // 先给当前界面复用上传数据，压缩和写盘在后台完成。
+  mediaObjectUrlFor(`${ownerId}:${key}:original`, blob);
+  const sizes = field === 'poster' ? [POSTER_CARD_THUMB_SIZE, POSTER_THUMB_SIZE] : [SCREENSHOT_THUMB_SIZE];
   void (async () => {
-    try {
-      const ownerId = getCloudUser()?.id;
-      if (!ownerId) return;
-      const filename = stringField(created, 'image');
-      if (!filename) return;
-      const mediaKey = `screenshots:${created.id}:${filename}:${SCREENSHOT_THUMB_SIZE}`;
-      if (localBlob) {
-        const thumbBlob = (await resizeImageSourceToJpeg(localBlob, 960, 0.82, true)) ?? localBlob;
-        mediaObjectUrlFor(`${ownerId}:${mediaKey}`, thumbBlob);
-        await saveOfflineMedia(ownerId, mediaKey, thumbBlob).catch(() => {});
-        return;
-      }
-      const token = await getProtectedFileToken();
-      const remoteUrl = pocketbase.files.getURL({ ...created, collectionName: 'screenshots' }, filename, { token, thumb: SCREENSHOT_THUMB_SIZE });
-      await cacheRemoteMedia(ownerId, mediaKey, remoteUrl);
-    } catch {
-      // 预热失败不影响上传结果；页面仍会按需加载缩略图。
+    for (const size of sizes) {
+      const maxEdge = Math.max(...size.split('x').map(Number));
+      const thumbnail = (await resizeImageSourceToJpeg(blob, maxEdge, 0.86)) ?? blob;
+      if (cacheOwnerId !== ownerId) return;
+      const mediaKey = `${key}:${size}`;
+      mediaObjectUrlFor(`${ownerId}:${mediaKey}`, thumbnail);
+      await saveOfflineMedia(ownerId, mediaKey, thumbnail).catch(() => {});
     }
-  })();
+  })().catch(() => {});
 }
 
 async function getProtectedFileToken(): Promise<string> {
@@ -789,10 +842,14 @@ async function fileUrl(record: CloudRecord, field: string, thumb?: string): Prom
   const filename = stringField(record, field);
   if (!filename) return null;
   const ownerId = getCloudUser()?.id;
-  const mediaKey = `${record.collectionName || (field === 'poster' ? 'movies' : 'screenshots')}:${record.id}:${filename}:${thumb || 'original'}`;
+  const collectionName = record.collectionName || (field === 'poster' ? 'movies' : 'screenshots');
+  const key = `${collectionName}:${record.id}:${filename}`;
+  const mediaKey = `${key}:${thumb || 'original'}`;
   if (ownerId) {
     const existingUrl = mediaObjectUrls.get(`${ownerId}:${mediaKey}`);
     if (existingUrl) return existingUrl;
+    const originalUrl = thumb ? mediaObjectUrls.get(`${ownerId}:${key}:original`) : undefined;
+    if (originalUrl) return originalUrl;
     const localBlob = await getOfflineMedia(ownerId, mediaKey).catch(() => null);
     if (localBlob) {
       return mediaObjectUrlFor(`${ownerId}:${mediaKey}`, localBlob);
@@ -817,7 +874,6 @@ async function fileUrl(record: CloudRecord, field: string, thumb?: string): Prom
   const token = await getProtectedFileToken();
   // `fields` 精简响应时部分 PocketBase 版本可能省略 collectionName；文件 URL
   // 仍可根据字段所属集合稳定生成，避免优化后缩略图退化为空白。
-  const collectionName = record.collectionName || (field === 'poster' ? 'movies' : 'screenshots');
   const remoteUrl = pocketbase.files.getURL({ ...record, collectionName }, filename, { token, ...(thumb ? { thumb } : {}) });
   if (ownerId) {
     if (thumb) {
@@ -847,11 +903,7 @@ async function cacheRemoteMedia(ownerId: string, mediaKey: string, remoteUrl: st
       const blob = await response.blob();
       // 请求期间可能已登出/切换账号：不要把旧账号的图片写进新账号缓存。
       if (cacheOwnerId !== ownerId) return null;
-      try {
-        await saveOfflineMedia(ownerId, mediaKey, blob);
-      } catch {
-        // 写缓存失败仍把 Blob 返回给本次展示，不影响图片加载。
-      }
+      void saveOfflineMedia(ownerId, mediaKey, blob).catch(() => {});
       return blob;
     } catch {
       // 缓存预热失败不应影响当前图片的网络加载。
@@ -1018,6 +1070,10 @@ async function getScreenshotsForMovie(movieId: string): Promise<CloudRecord[]> {
   const ownerId = getCloudUser()?.id;
   if (ownerId) {
     const stored = await restoreOfflineSnapshot(ownerId);
+    const latest = screenshotListCache.get(movieId);
+    if (latest && latest.expiresAt > Date.now()) return latest.value;
+    const inFlight = screenshotListRequests.get(movieId);
+    if (inFlight) return inFlight;
     if (stored) {
       const offline = stored.screenshots.filter((record) => stringField(record, 'movie') === movieId);
       screenshotListCache.set(movieId, { value: offline, expiresAt: Date.now() + SCREENSHOT_CACHE_TTL_MS });
@@ -1029,15 +1085,18 @@ async function getScreenshotsForMovie(movieId: string): Promise<CloudRecord[]> {
     filter: `movie = "${movieId}"`,
     fields: SCREENSHOT_FIELDS,
   }).then((records) => {
+    if (cacheOwnerId !== (ownerId ?? null)) throw new Error('登录状态已变更');
+    if (screenshotListRequests.get(movieId) !== request) return getScreenshotsForMovie(movieId);
     records.forEach((record) => screenshotRecordCache.set(record.id, record));
     screenshotListCache.set(movieId, { value: records, expiresAt: Date.now() + SCREENSHOT_CACHE_TTL_MS });
     return records;
   }).catch((error) => {
+    if (cacheOwnerId !== (ownerId ?? null)) throw error;
     const offline = currentCachedSnapshot();
     if (offline) return offline.screenshots.filter((record) => stringField(record, 'movie') === movieId);
     throw error;
   }).finally(() => {
-    screenshotListRequests.delete(movieId);
+    if (screenshotListRequests.get(movieId) === request) screenshotListRequests.delete(movieId);
   });
   screenshotListRequests.set(movieId, request);
   return request;
@@ -1099,6 +1158,8 @@ export async function getCloudScreenshotsByMovie(): Promise<Map<string, Screensh
   if (allScreenshotsRequest) return allScreenshotsRequest;
   const ownerId = getCloudUser()?.id;
   const stored = ownerId ? await restoreOfflineSnapshot(ownerId) : null;
+  if (allScreenshotsRequest) return allScreenshotsRequest;
+  if (allScreenshotsCache && allScreenshotsCache.expiresAt > Date.now()) return allScreenshotsCache.value;
   if (stored) {
     const grouped = screenshotsToMap(stored.screenshots);
     allScreenshotsCache = { value: grouped, expiresAt: Date.now() + SCREENSHOT_CACHE_TTL_MS };
@@ -1107,6 +1168,8 @@ export async function getCloudScreenshotsByMovie(): Promise<Map<string, Screensh
   }
   const request = pocketbase.collection('screenshots').getFullList<CloudRecord>({ fields: SCREENSHOT_FIELDS })
     .then((records) => {
+      if (cacheOwnerId !== (ownerId ?? null)) throw new Error('登录状态已变更');
+      if (allScreenshotsRequest !== request) return getCloudScreenshotsByMovie();
       const grouped = screenshotsToMap(records);
       const expiresAt = Date.now() + SCREENSHOT_CACHE_TTL_MS;
       grouped.forEach((items, movieId) => {
@@ -1125,20 +1188,24 @@ export async function getCloudScreenshotsByMovie(): Promise<Map<string, Screensh
   return request;
 }
 
+function toScreenshotInfo(record: CloudRecord): ScreenshotInfo {
+  return {
+    filename: record.id,
+    createdAt: stringField(record, 'created') || undefined,
+    episode: typeof record.episode === 'number' ? record.episode : undefined,
+    hours: typeof record.hours === 'number' ? record.hours : undefined,
+    minutes: typeof record.minutes === 'number' ? record.minutes : undefined,
+    seconds: typeof record.seconds === 'number' ? record.seconds : undefined,
+  };
+}
+
 function screenshotsToMap(records: CloudRecord[]): Map<string, ScreenshotInfo[]> {
   const grouped = new Map<string, ScreenshotInfo[]>();
   for (const record of records) {
     screenshotRecordCache.set(record.id, record);
     const movieId = stringField(record, 'movie');
     const items = grouped.get(movieId) || [];
-    items.push({
-      filename: record.id,
-      createdAt: stringField(record, 'created') || undefined,
-      episode: typeof record.episode === 'number' ? record.episode : undefined,
-      hours: typeof record.hours === 'number' ? record.hours : undefined,
-      minutes: typeof record.minutes === 'number' ? record.minutes : undefined,
-      seconds: typeof record.seconds === 'number' ? record.seconds : undefined,
-    });
+    items.push(toScreenshotInfo(record));
     grouped.set(movieId, items);
   }
   return grouped;
@@ -1644,6 +1711,13 @@ async function buildDashboard(): Promise<StatsDashboard> {
 export const cloudApi = {
   library: {
     getSummary: summaries,
+    getInitialHomeSummary,
+    refreshHomeSummary: async (): Promise<MovieSummary[]> => {
+      const ownerId = getCloudUser()?.id;
+      if (ownerId) await restoreOfflineSnapshot(ownerId);
+      if ((ownerId ?? null) !== cacheOwnerId) throw new Error('登录状态已变更');
+      return summarizeSnapshot(await fetchRemoteSnapshot(ownerId));
+    },
     getRecentWatches: async (days = 30): Promise<MovieSummary[]> => {
       const cutoff = new Date(); cutoff.setDate(cutoff.getDate() - days);
       const cutoffString = toLocalDateString(cutoff);
@@ -1666,19 +1740,20 @@ export const cloudApi = {
     getById: async (id: string): Promise<MovieMetadata> => toMetadata(await getMovieDetailRecord(id)),
     create: async (data: Record<string, unknown>): Promise<MovieMetadata> => {
       const userId = requireUserId();
-      const current = await summaries();
+      const current = (await listMovieRecords()).map(toMetadata);
       const year = String(data.releaseDate || '').slice(0, 4);
       if (current.some((movie) => movie.title === data.title && movie.releaseDate.slice(0, 4) === year)) throw new Error(`影视「${data.title}」已存在`);
       const payload = { owner: userId, ...publicFields(data) };
       const poster = posterFile(data);
-      const created = await cloudWrite(() => pocketbase.collection('movies').create<CloudMovieRecord>(poster
+      const created = withMovieUpdateTime(await cloudWrite(() => pocketbase.collection('movies').create<CloudMovieRecord>(poster
         ? formDataWithFile(payload, 'poster', poster)
-        : payload));
+        : payload)));
       invalidateSnapshot();
       scheduleCloudSync();
+      updateOfflineSnapshot((snapshot) => ({ ...snapshot, movies: [...snapshot.movies, created] }));
       movieRecordCache.set(created.id, created);
       movieDetailCache.set(created.id, created);
-      updateOfflineSnapshot((snapshot) => ({ ...snapshot, movies: [...snapshot.movies, created] }));
+      if (poster) cacheUploadedMedia(created, 'poster', poster);
       return toMetadata(created);
     },
     update: async (id: string, data: Record<string, unknown>): Promise<MovieMetadata> => {
@@ -1707,6 +1782,7 @@ export const cloudApi = {
       const next = toMetadata(updated);
       // 影片记录已经成功写入后，不应因可选的自动日记失败而向界面返回失败。
       persistMovieUpdate(updated);
+      if (poster) cacheUploadedMedia(updated, 'poster', poster);
       if (previous.status !== next.status && (next.status === '在看' || next.status === '已看完')) {
         enqueueSystemDiary(id, 'create status diary', () =>
           upsertSystemDiary(id, 'status', `状态变更为「${next.status}」`),
@@ -1764,8 +1840,8 @@ export const cloudApi = {
     /** 列表/卡片使用 PB 已预生成的 300x450，避免首屏大量现场缩图。 */
     getPosterCardUrl: async (id: string): Promise<string | null> => fileUrl(await getMovieRecord(id), 'poster', POSTER_CARD_THUMB_SIZE),
     exportExcel: exportCloudMoviesToExcel,
-    listScreenshots: async (movieId: string): Promise<ScreenshotInfo[]> => (await getScreenshotsForMovie(movieId)).map((record) => ({ filename: record.id, createdAt: stringField(record, 'created') || undefined, episode: typeof record.episode === 'number' ? record.episode : undefined, hours: typeof record.hours === 'number' ? record.hours : undefined, minutes: typeof record.minutes === 'number' ? record.minutes : undefined, seconds: typeof record.seconds === 'number' ? record.seconds : undefined })),
-    addScreenshot: async (movieId: string, base64: string, _ext: string): Promise<ScreenshotInfo[]> => {
+    listScreenshots: async (movieId: string): Promise<ScreenshotInfo[]> => (await getScreenshotsForMovie(movieId)).map(toScreenshotInfo),
+    addScreenshot: async (movieId: string, base64: string, _ext: string): Promise<ScreenshotInfo> => {
       // 上传前先在本地压缩大图，减少上传体积与服务器缩略图生成时间
       const optimized = await compressScreenshotForUpload(base64);
       const [header, content = ''] = optimized.split(',', 2); const mime = header.match(/^data:([^;]+);base64$/)?.[1] || 'image/jpeg';
@@ -1774,14 +1850,15 @@ export const cloudApi = {
       const file = new File([bytes], `screenshot${compressedExt}`, { type: mime });
       const form = new FormData(); form.append('owner', requireUserId()); form.append('movie', movieId); form.append('image', file);
       const created = await cloudWrite(() => pocketbase.collection('screenshots').create<CloudRecord>(form));
-      afterScreenshotUpload(movieId, created, file);
-      return cloudApi.movie.listScreenshots(movieId);
+      cacheUploadedMedia(created, 'image', file);
+      persistScreenshotChange(movieId, created.id, created);
+      return toScreenshotInfo(created);
     },
     /**
      * 文件直传（批量上传、粘贴图片走这条）：不经过 base64，内存占用从「3 份副本」
      * 降到「1 份原始 File + 1 份压缩结果」，且压缩结果只在真的更小时才使用。
      */
-    addScreenshotFile: async (movieId: string, file: File): Promise<ScreenshotInfo[]> => {
+    addScreenshotFile: async (movieId: string, file: File): Promise<ScreenshotInfo> => {
       const optimized = await compressImageFileForUpload(file);
       const useOriginal = optimized.size >= file.size;
       const payload: Blob = useOriginal ? file : optimized;
@@ -1792,30 +1869,20 @@ export const cloudApi = {
       form.append('movie', movieId);
       form.append('image', new File([payload], name, { type: payload.type || 'image/jpeg' }));
       const created = await cloudWrite(() => pocketbase.collection('screenshots').create<CloudRecord>(form));
-      afterScreenshotUpload(movieId, created, payload);
-      return cloudApi.movie.listScreenshots(movieId);
+      cacheUploadedMedia(created, 'image', payload);
+      persistScreenshotChange(movieId, created.id, created);
+      return toScreenshotInfo(created);
     },
-    deleteScreenshot: async (movieId: string, screenshotId: string): Promise<ScreenshotInfo[]> => {
+    deleteScreenshot: async (movieId: string, screenshotId: string): Promise<void> => {
       await cloudWrite(() => pocketbase.collection('screenshots').delete(screenshotId));
-      invalidateSnapshot();
-      scheduleCloudSync();
-      screenshotRecordCache.delete(screenshotId);
-      updateOfflineSnapshot((snapshot) => ({ ...snapshot, screenshots: snapshot.screenshots.filter((item) => item.id !== screenshotId) }));
-      screenshotListCache.delete(movieId);
-      allScreenshotsCache = null;
-      return cloudApi.movie.listScreenshots(movieId);
+      persistScreenshotChange(movieId, screenshotId);
     },
     getScreenshot: async (_movieId: string, screenshotId: string): Promise<string | null> => fileUrl(await getScreenshotRecord(screenshotId), 'image'),
     getScreenshotThumbnail: async (_movieId: string, screenshotId: string): Promise<string | null> => fileUrl(await getScreenshotRecord(screenshotId), 'image', SCREENSHOT_THUMB_SIZE),
-    updateScreenshotInfo: async (movieId: string, screenshotId: string, info: { episode?: number; hours?: number; minutes?: number; seconds?: number }): Promise<ScreenshotInfo[]> => {
+    updateScreenshotInfo: async (movieId: string, screenshotId: string, info: { episode?: number; hours?: number; minutes?: number; seconds?: number }): Promise<ScreenshotInfo> => {
       const updated = await cloudWrite(() => pocketbase.collection('screenshots').update<CloudRecord>(screenshotId, info));
-      invalidateSnapshot();
-      scheduleCloudSync();
-      screenshotRecordCache.set(screenshotId, updated);
-      updateOfflineSnapshot((snapshot) => ({ ...snapshot, screenshots: snapshot.screenshots.map((item) => (item.id === screenshotId ? updated : item)) }));
-      screenshotListCache.delete(movieId);
-      allScreenshotsCache = null;
-      return cloudApi.movie.listScreenshots(movieId);
+      persistScreenshotChange(movieId, screenshotId, updated);
+      return toScreenshotInfo(updated);
     },
   },
   diary: {

@@ -30,9 +30,9 @@ export default {
         blue: 'var(--blue)',
       },
       fontFamily: {
-        display: ['Geist Variable', 'Microsoft YaHei UI', 'Microsoft YaHei', 'sans-serif'],
-        body: ['Geist Variable', 'Microsoft YaHei UI', 'Microsoft YaHei', 'sans-serif'],
-        ui: ['Geist Variable', 'Microsoft YaHei UI', 'Microsoft YaHei', 'sans-serif'],
+        display: ['var(--font-display)'],
+        body: ['var(--font-body)'],
+        ui: ['var(--font-ui)'],
       },
       borderRadius: {
         card: 'var(--radius)',

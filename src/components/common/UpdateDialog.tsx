@@ -1,3 +1,4 @@
+import ActionButton from '@/components/common/ActionButton';
 import { useEffect, useRef, useState } from 'react';
 import type { AppUpdateState } from '@shared/types/index';
 import { platform } from '@/platform';
@@ -130,21 +131,21 @@ export default function UpdateDialog() {
 
         {isAvailable && (
           <div className="mt-6 flex justify-end gap-2">
-            <button
+            <ActionButton
               type="button"
               onClick={dismiss}
               className="rounded-btn px-4 py-2 text-xs text-text-secondary transition-colors hover:bg-bg-secondary"
             >
               取消
-            </button>
-            <button
+            </ActionButton>
+            <ActionButton
               type="button"
               onClick={() => { void handleDownload(); }}
               disabled={startingDownload}
               className="rounded-btn bg-accent px-4 py-2 text-xs font-medium text-on-accent transition-opacity hover:opacity-90 disabled:cursor-wait disabled:opacity-60"
             >
               {startingDownload ? '正在开始下载…' : '立即更新'}
-            </button>
+            </ActionButton>
           </div>
         )}
       </div>

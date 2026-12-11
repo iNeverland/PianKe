@@ -1,3 +1,4 @@
+import ActionButton from '@/components/common/ActionButton';
 import { type ReactNode } from 'react';
 import { useNavigate } from 'react-router-dom';
 
@@ -22,13 +23,13 @@ export default function Header({ title, subtitle, showAdd = true, addLoading, ch
       <div className="flex items-center gap-3">
         {children}
         {showAdd && (
-          <button
+          <ActionButton
             onClick={() => navigate('/movie/new')}
             className={`btn btn-primary btn-toolbar ml-4${addLoading ? ' loading' : ''}`}
             disabled={addLoading}
           >
             添加
-          </button>
+          </ActionButton>
         )}
       </div>
     </header>

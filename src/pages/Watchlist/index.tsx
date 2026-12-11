@@ -1,3 +1,5 @@
+import ActionButton from '@/components/common/ActionButton';
+import Panel from '@/components/common/Panel';
 import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import api from '@/lib/api';
@@ -100,7 +102,7 @@ export default function Watchlist() {
           }).map((movie) => {
             const isPinned = movie.tags.includes('置顶');
             return (
-            <div key={movie.id} className={`row-item${isPinned ? ' pinned' : ''}`}>
+            <Panel key={movie.id} className={`row-item${isPinned ? ' pinned' : ''}`}>
               <button
                 type="button"
                 onClick={() => navigate(`/movie/${movie.id}`)}
@@ -131,27 +133,27 @@ export default function Watchlist() {
               </div>
 
               <div className="quick-actions">
-                <button
+                <ActionButton
                   onClick={() => handleTogglePin(movie)}
                   className={`quick-action-btn${isPinned ? ' primary' : ''}`}
                   title={isPinned ? '取消置顶' : '置顶'}
                 >
                   {isPinned ? '已置顶' : '置顶'}
-                </button>
-                <button
+                </ActionButton>
+                <ActionButton
                   onClick={() => handleMarkAsWatching(movie)}
                   className="quick-action-btn"
                 >
                   追剧中
-                </button>
-                <button
+                </ActionButton>
+                <ActionButton
                   onClick={() => handleMarkAsWatched(movie)}
                   className="quick-action-btn primary"
                 >
                   已看完
-                </button>
+                </ActionButton>
               </div>
-            </div>
+            </Panel>
             );
           })}
         </div>

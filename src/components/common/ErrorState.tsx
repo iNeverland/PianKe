@@ -1,3 +1,4 @@
+import ActionButton from '@/components/common/ActionButton';
 import AppIcon from './AppIcon';
 
 interface ErrorStateProps {
@@ -28,9 +29,9 @@ export default function ErrorState({
       <p>{description}</p>
       {onRetry && (
         <div style={{ marginTop: '20px' }}>
-          <button type="button" className="btn btn-secondary" onClick={onRetry}>
+          <ActionButton type="button" className="btn btn-secondary" onClick={onRetry}>
             {retryLabel}
-          </button>
+          </ActionButton>
         </div>
       )}
     </div>

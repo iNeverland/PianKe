@@ -1,3 +1,5 @@
+import ActionButton from '@/components/common/ActionButton';
+import { Input } from '@arco-design/web-react';
 import { useEffect, useState, type ChangeEvent, type FormEvent } from 'react';
 import Modal from '@/components/common/Modal';
 import PasswordInput from '@/components/common/PasswordInput';
@@ -175,19 +177,19 @@ export default function ProfileDialog({ open, onClose, onProfileChange }: Profil
           </div>
           <label className="profile-field">
             <span>昵称</span>
-            <input className="form-input" value={displayName} onChange={(event) => setDisplayName(event.target.value)} placeholder="输入你的昵称" maxLength={100} autoComplete="name" />
+            <Input className="form-input" value={displayName} onChange={value => setDisplayName(value)} placeholder="输入你的昵称" maxLength={100} autoComplete="name" />
           </label>
           <label className="profile-field">
             <span>邮箱</span>
-            <input className="form-input" value={user.email} readOnly aria-readonly="true" />
+            <Input className="form-input" value={user.email} readOnly aria-readonly="true" />
           </label>
-          <div className="profile-actions"><button className="btn btn-primary" type="submit" disabled={savingProfile}>{savingProfile ? '保存中…' : '保存资料'}</button></div>
+          <div className="profile-actions"><ActionButton className="btn btn-primary" type="submit" disabled={savingProfile}>{savingProfile ? '保存中…' : '保存资料'}</ActionButton></div>
         </form>
 
         <section className="profile-panel profile-security-panel">
           <div className="profile-panel-heading"><h3>账号与安全</h3></div>
-          <div className="profile-action-row"><div><strong>登录密码</strong><p>定期修改密码能更好地保护你的观影记录。</p></div><button className="btn btn-secondary btn-sm" onClick={() => setPasswordOpen(true)}>修改密码</button></div>
-          <div className="profile-action-row profile-logout-row"><div><strong>退出登录</strong><p>退出后，本机将不再保留此账号的登录状态与离线内容。</p></div><button className="btn btn-ghost btn-sm text-red" onClick={logout}>退出登录</button></div>
+          <div className="profile-action-row"><div><strong>登录密码</strong><p>定期修改密码能更好地保护你的观影记录。</p></div><ActionButton className="btn btn-secondary btn-sm" onClick={() => setPasswordOpen(true)}>修改密码</ActionButton></div>
+          <div className="profile-action-row profile-logout-row"><div><strong>退出登录</strong><p>退出后，本机将不再保留此账号的登录状态与离线内容。</p></div><ActionButton className="btn btn-ghost btn-sm text-red" onClick={logout}>退出登录</ActionButton></div>
         </section>
         </div>
       </div>
@@ -199,8 +201,8 @@ export default function ProfileDialog({ open, onClose, onProfileChange }: Profil
           <label className="profile-field"><span>当前密码</span><PasswordInput value={currentPassword} onChange={setCurrentPassword} placeholder=" " autoComplete="current-password" required /></label>
           <label className="profile-field"><span>新密码</span><PasswordInput value={newPassword} onChange={setNewPassword} placeholder=" " autoComplete="new-password" minLength={8} required /></label>
           <label className="profile-field"><span>确认新密码</span><PasswordInput value={confirmPassword} onChange={setConfirmPassword} placeholder=" " autoComplete="new-password" minLength={8} required /></label>
-          <label className="profile-field"><span>邮箱验证码</span><div className="flex gap-2"><input className="form-input min-w-0 flex-1" value={passwordCode} onChange={(event) => setPasswordCode(event.target.value)} placeholder=" " autoComplete="one-time-code" required /><button className="btn btn-secondary whitespace-nowrap" type="button" onClick={sendPasswordCode} disabled={sendingPasswordCode || passwordCodeCooldown > 0}>{sendingPasswordCode ? '发送中…' : passwordCodeCooldown > 0 ? `${passwordCodeCooldown} 秒后重发` : '获取验证码'}</button></div></label>
-          <div className="profile-modal-actions"><button className="btn btn-ghost" type="button" onClick={() => setPasswordOpen(false)} disabled={savingPassword}>取消</button><button className="btn btn-primary" type="submit" disabled={savingPassword}>{savingPassword ? '修改中…' : '确认修改'}</button></div>
+          <label className="profile-field"><span>邮箱验证码</span><div className="flex gap-2"><Input className="form-input min-w-0 flex-1" value={passwordCode} onChange={value => setPasswordCode(value)} placeholder=" " autoComplete="one-time-code" required /><ActionButton className="btn btn-secondary whitespace-nowrap" type="button" onClick={sendPasswordCode} disabled={sendingPasswordCode || passwordCodeCooldown > 0}>{sendingPasswordCode ? '发送中…' : passwordCodeCooldown > 0 ? `${passwordCodeCooldown} 秒后重发` : '获取验证码'}</ActionButton></div></label>
+          <div className="profile-modal-actions"><ActionButton className="btn btn-ghost" type="button" onClick={() => setPasswordOpen(false)} disabled={savingPassword}>取消</ActionButton><ActionButton className="btn btn-primary" type="submit" disabled={savingPassword}>{savingPassword ? '修改中…' : '确认修改'}</ActionButton></div>
         </form>
       </Modal>
     </>

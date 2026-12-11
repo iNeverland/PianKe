@@ -42,6 +42,7 @@ export interface MovieMetadata {
   status: WatchStatus;
   progress: Progress | null;
   createdAt: string;
+  updatedAt?: string;
   rewatchCount?: number;
 }
 
@@ -61,6 +62,7 @@ export interface MovieSummary {
   progress?: Progress | null;
   latestWatchDate?: string;
   createdAt?: string;
+  updatedAt?: string;
   rewatchCount?: number;
 }
 

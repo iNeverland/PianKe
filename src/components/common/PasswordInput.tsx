@@ -1,3 +1,5 @@
+import ActionButton from '@/components/common/ActionButton';
+import { Input } from '@arco-design/web-react';
 import { useState } from 'react';
 import AppIcon from '@/components/common/AppIcon';
 
@@ -19,11 +21,11 @@ export default function PasswordInput({ value, onChange, placeholder, autoComple
   const [visible, setVisible] = useState(false);
   return (
     <div className="password-input-wrap">
-      <input
+      <Input
         className={`form-input password-input${className ? ` ${className}` : ''}`}
         type={visible ? 'text' : 'password'}
         value={value}
-        onChange={(event) => onChange(event.target.value)}
+        onChange={value => onChange(value)}
         placeholder={placeholder}
         autoComplete={autoComplete}
         required={required}
@@ -31,7 +33,7 @@ export default function PasswordInput({ value, onChange, placeholder, autoComple
         aria-invalid={invalid || undefined}
         aria-describedby={describedBy}
       />
-      <button
+      <ActionButton
         type="button"
         className="password-toggle"
         onClick={() => setVisible((current) => !current)}
@@ -39,7 +41,7 @@ export default function PasswordInput({ value, onChange, placeholder, autoComple
         title={visible ? '隐藏密码' : '显示密码'}
       >
         <AppIcon name={visible ? 'eyeOff' : 'eye'} className="icon-md" />
-      </button>
+      </ActionButton>
     </div>
   );
 }

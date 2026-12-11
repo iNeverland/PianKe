@@ -54,7 +54,10 @@ export default function ScreenshotThumbnail({ movieId, filename, alt, className 
   return (
     <div ref={containerRef} className="w-full h-full flex items-center justify-center text-text-muted">
       {src ? (
-        <img src={src} alt={alt} className={className} loading="lazy" decoding="async" />
+        <img src={src} alt={alt} className={className} loading="lazy" decoding="async" onError={() => {
+          setSrc(null);
+          setFailed(true);
+        }} />
       ) : (
         <AppIcon name="image" className={failed ? 'w-8 h-8 opacity-50' : 'w-8 h-8 animate-pulse'} title={failed ? '图片加载失败' : '图片加载中'} />
       )}
