@@ -10,6 +10,7 @@ import ErrorState from '@/components/common/ErrorState';
 import LoadingSkeleton from '@/components/common/LoadingSkeleton';
 import PosterThumb from '@/components/common/PosterThumb';
 import CustomDatePicker from '@/components/common/CustomDatePicker';
+import CustomSelect from '@/components/common/CustomSelect';
 import Modal from '@/components/common/Modal';
 import { showErrorToast, showToast } from '@/components/common/Toast';
 import Header from '@/components/layout/Header';
@@ -211,7 +212,35 @@ export default function Diary() {
 
   return (
     <div>
-      <Header title="观影日记" subtitle={`${isFiltered ? '找到 ' : ''}${stats.totalEntries} 条观影记录`} showAdd={false}>
+      <Header title="观影日记" subtitle={`${isFiltered ? '找到 ' : ''}${stats.totalEntries} 条观影记录`} showAdd={false} />
+
+      {/* 统计摘要条 */}
+      <div className="flex items-center flex-wrap gap-5 mb-4 text-xs text-text-muted" role="status">
+        <span>{viewYear}年{viewMonth}月 <b className="text-text-primary font-semibold">{stats.viewMonthMovies}</b> 部</span>
+        <span className="w-px h-3 bg-border" />
+        <span>共 <b className="text-text-primary font-semibold">{stats.totalMovies}</b> 部</span>
+        <span className="w-px h-3 bg-border" />
+        <span><b className="text-text-primary font-semibold">{stats.totalEntries}</b> 条状态与进度记录</span>
+      </div>
+
+      {/* 多部影片命中时可按影片 ID 精确筛选，日期范围独立清除。 */}
+      <Panel className="flex flex-wrap items-center gap-3 mb-6">
+        <div className="flex flex-wrap items-center gap-3 min-[800px]:w-[440px]">
+          <CustomDatePicker className="min-[800px]:w-[130px]" value={dateFrom} onChange={setDateFrom} />
+          <span className="text-xs text-text-muted">至</span>
+          <CustomDatePicker className="min-[800px]:w-[130px]" value={dateTo} onChange={setDateTo} />
+          {hasDateFilter && (
+            <button
+              onClick={clearDateFilter}
+              className="text-xs text-accent-text hover:text-accent-text/80 transition-colors bg-transparent border-none cursor-pointer whitespace-nowrap"
+            >
+              {matches ? '清除日期' : '清除筛选'}
+            </button>
+          )}
+          {!hasDateFilter && (
+            <span className="text-[11px] text-text-muted">选填：筛选日期范围查看</span>
+          )}
+        </div>
         <div className="search-bar open diary-search">
           <input
             ref={searchRef}
@@ -236,43 +265,17 @@ export default function Diary() {
             </button>
           )}
         </div>
-      </Header>
-
-      {/* 统计摘要条 */}
-      <div className="flex items-center flex-wrap gap-5 mb-4 text-xs text-text-muted" role="status">
-        <span>{viewYear}年{viewMonth}月 <b className="text-text-primary font-semibold">{stats.viewMonthMovies}</b> 部</span>
-        <span className="w-px h-3 bg-border" />
-        <span>共 <b className="text-text-primary font-semibold">{stats.totalMovies}</b> 部</span>
-        <span className="w-px h-3 bg-border" />
-        <span><b className="text-text-primary font-semibold">{stats.totalEntries}</b> 条状态与进度记录</span>
-      </div>
-
-      {/* 多部影片命中时可按影片 ID 精确筛选，日期范围独立清除。 */}
-      <Panel className="flex flex-wrap items-center gap-3 mb-6">
         {matches && matches.size > 1 && (
-          <select
+          <CustomSelect
             className="diary-movie-select"
-            aria-label="选择匹配的影片"
+            ariaLabel="选择匹配的影片"
             value={selectedId}
-            onChange={(event) => setMovieId(event.target.value)}
-          >
-            <option value="">全部匹配影片（{matches.size}）</option>
-            {Array.from(matches, ([id, label]) => <option key={id} value={id}>{label}</option>)}
-          </select>
-        )}
-        <CustomDatePicker value={dateFrom} onChange={setDateFrom} />
-        <span className="text-xs text-text-muted">至</span>
-        <CustomDatePicker value={dateTo} onChange={setDateTo} />
-        {hasDateFilter && (
-          <button
-            onClick={clearDateFilter}
-            className="text-xs text-accent-text hover:text-accent-text/80 transition-colors bg-transparent border-none cursor-pointer whitespace-nowrap"
-          >
-            {matches ? '清除日期' : '清除筛选'}
-          </button>
-        )}
-        {!hasDateFilter && (
-          <span className="text-[11px] text-text-muted">选填：筛选日期范围查看</span>
+            onChange={setMovieId}
+            options={[
+              { value: '', label: `全部匹配影片（${matches.size}）` },
+              ...Array.from(matches, ([value, label]) => ({ value, label })),
+            ]}
+          />
         )}
       </Panel>
 
@@ -392,9 +395,9 @@ export default function Diary() {
                         key={cell.date}
                         title={`${cell.date}${cell.inMonth ? ` — ${heatmapData.daily.get(cell.date)?.size || 0} 部` : ''}`}
                         style={cell.inMonth ? dailyHeatStyle(heatmapData.daily.get(cell.date)?.size || 0) : { background: 'transparent', color: 'var(--text-muted)', opacity: 0.7 }}
-                        className="aspect-square rounded-[4px] flex items-center justify-center text-[0.68rem] leading-none font-medium font-display"
+                        className="aspect-square rounded-[4px] flex items-center justify-center text-xs leading-none font-medium font-display tabular-nums"
                       >
-                        {cell.day}
+                        <span className="control-text">{cell.day}</span>
                       </div>
                     ))}
                   </div>
@@ -448,8 +451,8 @@ export default function Diary() {
                         style={style}
                         className="w-full h-full rounded-[4px] flex flex-col items-center justify-center"
                       >
-                        <div className="text-[0.62rem] font-medium leading-tight mb-0.5 opacity-80">{MONTH_NAMES[m - 1]}</div>
-                        <div className="text-sm font-display font-semibold leading-none">{count}</div>
+                        <div className="control-text text-[0.62rem] font-medium leading-tight mb-0.5 opacity-80">{MONTH_NAMES[m - 1]}</div>
+                        <div className="control-text text-sm font-display font-semibold leading-none">{count}</div>
                       </div>
                     </div>
                   );

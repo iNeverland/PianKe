@@ -158,13 +158,13 @@ export default function MovieCard({ movie, onStatusChange, onDelete }: MovieCard
     { label: '删除', onClick: handleDelete, danger: true },
   ];
 
-  const posterPending = posterLoading || Boolean(posterUrl && !imgLoaded);
+  const posterPending = Boolean(movie.posterThumbPath && !inView) || posterLoading || Boolean(posterUrl && !imgLoaded);
 
   return (
     <>
       <button
         ref={cardRef}
-        onClick={() => navigate(`/movie/${movie.id}`)}
+        onClick={() => { if (!contextMenu) navigate(`/movie/${movie.id}`); }}
         onContextMenu={handleContextMenu}
         onKeyDown={handleCardKeyDown}
         onPointerDown={handlePointerDown}
@@ -177,7 +177,7 @@ export default function MovieCard({ movie, onStatusChange, onDelete }: MovieCard
       >
         <div className="movie-poster">
           {/* Skeleton placeholder — shown while URL is resolving or image is loading */}
-          {posterPending && (
+          {posterPending && inView && (
             <div className="absolute inset-0 skeleton-shimmer z-10" />
           )}
           {posterUrl ? (
@@ -192,7 +192,7 @@ export default function MovieCard({ movie, onStatusChange, onDelete }: MovieCard
               className={imgLoaded ? 'loaded' : 'loading'}
               style={imgLoaded ? undefined : { opacity: 0 }}
             />
-          ) : (
+          ) : !posterPending && (
             <div className="w-full h-full flex items-center justify-center text-text-muted">
               <AppIcon name="image" className="w-10 h-10" />
             </div>
@@ -200,14 +200,14 @@ export default function MovieCard({ movie, onStatusChange, onDelete }: MovieCard
 
           {/* Top-right rating badge */}
           <div className="poster-rating" style={posterPending ? { opacity: 0 } : undefined}>
-            <AppIcon name="star" fill="currentColor" />
-            {movie.rating.toFixed(1)}
+            <AppIcon name="starFill" />
+            <span className="control-text">{movie.rating.toFixed(1)}</span>
           </div>
 
           {/* Top-left status badge */}
           {status && (
             <span className={`poster-status ${status.cls}`} style={posterPending ? { opacity: 0 } : undefined}>
-              {status.label}
+              <span className="control-text">{status.label}</span>
             </span>
           )}
 
@@ -249,8 +249,8 @@ export default function MovieCard({ movie, onStatusChange, onDelete }: MovieCard
       <Modal open={showDeleteConfirm} onClose={() => setShowDeleteConfirm(false)} title="确认删除" width="400px">
         <p className="text-text-secondary text-sm mb-5">确定要删除「{movie.title}」吗？此操作不可撤销。</p>
         <div className="flex gap-3 justify-end">
-          <button onClick={() => setShowDeleteConfirm(false)} className="btn btn-ghost">取消</button>
-          <button onClick={executeDelete} className="btn btn-danger">删除</button>
+          <button onClick={() => setShowDeleteConfirm(false)} className="btn btn-ghost"><span className="control-text">取消</span></button>
+          <button onClick={executeDelete} className="btn btn-danger"><span className="control-text">删除</span></button>
         </div>
       </Modal>
     </>

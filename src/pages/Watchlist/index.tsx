@@ -1,5 +1,6 @@
 import { cloudApi } from '@/lib/cloudApi';
 import ActionButton from '@/components/common/ActionButton';
+import AppIcon from '@/components/common/AppIcon';
 import Panel from '@/components/common/Panel';
 import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
@@ -129,7 +130,7 @@ export default function Watchlist() {
               </button>
 
               <div className="row-item-rating">
-                ★ {movie.rating.toFixed(1)}
+                <AppIcon name="starFill" /> {movie.rating.toFixed(1)}
               </div>
 
               <div className="quick-actions">

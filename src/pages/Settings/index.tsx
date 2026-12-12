@@ -207,7 +207,7 @@ export default function Settings() {
               onClick={() => applyTheme('system')}
             >
               <AppIcon name="screen" className="w-3.5 h-3.5" />
-              系统
+              <span className="control-text">系统</span>
             </button>
             <button
               type="button"
@@ -217,7 +217,7 @@ export default function Settings() {
               onClick={() => applyTheme('dark')}
             >
               <AppIcon name="moon" className="w-3.5 h-3.5" />
-              深色
+              <span className="control-text">深色</span>
             </button>
             <button
               type="button"
@@ -227,7 +227,7 @@ export default function Settings() {
               onClick={() => applyTheme('light')}
             >
               <AppIcon name="sun" className="w-3.5 h-3.5" />
-              浅色
+              <span className="control-text">浅色</span>
             </button>
           </div>
         </div>
@@ -248,7 +248,7 @@ export default function Settings() {
                   onChange={() => applyPosterCorners(corners)}
                 />
                 <span className={`poster-corner-icon ${corners}`} aria-hidden="true" />
-                {corners === 'rounded' ? '圆角' : '直角'}
+                <span className="control-text">{corners === 'rounded' ? '圆角' : '直角'}</span>
               </label>
             ))}
           </div>

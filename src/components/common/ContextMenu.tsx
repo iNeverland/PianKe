@@ -1,4 +1,4 @@
-import { useEffect, useRef, useCallback } from 'react';
+import { useEffect, useLayoutEffect, useRef, useCallback } from 'react';
 import { createPortal } from 'react-dom';
 
 export interface ContextMenuItem {
@@ -15,7 +15,6 @@ interface ContextMenuProps {
 
 export default function ContextMenu({ items, position, onClose }: ContextMenuProps) {
   const menuRef = useRef<HTMLDivElement>(null);
-  const adjustedPos = useRef(position);
   const returnFocusRef = useRef<HTMLElement | null>(document.activeElement instanceof HTMLElement ? document.activeElement : null);
 
   /** 关闭时把焦点还给触发元素（WCAG 2.4.3 焦点顺序） */
@@ -25,28 +24,22 @@ export default function ContextMenu({ items, position, onClose }: ContextMenuPro
     if (target && document.contains(target)) target.focus();
   }, [onClose]);
 
-  // 计算调整后的位置，防止溢出屏幕
-  const calcPosition = useCallback(() => {
+  // 首帧前按未缩放的尺寸定位，避免在窗口边缘先闪到外面再跳回来。
+  useLayoutEffect(() => {
     const menu = menuRef.current;
-    if (!menu) return position;
-
-    const rect = menu.getBoundingClientRect();
-    const winW = window.innerWidth;
-    const winH = window.innerHeight;
-
-    let x = position.x;
-    let y = position.y;
-
-    if (x + rect.width > winW) x = winW - rect.width - 8;
-    if (y + rect.height > winH) y = winH - rect.height - 8;
-    if (x < 0) x = 8;
-    if (y < 0) y = 8;
-
-    return { x, y };
-  }, [position]);
+    if (!menu) return;
+    const place = () => {
+      menu.style.left = Math.max(8, Math.min(position.x, window.innerWidth - menu.offsetWidth - 8)) + 'px';
+      menu.style.top = Math.max(8, Math.min(position.y, window.innerHeight - menu.offsetHeight - 8)) + 'px';
+    };
+    place();
+    menu.querySelector<HTMLButtonElement>('.context-menu-item')?.focus({ preventScroll: true });
+    window.addEventListener('resize', place);
+    return () => window.removeEventListener('resize', place);
+  }, [position.x, position.y]);
 
   useEffect(() => {
-    const handleClickOutside = (e: MouseEvent) => {
+    const handleClickOutside = (e: Event) => {
       if (menuRef.current && !menuRef.current.contains(e.target as Node)) {
         onClose();
       }
@@ -71,32 +64,18 @@ export default function ContextMenu({ items, position, onClose }: ContextMenuPro
       nodes[next]?.focus();
     };
 
-    // 延迟绑定，避免触发右键的 mouseup 也被视为 click outside
-    const timer = setTimeout(() => {
-      document.addEventListener('mousedown', handleClickOutside);
-      document.addEventListener('contextmenu', handleClickOutside);
-    }, 0);
+    document.addEventListener('pointerdown', handleClickOutside);
+    document.addEventListener('focusin', handleClickOutside);
     document.addEventListener('keydown', handleEscape);
     document.addEventListener('keydown', handleArrowKeys);
 
-    // 首次渲染后：定位并把焦点移到第一个菜单项
-    requestAnimationFrame(() => {
-      adjustedPos.current = calcPosition();
-      if (menuRef.current) {
-        menuRef.current.style.left = `${adjustedPos.current.x}px`;
-        menuRef.current.style.top = `${adjustedPos.current.y}px`;
-        menuRef.current.querySelector<HTMLButtonElement>('.context-menu-item')?.focus();
-      }
-    });
-
     return () => {
-      clearTimeout(timer);
-      document.removeEventListener('mousedown', handleClickOutside);
-      document.removeEventListener('contextmenu', handleClickOutside);
+      document.removeEventListener('pointerdown', handleClickOutside);
+      document.removeEventListener('focusin', handleClickOutside);
       document.removeEventListener('keydown', handleEscape);
       document.removeEventListener('keydown', handleArrowKeys);
     };
-  }, [onClose, calcPosition, closeAndRestoreFocus]);
+  }, [onClose, closeAndRestoreFocus]);
 
   const menu = (
     <div
@@ -122,7 +101,7 @@ export default function ContextMenu({ items, position, onClose }: ContextMenuPro
             closeAndRestoreFocus();
           }}
         >
-          {item.label}
+          <span className="control-text">{item.label}</span>
         </button>
       ))}
     </div>

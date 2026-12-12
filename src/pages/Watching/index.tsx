@@ -1,5 +1,6 @@
 import { cloudApi } from '@/lib/cloudApi';
 import ActionButton from '@/components/common/ActionButton';
+import AppIcon from '@/components/common/AppIcon';
 import Panel from '@/components/common/Panel';
 import { Input } from '@arco-design/web-react';
 import { useState, useEffect } from 'react';
@@ -186,7 +187,7 @@ export default function Watching() {
                 </button>
 
                 <div className="row-item-rating">
-                  ★ {movie.rating.toFixed(1)}
+                  <AppIcon name="starFill" /> {movie.rating.toFixed(1)}
                 </div>
 
                 <div className="quick-actions">

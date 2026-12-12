@@ -108,7 +108,7 @@ export default function MovieDetail() {
     const el = scrollRef.current;
     if (!el) return;
     const itemWidth = el.clientWidth / 3;
-    el.scrollBy({ left: dir === 'left' ? -itemWidth : itemWidth, behavior: 'smooth' });
+    el.scrollBy({ left: dir === 'left' ? -itemWidth : itemWidth, behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' });
   }
 
   useEffect(() => {
@@ -685,7 +685,7 @@ export default function MovieDetail() {
                   )}
                 </span>
                 {castOpen && movie.cast.length > 2 && (
-                  <div className="absolute left-0 top-full z-50 mt-1 bg-bg-elevated border border-border rounded-lg shadow-lg p-3 min-w-[180px]">
+                  <div className="cast-popover absolute left-0 top-full z-50 mt-1 p-3 min-w-[180px]">
                     <div className="text-xs text-text-secondary leading-relaxed">
                       {movie.cast.map((name, i) => (
                         <span key={name}>{name}{i < movie.cast.length - 1 ? ' / ' : ''}</span>
@@ -795,7 +795,9 @@ export default function MovieDetail() {
                   onClick={(e) => { e.stopPropagation(); setDeletingScreenshotFile(shot.filename); }}
                   className="hover-reveal screenshot-delete-btn absolute top-1.5 right-1.5 z-10 w-7 h-7 rounded-full bg-black/60 text-white flex items-center justify-center text-sm border-none cursor-pointer"
                   title="删除截图" aria-label={`删除第 ${i + 1} 张截图`}
-                >×</ActionButton>
+                >
+                  <AppIcon name="close" />
+                </ActionButton>
               </div>
 
               {/* 时间戳区域 */}
@@ -1050,7 +1052,7 @@ export default function MovieDetail() {
                   aria-expanded={segmentExpanded}
                   aria-label={segmentExpanded ? '仅显示最新一期' : '显示全部期数'}
                 >
-                  {segmentExpanded ? '收起' : `展开全部（${groups.length} 期）`}
+                  <span className="control-text">{segmentExpanded ? '收起' : `展开全部（${groups.length} 期）`}</span>
                   <AppIcon name={segmentExpanded ? 'chevronUp' : 'chevronDown'} />
                 </button>
               )}
@@ -1132,7 +1134,7 @@ export default function MovieDetail() {
                             aria-label={item.watched ? `改名「${item.raw}」` : `命名第 ${item.index + 1} 个分段`}
                             onClick={() => setEditingSegment(item.index)}
                           >
-                            {item.watched ? item.label : `#${item.index + 1}`}
+                            <span className="control-text">{item.watched ? item.label : `#${item.index + 1}`}</span>
                           </button>
                           <button
                             type="button"
@@ -1153,7 +1155,9 @@ export default function MovieDetail() {
                       onClick={() => insertAfter(group.items[group.items.length - 1].index)}
                       className="segment-add"
                       aria-label={`在 ${group.title} 末尾加一行`}
-                    >+</button>
+                    >
+                      <AppIcon name="add" className="w-3.5 h-3.5" />
+                    </button>
                   </div>
                 </div>
               ))}
@@ -1161,7 +1165,8 @@ export default function MovieDetail() {
 
             <div className="segment-actions">
               <button type="button" onClick={appendNextPeriod} className="segment-add-text">
-                <span aria-hidden="true">+</span> 添加一期
+                <AppIcon name="add" className="w-3 h-3" />
+                <span className="control-text">添加一期</span>
               </button>
             </div>
           </Panel>
@@ -1177,7 +1182,7 @@ export default function MovieDetail() {
               <span className="text-xs text-text-muted">共 {movie.progress.totalEpisodes} 集</span>
             </div>
             <span className="watch-episode-chip">
-              {movie.progress.episode > 0 ? `第${movie.progress.episode}集` : '未开始'}
+              <span className="control-text">{movie.progress.episode > 0 ? `第${movie.progress.episode}集` : '未开始'}</span>
             </span>
           </div>
           <div className="flex items-center gap-2 mb-4">
@@ -1355,8 +1360,8 @@ export default function MovieDetail() {
             <StarRating value={diaryForm.rating} onChange={(v) => setDiaryForm({ ...diaryForm, rating: v })} size={28} />
           </div>
           <div>
-            <label className="form-label">短评</label>
-            <Input.TextArea value={diaryForm.review} onChange={value => setDiaryForm({ ...diaryForm, review: value })}
+            <label className="form-label" htmlFor="watch-record-review">短评</label>
+            <Input.TextArea id="watch-record-review" value={diaryForm.review} onChange={value => setDiaryForm({ ...diaryForm, review: value })}
               rows={3} className="review-textarea resize-none" placeholder="写下你的感受..." />
           </div>
           <div className="flex justify-end gap-2.5 pt-2">

@@ -126,6 +126,7 @@ export default function App() {
     };
 
     const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.defaultPrevented || e.isComposing || document.querySelector('.app-shell[inert]')) return;
       const mod = e.ctrlKey || e.metaKey;
 
       // Ctrl+K 或 Ctrl+F：聚焦首页搜索框。只在首页拦截：搜索框只存在于首页，

@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { Copy, Minus, Square, X } from 'lucide-react';
+import AppIcon from '@/components/common/AppIcon';
 import { platform } from '@/platform';
 
 export default function TitleBar() {
@@ -35,17 +35,13 @@ export default function TitleBar() {
       {!isMac && (
         <div className="titlebar-controls">
           <button className="titlebar-btn" onClick={handleMinimize} title="最小化" aria-label="最小化">
-            <Minus width={12} height={12} strokeWidth={1.5} aria-hidden="true" />
+            <AppIcon name="minimize" />
           </button>
           <button className="titlebar-btn" onClick={handleMaximize} title={isMaximized ? '还原' : '最大化'} aria-label={isMaximized ? '还原' : '最大化'}>
-            {isMaximized ? (
-              <Copy width={12} height={12} strokeWidth={1.5} aria-hidden="true" />
-            ) : (
-              <Square width={12} height={12} strokeWidth={1.5} aria-hidden="true" />
-            )}
+            <AppIcon name={isMaximized ? 'restore' : 'maximize'} />
           </button>
           <button className="titlebar-btn titlebar-btn-close" onClick={handleClose} title="关闭" aria-label="关闭">
-            <X width={12} height={12} strokeWidth={1.5} aria-hidden="true" />
+            <AppIcon name="close" />
           </button>
         </div>
       )}

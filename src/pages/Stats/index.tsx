@@ -64,9 +64,9 @@ function Sparkline({ values }: { values: number[] }) {
 function RatingStars({ rating }: { rating: number }) {
   const filled = Math.round(rating / 2);
   return (
-    <span className="stat-stars" aria-label={`平均 ${rating} 分，满分 10 分`}>
+    <span className="stat-stars" role="img" aria-label={`平均 ${rating} 分，满分 10 分`}>
       {[1, 2, 3, 4, 5].map((index) => (
-        <span key={index} className={index <= filled ? undefined : 'is-empty'}>★</span>
+        <AppIcon key={index} name={index <= filled ? 'starFill' : 'star'} />
       ))}
     </span>
   );
@@ -109,6 +109,7 @@ function formatMonthHours(hours: number): string {
 }
 
 interface ChartTheme {
+  animation: boolean;
   fontFamily: string;
   text: string;
   muted: string;
@@ -124,11 +125,14 @@ function useChartTheme(): ChartTheme {
     const observer = new MutationObserver(() => setVersion((value) => value + 1));
     observer.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
     const media = window.matchMedia('(prefers-color-scheme: dark)');
+    const motion = window.matchMedia('(prefers-reduced-motion: reduce)');
     const onMediaChange = () => setVersion((value) => value + 1);
     media.addEventListener('change', onMediaChange);
+    motion.addEventListener('change', onMediaChange);
     return () => {
       observer.disconnect();
       media.removeEventListener('change', onMediaChange);
+      motion.removeEventListener('change', onMediaChange);
     };
   }, []);
 
@@ -137,6 +141,7 @@ function useChartTheme(): ChartTheme {
     const isDark = document.documentElement.getAttribute('data-theme') === 'dark'
       || (!document.documentElement.hasAttribute('data-theme') && window.matchMedia('(prefers-color-scheme: dark)').matches);
     return {
+      animation: !window.matchMedia('(prefers-reduced-motion: reduce)').matches,
       fontFamily: style.getPropertyValue('--font-body').trim() || 'sans-serif',
       text: style.getPropertyValue('--text-secondary').trim() || '#6b6b6b',
       muted: style.getPropertyValue('--text-muted').trim() || '#9e9d99',
@@ -162,6 +167,9 @@ function useChartTheme(): ChartTheme {
 function buildRankedBarOption(items: { label: string; value: number }[], theme: ChartTheme) {
   const ranked = [...items].reverse();
   return {
+    animation: theme.animation,
+    animationDuration: 360,
+    animationDurationUpdate: 200,
     textStyle: { fontFamily: theme.fontFamily },
     aria: { enabled: true, decal: { show: false } },
     tooltip: { trigger: 'axis' as const, axisPointer: { type: 'shadow' as const } },
@@ -206,6 +214,9 @@ function pieSlice(name: string, value: number, color: string) {
 
 function buildPieOption(data: ReturnType<typeof pieSlice>[], theme: ChartTheme) {
   return {
+    animation: theme.animation,
+    animationDuration: 360,
+    animationDurationUpdate: 200,
     textStyle: { fontFamily: theme.fontFamily },
     aria: { enabled: true, decal: { show: false } },
     tooltip: {
@@ -270,6 +281,9 @@ export default function Stats() {
   }, [byGenre]);
 
   const trendOption = useMemo(() => ({
+    animation: theme.animation,
+    animationDuration: 360,
+    animationDurationUpdate: 200,
     textStyle: { fontFamily: theme.fontFamily },
     aria: { enabled: true, decal: { show: false } },
     tooltip: {
@@ -381,7 +395,7 @@ export default function Stats() {
 
       {/* 概览卡片（方案 D：数值 + 变化量 + 上下文）。
           卡片内的图标尺寸由 .stat-card-icon 的 font-size 统一控制，
-          AppIcon 直接渲染 Lucide SVG 图标，尺寸随字号缩放，
+          AppIcon 渲染的 Arco 图标尺寸随字号缩放，
           因此这里不再逐个指定 w/h，避免混用导致四个图标大小不一。 */}
       <div className="stats-row mb-5">
         <Panel className="stat-card">

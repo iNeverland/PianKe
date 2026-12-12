@@ -1,6 +1,7 @@
 import { cloudApi } from '@/lib/cloudApi';
 import { getHomePosterCorners } from '@/lib/homePosterCorners';
-import { useState, useEffect, useMemo, useRef, useSyncExternalStore, type ComponentRef, type CSSProperties } from 'react';
+import { useState, useEffect, useLayoutEffect, useMemo, useRef, useSyncExternalStore, type ComponentRef, type CSSProperties } from 'react';
+import { usePresence } from '@/hooks/usePresence';
 import { Input } from '@arco-design/web-react';
 import ActionButton from '@/components/common/ActionButton';
 import { useNavigate } from 'react-router-dom';
@@ -163,38 +164,63 @@ export default function Home() {
   const [filterType, setFilterType] = useState<MediaType | ''>('');
   const [filterStatus, setFilterStatus] = useState<WatchStatus | ''>('');
   const [filterRating, setFilterRating] = useState('');
-  const [filterOpen, setFilterOpen] = useState(false);
+  const [menu, setMenu] = useState<'filter' | 'sort' | null>(null);
+  const filterOpen = menu === 'filter';
+  const sortOpen = menu === 'sort';
   const [sortBy, setSortBy] = useState<MovieSort>('updated');
-  const [sortOpen, setSortOpen] = useState(false);
+  const sortMenuRef = useRef<HTMLDivElement>(null);
+  const filterMenuRef = useRef<HTMLDivElement>(null);
+  const showSort = usePresence(sortOpen, sortMenuRef);
+  const showFilter = usePresence(filterOpen, filterMenuRef);
+  const searchRef = useRef<HTMLDivElement>(null);
   const sortRef = useRef<HTMLDivElement>(null);
   const filterRef = useRef<HTMLDivElement>(null);
   const searchInputRef = useRef<ComponentRef<typeof Input>>(null);
   const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
 
-  // 监听全局键盘快捷键触发的聚焦搜索框事件
-  useEffect(() => {
-    const handleFocusSearch = () => {
-      setSearchOpen(true);
-      setTimeout(() => searchInputRef.current?.focus(), 100);
-    };
-    window.addEventListener('focus-home-search', handleFocusSearch);
-    return () => window.removeEventListener('focus-home-search', handleFocusSearch);
-  }, []);
+  function openSearch() {
+    setMenu(null);
+    setSearchOpen(true);
+    searchInputRef.current?.focus();
+  }
+
+  function closeSearch() {
+    setSearch('');
+    setSearchOpen(false);
+    searchRef.current?.querySelector<HTMLElement>('.tool-icon')?.focus({ preventScroll: true });
+  }
+
+  useLayoutEffect(() => {
+    if (searchOpen && !loading) searchInputRef.current?.focus();
+  }, [searchOpen, loading]);
 
   useEffect(() => {
-    const handleClickOutside = (e: MouseEvent) => {
-      if (sortRef.current && !sortRef.current.contains(e.target as Node)) {
-        setSortOpen(false);
-      }
-      if (filterRef.current && !filterRef.current.contains(e.target as Node)) {
-        setFilterOpen(false);
-      }
+    window.addEventListener('focus-home-search', openSearch);
+    return () => window.removeEventListener('focus-home-search', openSearch);
+  }, []);
+
+  useLayoutEffect(() => {
+    if (!menu) return;
+    const dropdown = (menu === 'sort' ? sortRef : filterRef).current;
+    dropdown?.querySelector<HTMLElement>('[aria-pressed="true"]')?.focus({ preventScroll: true });
+    const dismissOutside = (event: Event) => {
+      if (!dropdown?.contains(event.target as Node)) setMenu(null);
     };
-    if (sortOpen || filterOpen) {
-      document.addEventListener('mousedown', handleClickOutside);
-      return () => document.removeEventListener('mousedown', handleClickOutside);
-    }
-  }, [sortOpen, filterOpen]);
+    const dismissOnEscape = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape' || event.isComposing) return;
+      event.preventDefault();
+      setMenu(null);
+      dropdown?.querySelector<HTMLElement>('.tool-icon')?.focus({ preventScroll: true });
+    };
+    document.addEventListener('pointerdown', dismissOutside);
+    document.addEventListener('focusin', dismissOutside);
+    document.addEventListener('keydown', dismissOnEscape);
+    return () => {
+      document.removeEventListener('pointerdown', dismissOutside);
+      document.removeEventListener('focusin', dismissOutside);
+      document.removeEventListener('keydown', dismissOnEscape);
+    };
+  }, [menu]);
 
   useEffect(() => {
     let active = true;
@@ -320,6 +346,9 @@ export default function Home() {
     return (
       <div style={gridStyle}>
         <Header title="我的影院" subtitle="加载中..." />
+        <div className="section-header" aria-hidden="true">
+          <div className="h-[26px] w-20 rounded bg-bg-elevated" />
+        </div>
         <GridSkeleton count={columns * 2} />
       </div>
     );
@@ -341,10 +370,17 @@ export default function Home() {
     <div style={gridStyle}>
       <Header title="我的影院" subtitle={`${allMovies.length} 部影视 · 记录每一次观影`}>
         {/* 搜索 */}
-        <div className={`search-bar ${searchOpen || search ? 'open' : ''}`}>
+        <div
+          ref={searchRef}
+          className={`search-bar home-search ${searchOpen ? 'open' : ''}`}
+          onBlur={event => {
+            if (!search && !event.currentTarget.contains(event.relatedTarget)) setSearchOpen(false);
+          }}
+        >
           <ActionButton
             className="tool-icon"
-            onClick={() => { setSearchOpen(true); setTimeout(() => searchInputRef.current?.focus(), 100); }}
+            onClick={searchOpen ? closeSearch : openSearch}
+            aria-expanded={searchOpen}
             aria-label="搜索"
           >
             <AppIcon name="search" />
@@ -354,17 +390,21 @@ export default function Home() {
             type="text"
             value={search}
             onChange={setSearch}
-            onBlur={() => { if (!search) setSearchOpen(false); }}
+            tabIndex={searchOpen ? 0 : -1}
+            onKeyDown={event => {
+              if (event.key !== 'Escape' || event.nativeEvent.isComposing) return;
+              event.preventDefault();
+              closeSearch();
+            }}
             placeholder="搜索..."
             aria-label="搜索影视"
           />
-          <AppIcon name="search" className="search-bar-glyph" />
         </div>
 
         {/* 筛选下拉 */}
         <div className="sort-dropdown" ref={filterRef}>
           <ActionButton
-            onClick={() => setFilterOpen(!filterOpen)}
+            onClick={() => setMenu(filterOpen ? null : 'filter')}
             className={`tool-icon ${filterOpen || filterType || filterStatus || filterRating ? 'active' : ''}`}
             title="筛选"
             aria-label="筛选"
@@ -372,8 +412,8 @@ export default function Home() {
           >
             <AppIcon name="filter" />
           </ActionButton>
-          {filterOpen && (
-            <div className="sort-menu !w-[320px] !p-3.5">
+          {showFilter && (
+            <div ref={filterMenuRef} inert={!filterOpen} className="sort-menu !w-[320px] !p-3.5">
               <div className="mb-3">
                 <div className="text-xs text-text-muted mb-2 font-medium">类型</div>
                 <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
@@ -428,11 +468,11 @@ export default function Home() {
 
         {/* 排序 */}
         <div className="sort-dropdown" ref={sortRef}>
-          <ActionButton className="tool-icon" onClick={() => setSortOpen(!sortOpen)} title="排序" aria-label="排序" aria-expanded={sortOpen}>
+          <ActionButton className="tool-icon" onClick={() => setMenu(sortOpen ? null : 'sort')} title="排序" aria-label="排序" aria-expanded={sortOpen}>
             <AppIcon name="sort" />
           </ActionButton>
-          {sortOpen && (
-            <div className="sort-menu">
+          {showSort && (
+            <div ref={sortMenuRef} inert={!sortOpen} className="sort-menu">
               {SORT_OPTIONS.map(opt => (
                 <ActionButton
                   key={opt.value}
@@ -441,7 +481,8 @@ export default function Home() {
                   className={`sort-item ${sortBy === opt.value ? 'active' : ''}`}
                   onClick={() => {
                     setSortBy(opt.value);
-                    setSortOpen(false);
+                    setMenu(null);
+                    sortRef.current?.querySelector<HTMLElement>('.tool-icon')?.focus({ preventScroll: true });
                   }}
                 >
                   {opt.label}

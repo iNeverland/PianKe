@@ -5,7 +5,6 @@ import Panel from '@/components/common/Panel';
 import { Input } from '@arco-design/web-react';
 import { useState, useEffect, useRef, useMemo } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
-import { Star } from 'lucide-react';
 import { getSegmentInputWidth } from '@/lib/segmentInput';
 import { parseSegmentText, segmentText } from '@/lib/segmentGroups';
 import type { MediaType, ProgressSegment, WatchStatus, Progress, TmdbSearchResult } from '@shared/types/index';
@@ -492,14 +491,14 @@ export default function MovieForm() {
               </ActionButton>
             </div>
             {tmdbResults.length > 0 && (
-              <div className="mt-3 max-h-64 overflow-y-auto border-t border-border divide-y divide-border">
+              <div className="tmdb-results mt-3 max-h-64 overflow-y-auto p-1">
                 {tmdbResults.map((result) => (
                   <button
                     key={`${result.mediaType}-${result.id}`}
                     type="button"
                     onClick={() => void handleTmdbImport(result)}
                     disabled={tmdbImportingId !== null}
-                    className="w-full flex items-center justify-between gap-3 py-2.5 text-left bg-transparent border-none cursor-pointer hover:text-accent-text disabled:cursor-wait"
+                    className="w-full flex items-center justify-between gap-3 px-3 py-2.5 rounded-lg text-left bg-transparent border-none cursor-pointer hover:text-accent-text disabled:cursor-wait"
                   >
                     <span className="min-w-0">
                       <span className="block text-sm font-medium truncate">{result.title}</span>
@@ -560,6 +559,7 @@ export default function MovieForm() {
               <div>
                 <label className="form-label">类型</label>
                 <CustomSelect
+                  ariaLabel="类型"
                   value={form.mediaType}
                   onChange={(v) => setForm({ ...form, mediaType: v as MediaType })}
                   options={[
@@ -574,6 +574,7 @@ export default function MovieForm() {
               <div>
                 <label className="form-label">状态</label>
                 <CustomSelect
+                  ariaLabel="状态"
                   value={form.status}
                   onChange={(v) => {
                     // 只改状态，不再顺手把已看集数清零：那是静默的数据丢失，
@@ -606,7 +607,7 @@ export default function MovieForm() {
                       {(() => {
                         const stars = Math.round(form.rating / 2);
                         return Array.from({ length: 5 }, (_, i) => (
-                          <Star key={i} fill={i < stars ? 'currentColor' : 'none'} stroke="currentColor" strokeWidth={1.5} aria-hidden="true" />
+                          <AppIcon key={i} name={i < stars ? 'starFill' : 'star'} />
                         ));
                       })()}
                     </span>
@@ -685,14 +686,19 @@ export default function MovieForm() {
                             onClick={() => removeSeg(i)}
                             aria-label={`删除第 ${i + 1} 个分段`}
                             className={`hover-reveal absolute top-0 right-0.5 text-xs border-none cursor-pointer bg-transparent leading-none ${seg.label.trim() ? 'text-on-accent' : 'text-red'}`}
-                          >×</button>
+                          >
+                            <AppIcon name="close" />
+                          </button>
                         </div>
                       ))}
                       <button
                         type="button"
                         onClick={() => updateSegs([...segs, { period: segs[segs.length - 1]?.period || '', label: '' }])}
                         className="w-8 h-8 rounded border border-dashed border-border text-text-muted hover:border-accent hover:text-accent-text transition-colors flex items-center justify-center bg-transparent cursor-pointer"
-                      >+</button>
+                        aria-label="添加分段"
+                      >
+                        <AppIcon name="add" className="w-3.5 h-3.5" />
+                      </button>
                     </div>
                   </div>
                 );
@@ -724,7 +730,9 @@ export default function MovieForm() {
             <div className="form-section-title">分类标签</div>
             <div className="flex flex-wrap gap-1.5">
               {GENRE_OPTIONS.map((g) => (
-                <button key={g} type="button" aria-pressed={form.genre.includes(g)} onClick={() => toggleGenre(g)} className={`tag tag-selectable${form.genre.includes(g) ? ' selected' : ''}`}>{g}</button>
+                <button key={g} type="button" aria-pressed={form.genre.includes(g)} onClick={() => toggleGenre(g)} className={`tag tag-selectable${form.genre.includes(g) ? ' selected' : ''}`}>
+                  <span className="control-text">{g}</span>
+                </button>
               ))}
             </div>
             <div>
@@ -743,7 +751,9 @@ export default function MovieForm() {
                     onClick={() => removeTag(t)}
                     aria-label={`移除标签 ${t}`}
                     className="tag tag-accent cursor-pointer border-none"
-                  >{t} ×</button>
+                  >
+                    <span className="control-text">{t}</span> <AppIcon name="close" />
+                  </button>
                 ))}
               </div>
             )}

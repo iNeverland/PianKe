@@ -164,7 +164,7 @@ export default function ProfileDialog({ open, onClose, onProfileChange }: Profil
             <img className="profile-avatar" src={avatarPreview || defaultAvatar} alt="当前头像" />
             <div>
               <label className="btn btn-secondary btn-sm cursor-pointer">
-                更换头像
+                <span className="control-text">更换头像</span>
                 <input className="sr-only" type="file" accept="image/jpeg,image/png,image/webp" onChange={selectAvatar} />
               </label>
               <p className="profile-help">JPG、PNG 或 WebP，最大 5 MB</p>

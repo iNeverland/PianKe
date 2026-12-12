@@ -1,4 +1,6 @@
-import { useState, useRef, useEffect } from 'react';
+import { useState, useRef, useEffect, useLayoutEffect } from 'react';
+import { usePresence } from '@/hooks/usePresence';
+import { usePopupPosition } from '@/hooks/usePopupPosition';
 import AppIcon from './AppIcon';
 
 interface CustomDatePickerProps {
@@ -21,6 +23,9 @@ export default function CustomDatePicker({ value, onChange, className = '' }: Cu
   const triggerRef = useRef<HTMLButtonElement>(null);
   const popupRef = useRef<HTMLDivElement>(null);
 
+  const visible = usePresence(open, popupRef);
+  usePopupPosition(open, popupRef);
+
   const initialDate = value ? new Date(value + 'T00:00:00') : new Date();
   const [viewYear, setViewYear] = useState(initialDate.getFullYear());
   const [viewMonth, setViewMonth] = useState(initialDate.getMonth() + 1);
@@ -32,33 +37,25 @@ export default function CustomDatePicker({ value, onChange, className = '' }: Cu
     const handler = (e: MouseEvent) => {
       if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false);
     };
-    document.addEventListener('mousedown', handler);
-    return () => document.removeEventListener('mousedown', handler);
+    document.addEventListener('pointerdown', handler);
+    return () => document.removeEventListener('pointerdown', handler);
   }, [open]);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!open) return;
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') {
-        setOpen(false);
-        // 关闭后把焦点还给触发器（WCAG 2.4.3 焦点顺序）
-        triggerRef.current?.focus();
-      }
-    };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [open]);
-
-  // 打开后把焦点移入弹层：键盘用户不必 Tab 穿过页面其余控件
-  useEffect(() => {
-    if (!open) return;
-    const target = popupRef.current?.querySelector<HTMLElement>(
-      '.custom-datepicker-day.selected, .custom-datepicker-day.today, .custom-datepicker-title-btn',
-    );
-    target?.focus();
+    const popup = popupRef.current;
+    const target = popup?.querySelector<HTMLElement>('.selected')
+      ?? popup?.querySelector<HTMLElement>('.today')
+      ?? popup?.querySelector<HTMLElement>('.custom-datepicker-title-btn, .custom-datepicker-year');
+    target?.focus({ preventScroll: true });
   }, [open, showYearPicker]);
 
-  function openPicker() {
+  function togglePicker() {
+    if (open) {
+      setOpen(false);
+      return;
+    }
+
     const d = value ? new Date(value + 'T00:00:00') : new Date();
     setViewYear(d.getFullYear());
     setViewMonth(d.getMonth() + 1);
@@ -141,15 +138,28 @@ export default function CustomDatePicker({ value, onChange, className = '' }: Cu
   const displayText = value || '选择日期';
 
   return (
-    <div ref={ref} className={`custom-datepicker ${className}`}>
+    <div
+      ref={ref}
+      className={`custom-datepicker ${className}`}
+      onKeyDown={event => {
+        if (!open || event.key !== 'Escape') return;
+        event.preventDefault();
+        event.stopPropagation();
+        setOpen(false);
+        triggerRef.current?.focus({ preventScroll: true });
+      }}
+      onBlur={event => {
+        if (event.relatedTarget && !event.currentTarget.contains(event.relatedTarget)) setOpen(false);
+      }}
+    >
       {/* is-empty：无值时用浅灰线条表示空态（见 index.css「空态浅灰」段落） */}
-      <button ref={triggerRef} type="button" className={`custom-datepicker-trigger${value ? '' : ' is-empty'}`} onClick={openPicker} aria-haspopup="dialog" aria-expanded={open} aria-label={value ? `上映日期：${value}` : '选择上映日期'}>
+      <button ref={triggerRef} type="button" className={`custom-datepicker-trigger${value ? '' : ' is-empty'}`} onClick={togglePicker} aria-haspopup="dialog" aria-expanded={open} aria-label={value ? `上映日期：${value}` : '选择上映日期'}>
         <span className={value ? 'custom-datepicker-value' : 'custom-datepicker-placeholder'}>{displayText}</span>
         <AppIcon name="calendar" className="custom-datepicker-icon" />
       </button>
 
-      {open && (
-        <div ref={popupRef} className="custom-datepicker-popup" role="dialog" aria-label="选择日期">
+      {visible && (
+        <div ref={popupRef} inert={!open} className="custom-datepicker-popup" role="dialog" aria-label="选择日期">
           {showYearPicker ? (
             <>
               {/* Year picker header */}
@@ -174,7 +184,7 @@ export default function CustomDatePicker({ value, onChange, className = '' }: Cu
                     aria-selected={y === viewYear}
                     className={`custom-datepicker-year${y === viewYear ? ' selected' : ''}${y === today.getFullYear() ? ' today' : ''}`}
                   >
-                    {y}
+                    <span className="control-text">{y}</span>
                   </button>
                 ))}
               </div>
@@ -195,7 +205,7 @@ export default function CustomDatePicker({ value, onChange, className = '' }: Cu
                   onClick={() => { setYearPage(Math.floor(viewYear / 12) * 12); setShowYearPicker(true); }}
                   title="选择年份"
                 >
-                  {viewYear}年 {MONTHS[viewMonth - 1]}
+                  <span className="control-text">{viewYear}年 {MONTHS[viewMonth - 1]}</span>
                 </button>
                 <button type="button" onClick={nextMonth} className="custom-datepicker-nav" aria-label="下月" title="下个月">
                   <AppIcon name="chevronRight" />
@@ -227,7 +237,7 @@ export default function CustomDatePicker({ value, onChange, className = '' }: Cu
                         aria-label={cell.inMonth ? `${viewYear}年${viewMonth}月${cell.day}日` : undefined}
                         className={`custom-datepicker-day${cell.inMonth ? '' : ' outside'}${cell.isToday ? ' today' : ''}${cell.isSelected ? ' selected' : ''}`}
                       >
-                        {cell.day}
+                        <span className="control-text">{cell.day}</span>
                       </button>
                     ))}
                   </div>

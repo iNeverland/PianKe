@@ -405,7 +405,9 @@ export default function PhotoWall() {
           </div>
           <nav className="photo-wall-index" aria-label="影视名称字母索引">
             {ALPHABET.filter((initial) => availableInitials.has(initial)).map((initial) => (
-              <button key={initial} onClick={() => scrollToInitial(initial)} className={activeInitial === initial ? 'active' : ''}>{initial}</button>
+              <button key={initial} onClick={() => scrollToInitial(initial)} className={activeInitial === initial ? 'active' : ''}>
+                <span className="control-text">{initial}</span>
+              </button>
             ))}
           </nav>
         </div>
