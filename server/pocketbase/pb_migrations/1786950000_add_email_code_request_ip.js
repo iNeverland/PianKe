@@ -4,6 +4,9 @@
 // 记录表仅服务端 hook 可访问；哈希用于在 1 小时窗口内计数，不保留原始 IP。
 migrate((app) => {
   const codes = app.findCollectionByNameOrId('email_verification_codes');
+  if (!codes.fields.getByName('created')) {
+    codes.fields.add(new AutodateField({ name: 'created', onCreate: true }));
+  }
   if (!codes.fields.getByName('requestIpHash')) {
     codes.fields.add(new TextField({ name: 'requestIpHash', max: 64 }));
   }

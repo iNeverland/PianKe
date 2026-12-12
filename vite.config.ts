@@ -4,7 +4,8 @@ import electron from 'vite-plugin-electron';
 import path from 'path';
 import fs from 'fs';
 
-const appVersion = JSON.parse(fs.readFileSync(path.resolve(__dirname, 'package.json'), 'utf-8')).version as string;
+const rootDir = import.meta.dirname;
+const appVersion = JSON.parse(fs.readFileSync(path.resolve(rootDir, 'package.json'), 'utf-8')).version as string;
 
 /**
  * 让 `npm run dev` 与"从哪个终端启动"无关。
@@ -32,8 +33,8 @@ if (process.env.ELECTRON_RUN_AS_NODE !== undefined) {
 }
 
 function getSyncedPreloadContent(): string {
-  const typesPath = path.resolve(__dirname, 'shared/types/index.ts');
-  const preloadPath = path.resolve(__dirname, 'electron/preload/main.cjs');
+  const typesPath = path.resolve(rootDir, 'shared/types/index.ts');
+  const preloadPath = path.resolve(rootDir, 'electron/preload/main.cjs');
   const typesContent = fs.readFileSync(typesPath, 'utf-8');
   const preloadContent = fs.readFileSync(preloadPath, 'utf-8');
   const match = typesContent.match(/export const IPC_CHANNELS\s*=\s*(\{[\s\S]*?\})\s*as\s*const;/);
@@ -60,7 +61,7 @@ function copyPreloadPlugin(): Plugin {
   return {
     name: 'copy-preload',
     buildStart() {
-      const destDir = path.resolve(__dirname, 'dist-electron');
+      const destDir = path.resolve(rootDir, 'dist-electron');
       if (!fs.existsSync(destDir)) {
         fs.mkdirSync(destDir, { recursive: true });
       }
@@ -72,7 +73,7 @@ function copyPreloadPlugin(): Plugin {
       ];
 
       for (const file of files) {
-        const src = path.resolve(__dirname, 'electron/preload', file.source);
+        const src = path.resolve(rootDir, 'electron/preload', file.source);
         const dest = path.join(destDir, file.output);
         const nextContent = file.content ?? fs.readFileSync(src, 'utf-8');
 
@@ -92,8 +93,8 @@ function copySplashPlugin(): Plugin {
   return {
     name: 'copy-splash',
     writeBundle() {
-      const src = path.resolve(__dirname, 'splash.html');
-      const dest = path.resolve(__dirname, 'dist', 'splash.html');
+      const src = path.resolve(rootDir, 'splash.html');
+      const dest = path.resolve(rootDir, 'dist', 'splash.html');
       if (fs.existsSync(src)) {
         fs.copyFileSync(src, dest);
       }
@@ -109,11 +110,13 @@ export default defineConfig({
     open: false,
   },
   build: {
-    rollupOptions: {
+    rolldownOptions: {
       output: {
-        manualChunks: {
-          'react-vendor': ['react', 'react-dom', 'react-router-dom'],
-          echarts: ['echarts', 'echarts-for-react'],
+        codeSplitting: {
+          groups: [
+            { name: 'react-vendor', test: /\/node_modules\/(react|react-dom|react-router|react-router-dom|scheduler)\// },
+            { name: 'echarts', test: /\/node_modules\/(echarts|echarts-for-react|zrender)\// },
+          ],
         },
       },
     },
@@ -127,26 +130,10 @@ export default defineConfig({
         vite: {
           build: {
             outDir: 'dist-electron',
-            rollupOptions: {
+            emptyOutDir: false,
+            rolldownOptions: {
               output: {
-                // ⚠️ 主进程必须产出 CommonJS，且刻意用 .cjs 扩展名。
-                //
-                // 为什么不能用 ESM：package.json 声明了 `"type": "module"`，
-                // 于是 vite-plugin-electron 会把主进程打成 ES 模块（产物里是
-                // `import { app } from "electron"`）。但 Electron 34.5.8 内嵌的是
-                // Node 20.19.1，它解析 ESM→CJS 互操作的那条路径有缺陷，加载入口时直接崩：
-                //
-                //   TypeError: Cannot read properties of undefined (reading 'exports')
-                //     at cjsPreparseModuleExports (node:internal/modules/esm/translators:326:81)
-                //     at createCJSModuleWrap (node:internal/modules/esm/translators:227:35)
-                //
-                // 这个报错完全发生在应用代码执行之前（模块实例化阶段），所以跟业务代码无关；
-                // 外部 node --version 看到的版本不代表 Electron 内嵌的版本，排查时以
-                // Electron 里 `process.versions.node` 为准。
-                //
-                // .cjs 而不是 .js：`"type": "module"` 依然生效，只有扩展名能无歧义地
-                // 声明"这是 CJS"，不必去动 package.json 的 type（那会影响其它工具链）。
-                // 入口改名后，package.json 的 main 字段也必须同步。
+                // 主进程入口对应 package.json 的 main，使用 .cjs 保持 CommonJS 加载方式。
                 format: 'cjs',
                 entryFileNames: 'main.cjs',
                 chunkFileNames: 'chunks/[name]-[hash].cjs',
@@ -167,9 +154,9 @@ export default defineConfig({
   ],
   resolve: {
     alias: {
-      '@': path.resolve(__dirname, 'src'),
-      '@shared': path.resolve(__dirname, 'shared'),
-      '@electron': path.resolve(__dirname, 'electron'),
+      '@': path.resolve(rootDir, 'src'),
+      '@shared': path.resolve(rootDir, 'shared'),
+      '@electron': path.resolve(rootDir, 'electron'),
     },
   },
 });

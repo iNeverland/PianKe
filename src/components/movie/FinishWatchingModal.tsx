@@ -1,6 +1,6 @@
 import ActionButton from '@/components/common/ActionButton';
 import { Input } from '@arco-design/web-react';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import Modal from '@/components/common/Modal';
 import StarRating from '@/components/common/StarRating';
 
@@ -8,6 +8,7 @@ export interface FinishWatchingData {
   rating: number;
   review: string;
   saveRecord: boolean;
+  recordId?: string;
 }
 
 interface FinishWatchingModalProps {
@@ -21,18 +22,28 @@ export default function FinishWatchingModal({ open, movieTitle, onClose, onCompl
   const [rating, setRating] = useState(8);
   const [review, setReview] = useState('');
   const [submitting, setSubmitting] = useState(false);
+  const submission = useRef<{ key: string; recordId: string } | null>(null);
 
   useEffect(() => {
     if (open) {
       setRating(8);
       setReview('');
+      submission.current = null;
     }
   }, [open]);
 
   async function submit(saveRecord: boolean) {
     setSubmitting(true);
     try {
-      await onComplete({ rating: saveRecord ? rating : 0, review: saveRecord ? review : '', saveRecord });
+      let recordId: string | undefined;
+      if (saveRecord) {
+        const key = JSON.stringify([rating, review]);
+        if (submission.current?.key !== key) {
+          submission.current = { key, recordId: crypto.randomUUID().replace(/-/g, '').slice(0, 15) };
+        }
+        recordId = submission.current.recordId;
+      }
+      await onComplete({ rating: saveRecord ? rating : 0, review: saveRecord ? review : '', saveRecord, recordId });
     } finally {
       setSubmitting(false);
     }

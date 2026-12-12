@@ -1,5 +1,5 @@
+import { cloudApi } from '@/lib/cloudApi';
 import { useState, useEffect } from 'react';
-import api from '@/lib/api';
 import { useInView } from '@/hooks/useInView';
 import AppIcon from './AppIcon';
 
@@ -20,7 +20,7 @@ export default function PosterThumb({ movieId, hasPoster, alt, className }: Post
     if (!inView || !hasPoster) {
       return () => { active = false; };
     }
-    api.movie.getPosterCardUrl(movieId)
+    cloudApi.movie.getPosterCardUrl(movieId)
       .then((value) => {
         if (active && value) setUrl(value);
       })

@@ -1,14 +1,22 @@
-import { clipboard, desktopCapturer, globalShortcut, ipcMain, nativeImage, screen, type BrowserWindow } from 'electron';
+import { clipboard, ClipboardItem, desktopCapturer, globalShortcut, ipcMain, nativeImage, screen, type BrowserWindow } from 'electron';
+import { randomUUID } from 'node:crypto';
 import { closeCropWindow, getCropData, getCropMovieId, getCropMovies, getCropWindowWebContents, startCropWindow } from './cropWindow.js';
 import { closeMoviePickerWindow, getMoviePickerWebContents, showMoviePickerWindow } from './moviePickerWindow.js';
 import { showScreenToast } from './toast.js';
 import { assertTrustedSender } from '../../utils/senderGuard.js';
-import type { ScreenshotInfo, ScreenshotMoviePickerItem } from '../../../shared/types/index.js';
+import type { ScreenshotMoviePickerItem } from '../../../shared/types/index.js';
 
 type MainWindowGetter = () => BrowserWindow | null;
 
 let screenshotAccelerator: string | null = null;
-let pendingCroppedDataUrl: string | null = null;
+interface CroppedImage { dataUrl: string; recordIds: Map<string, string> }
+let pendingCrop: CroppedImage | null = null;
+let pendingUpload: { id: string; complete: (error?: string) => void } | null = null;
+
+function showUploadError(error: unknown): void {
+  const message = error instanceof Error ? error.message : '截图保存失败';
+  showScreenToast(`${message}，可重试`);
+}
 
 function registerScreenshotShortcut(accelerator: string, getMainWindow: MainWindowGetter): boolean {
   if (screenshotAccelerator) {
@@ -98,6 +106,12 @@ export function registerScreenshotHandlers(baseDir: string, getMainWindow: MainW
 
   ipcMain.handle('crop:start', (event, movieId: string | null, fullScreenDataUrl: string, movies?: ScreenshotMoviePickerItem[]) => {
     assertTrustedSender(event);
+    if (pendingUpload || (pendingCrop && (getCropWindowWebContents() || getMoviePickerWebContents()))) {
+      showScreenToast('请先保存或取消当前截图');
+      return;
+    }
+    pendingCrop = null;
+    closeMoviePickerWindow();
     startCropWindow(baseDir, movieId, fullScreenDataUrl, Array.isArray(movies) ? movies : []);
   });
 
@@ -107,55 +121,71 @@ export function registerScreenshotHandlers(baseDir: string, getMainWindow: MainW
   });
   ipcMain.handle('crop:cancel', (event) => {
     assertTrustedSender(event, getCropWindowWebContents());
+    if (pendingUpload) return;
+    pendingCrop = null;
     return closeCropWindow();
   });
   ipcMain.handle('crop:save', async (event, croppedDataUrl: string) => {
     assertTrustedSender(event, getCropWindowWebContents());
+    if (pendingUpload) return false;
+    const crop = pendingCrop?.dataUrl === croppedDataUrl ? pendingCrop : { dataUrl: croppedDataUrl, recordIds: new Map<string, string>() };
+    pendingCrop = crop;
     const cropMovieId = getCropMovieId();
     if (!cropMovieId) {
       const movies = getCropMovies();
-      pendingCroppedDataUrl = croppedDataUrl;
       closeCropWindow();
       setTimeout(() => {
+        if (pendingCrop !== crop) return;
         showMoviePicker(baseDir, movies).catch((err) => {
+          if (pendingCrop === crop) pendingCrop = null;
           console.error('[screenshot] movie picker failed:', err);
           showScreenToast('影片选择器打开失败');
         });
       }, 120);
-      return;
+      return true;
     }
 
     try {
-      await saveScreenshotToMovie(cropMovieId, croppedDataUrl, getMainWindow);
+      await saveScreenshotToMovie(cropMovieId, crop, getMainWindow);
+      pendingCrop = null;
+      closeCropWindow();
+      return true;
     } catch (err) {
       console.error('[screenshot] save failed:', err);
+      showUploadError(err);
+      return false;
     }
-
-    closeCropWindow();
   });
 
   ipcMain.handle('screenshot:movie-picker-select', async (event, movieId: string) => {
     assertTrustedSender(event, getMoviePickerWebContents());
-    if (!pendingCroppedDataUrl) return;
-    const dataUrl = pendingCroppedDataUrl;
-    pendingCroppedDataUrl = null;
-    closeMoviePickerWindow();
+    const crop = pendingCrop;
+    if (!crop || pendingUpload) return false;
 
     try {
-      await saveScreenshotToMovie(movieId, dataUrl, getMainWindow);
-      showScreenToast('截图已保存，并已复制到剪贴板');
+      await saveScreenshotToMovie(movieId, crop, getMainWindow);
+      pendingCrop = null;
+      closeMoviePickerWindow();
+      return true;
     } catch (err) {
       console.error('[screenshot] save failed:', err);
-      showScreenToast('截图保存失败');
+      showUploadError(err);
+      return false;
     }
+  });
+
+  ipcMain.handle('screenshot:upload-result', (event, id: string, error?: string) => {
+    assertTrustedSender(event);
+    if (pendingUpload?.id === id) pendingUpload.complete(error);
   });
 
   ipcMain.handle('screenshot:movie-picker-cancel', (event) => {
     assertTrustedSender(event, getMoviePickerWebContents());
+    if (pendingUpload) return;
     // 走到这里说明用户已经裁剪好了图，只是没选影片。直接丢掉会是静默的数据丢失，
     // 给一句明确的反馈，免得用户以为截图还在。
-    const discarded = Boolean(pendingCroppedDataUrl);
-    pendingCroppedDataUrl = null;
+    const discarded = Boolean(pendingCrop);
+    pendingCrop = null;
     closeMoviePickerWindow();
     if (discarded) showScreenToast('未选择影片，本次截图已放弃');
   });
@@ -163,27 +193,48 @@ export function registerScreenshotHandlers(baseDir: string, getMainWindow: MainW
 
 async function saveScreenshotToMovie(
   movieId: string,
-  croppedDataUrl: string,
+  crop: CroppedImage,
   getMainWindow: MainWindowGetter
-): Promise<ScreenshotInfo[]> {
-  const image = nativeImage.createFromDataURL(croppedDataUrl);
-  if (!image.isEmpty()) {
-    clipboard.writeImage(image);
-  }
-
+): Promise<void> {
   const mainWindow = getMainWindow();
-  if (mainWindow && !mainWindow.isDestroyed() && !mainWindow.webContents.isDestroyed()) {
-    // 云端模式下由渲染进程通过已登录用户的 PocketBase 会话上传，避免主进程
-    // 持有用户访问令牌，也避免再次写入本地资源库。
-    mainWindow.webContents.send('screenshot:cropped', movieId, croppedDataUrl);
+  if (!mainWindow || mainWindow.isDestroyed() || mainWindow.webContents.isDestroyed()) {
+    throw new Error('应用窗口不可用');
   }
-
-  return [];
+  const id = randomUUID();
+  const recordId = crop.recordIds.get(movieId) ?? randomUUID().replace(/-/g, '').slice(0, 15);
+  crop.recordIds.set(movieId, recordId);
+  await new Promise<void>((resolve, reject) => {
+    const complete = (error?: string) => {
+      clearTimeout(timer);
+      pendingUpload = null;
+      if (error) reject(new Error(error));
+      else resolve();
+    };
+    const timer = setTimeout(() => complete('截图上传超时'), 120_000);
+    pendingUpload = { id, complete };
+    try {
+      mainWindow.webContents.send('screenshot:cropped', id, movieId, crop.dataUrl, recordId);
+    } catch {
+      complete('应用窗口不可用');
+    }
+  });
+  try {
+    const image = nativeImage.createFromDataURL(crop.dataUrl);
+    if (!image.isEmpty()) {
+      const png = new Blob([Uint8Array.from(image.toPNG())], { type: 'image/png' });
+      await clipboard.write([new ClipboardItem({ 'image/png': png })]);
+      showScreenToast('截图已保存，并已复制到剪贴板');
+      return;
+    }
+  } catch (error) {
+    console.warn('[screenshot] clipboard write failed:', error);
+  }
+  showScreenToast('截图已保存');
 }
 
 async function showMoviePicker(baseDir: string, movies: ScreenshotMoviePickerItem[]): Promise<void> {
   if (!movies.length) {
-    pendingCroppedDataUrl = null;
+    pendingCrop = null;
     showScreenToast('没有可选的影片');
     return;
   }

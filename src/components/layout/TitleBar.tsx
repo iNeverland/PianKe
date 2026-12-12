@@ -1,35 +1,33 @@
 import { useState, useEffect } from 'react';
 import { Copy, Minus, Square, X } from 'lucide-react';
-import api from '@/lib/api';
 import { platform } from '@/platform';
 
 export default function TitleBar() {
   const [isMaximized, setIsMaximized] = useState(false);
-  const isMac = api.platform === 'darwin';
+  const isMac = platform.platform === 'darwin';
 
   useEffect(() => {
-    if (isMac) return;
-    const win = api.window;
-    if (!win) return;
+    if (isMac || platform.name !== 'electron') return;
+    const win = platform.window;
     let active = true;
-    void win.isMaximized?.().then((value) => {
+    void win.isMaximized().then((value) => {
       if (active) setIsMaximized(value);
     }).catch(() => {});
-    const unsubscribe = win.onMaximizeChange?.((value: boolean) => {
+    const unsubscribe = win.onMaximizeChange((value: boolean) => {
       if (active) setIsMaximized(value);
     });
     return () => {
       active = false;
-      unsubscribe?.();
+      unsubscribe();
     };
   }, [isMac]);
 
   // 浏览器预览没有窗口边框与窗口控制按钮，整条标题栏不渲染。
   if (platform.name !== 'electron') return null;
 
-  const handleMinimize = () => api.window?.minimize?.();
-  const handleMaximize = () => api.window?.maximize?.();
-  const handleClose = () => api.window?.close?.();
+  const handleMinimize = () => platform.window.minimize();
+  const handleMaximize = () => platform.window.maximize();
+  const handleClose = () => platform.window.close();
 
   return (
     <div className={`titlebar${isMac ? ' titlebar-mac' : ''}`}>

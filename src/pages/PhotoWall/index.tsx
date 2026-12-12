@@ -2,8 +2,7 @@ import ActionButton from '@/components/common/ActionButton';
 import Panel from '@/components/common/Panel';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useLocation } from 'react-router-dom';
-import api from '@/lib/api';
-import { getCloudScreenshotsByMovie, listCloudMediaMovies } from '@/lib/cloudApi';
+import { cloudApi, getCloudScreenshotsByMovie, listCloudMediaMovies } from '@/lib/cloudApi';
 import Header from '@/components/layout/Header';
 import ErrorState from '@/components/common/ErrorState';
 import PosterThumb from '@/components/common/PosterThumb';
@@ -88,7 +87,7 @@ function previewImage(seed: number, poster = false): string {
   return `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} ${height}"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop stop-color="${deep}"/><stop offset="1" stop-color="${mid}"/></linearGradient></defs><rect width="100%" height="100%" fill="url(#g)"/>${shape}<path d="M0 0H${width}V${height}H0Z" fill="none" stroke="${light}" stroke-opacity=".2" stroke-width="18"/></svg>`)}`;
 }
 
-const PREVIEW_WALL: WallMovie[] = [
+const createPreviewWall = (): WallMovie[] => [
   { id: 'preview-interstellar', title: '星际穿越', screenshotCount: 17, media: [
     { key: 'poster', kind: 'poster', src: previewImage(0, true), hasPoster: true },
     ...Array.from({ length: 17 }, (_, index) => ({ key: `shot-${index}`, kind: 'screenshot' as const, src: previewImage(index + 1), episode: Math.floor(index / 5) + 1, hours: 0, minutes: (12 + index * 3) % 60, seconds: index * 7 % 60 })),
@@ -103,17 +102,17 @@ const PREVIEW_WALL: WallMovie[] = [
   ] },
 ];
 
-function PhotoTile({ movieId, movieTitle, media, onPreview }: { movieId: string; movieTitle: string; media: WallMedia; onPreview: (movieId: string, movieTitle: string, media: WallMedia) => void }) {
+function PhotoTile({ movieId, movieTitle, media, onPreview }: { movieId: string; movieTitle: string; media: WallMedia; onPreview: () => void }) {
   const isPoster = media.kind === 'poster';
 
   return (
-    <button className={`photo-wall-tile${isPoster ? ' photo-wall-poster' : ''}`} onClick={() => onPreview(movieId, movieTitle, media)} title={`放大查看「${movieTitle}」`}>
+    <button className={`photo-wall-tile${isPoster ? ' photo-wall-poster' : ''}`} onClick={onPreview} title={`放大查看「${movieTitle}」`}>
       {media.src ? (
         <img src={media.src} alt={isPoster ? `${movieTitle}海报` : `${movieTitle}截图`} loading="lazy" decoding="async" />
       ) : isPoster ? (
         <PosterThumb movieId={movieId} hasPoster={Boolean(media.hasPoster)} alt={`${movieTitle}海报`} className="w-full h-full object-contain" />
       ) : media.filename ? (
-        <ScreenshotThumbnail movieId={movieId} filename={media.filename} alt={`${movieTitle}截图`} className="w-full h-full object-cover" />
+        <ScreenshotThumbnail filename={media.filename} alt={`${movieTitle}截图`} className="w-full h-full object-cover" />
       ) : null}
       {isPoster && <span className="photo-wall-media-label">海报</span>}
       {!isPoster && <span className="photo-wall-screenshot-caption">{getScreenshotCaption(media)}</span>}
@@ -121,7 +120,7 @@ function PhotoTile({ movieId, movieTitle, media, onPreview }: { movieId: string;
   );
 }
 
-function PhotoWallGroup({ movie, initial, wallWidth, onPreview }: { movie: WallMovie; initial: string; wallWidth: number; onPreview: (movieId: string, movieTitle: string, media: WallMedia) => void }) {
+function PhotoWallGroup({ movie, initial, wallWidth, onPreview }: { movie: WallMovie; initial: string; wallWidth: number; onPreview: (index: number) => void }) {
   const [expanded, setExpanded] = useState(false);
   const visibleLimit = useMemo(() => {
     if (!wallWidth) return 8;
@@ -156,7 +155,7 @@ function PhotoWallGroup({ movie, initial, wallWidth, onPreview }: { movie: WallM
         {movie.screenshotCount > 0 && <span>{movie.screenshotCount} 张截图</span>}
       </div>
       <div className="photo-wall-grid">
-        {visibleMedia.map((media) => <PhotoTile key={media.key} movieId={movie.id} movieTitle={movie.title} media={media} onPreview={onPreview} />)}
+        {visibleMedia.map((media, index) => <PhotoTile key={media.key} movieId={movie.id} movieTitle={movie.title} media={media} onPreview={() => onPreview(index)} />)}
       </div>
       {canCollapse && (
         <ActionButton className="photo-wall-expand" onClick={() => setExpanded((value) => !value)}>
@@ -222,10 +221,10 @@ function PhotoLightbox({ movieId, movieTitle, media, onClose, onPrevious, onNext
 
     if (media.kind === 'poster') {
       // 海报分两阶段：先用缩略图（本地缓存秒开），原图就绪后再替换为高清图。
-      api.movie.getPosterUrl(movieId, true).then((url) => { if (active && url) setImageUrl(url); }).catch(() => {});
-      api.movie.getPosterUrl(movieId).then((url) => { if (active && url) setImageUrl(url); }).catch(() => { if (active) setImageUrl(null); });
+      cloudApi.movie.getPosterUrl(movieId, true).then((url) => { if (active && url) setImageUrl(url); }).catch(() => {});
+      cloudApi.movie.getPosterUrl(movieId).then((url) => { if (active && url) setImageUrl(url); }).catch(() => { if (active) setImageUrl(null); });
     } else {
-      api.movie.getScreenshot(movieId, media.filename!)
+      cloudApi.movie.getScreenshot(media.filename!)
         .then((url) => { if (active) setImageUrl(url); })
         .catch(() => { if (active) setImageUrl(null); });
     }
@@ -268,13 +267,14 @@ function PhotoLightbox({ movieId, movieTitle, media, onClose, onPrevious, onNext
 export default function PhotoWall() {
   const location = useLocation();
   const previewMode = import.meta.env.DEV && new URLSearchParams(location.search).get('preview') === '1';
-  const [movies, setMovies] = useState<WallMovie[]>(previewMode ? PREVIEW_WALL : []);
+  const [movies, setMovies] = useState<WallMovie[]>(() => previewMode ? createPreviewWall() : []);
   const [loading, setLoading] = useState(!previewMode);
   const [loadError, setLoadError] = useState(false);
   const [reloadKey, setReloadKey] = useState(0);
   const [wallWidth, setWallWidth] = useState(0);
   const [selectedMedia, setSelectedMedia] = useState<{ movie: WallMovie; index: number } | null>(null);
   const [activeInitial, setActiveInitial] = useState<string | null>(null);
+  const wallListRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     if (previewMode) return;
@@ -338,7 +338,7 @@ export default function PhotoWall() {
 
   useEffect(() => {
     if (loading) return;
-    const updateWidth = () => setWallWidth(document.querySelector<HTMLElement>('.photo-wall-list')?.clientWidth || 0);
+    const updateWidth = () => setWallWidth(wallListRef.current?.clientWidth || 0);
     updateWidth();
     window.addEventListener('resize', updateWidth);
     return () => window.removeEventListener('resize', updateWidth);
@@ -349,7 +349,25 @@ export default function PhotoWall() {
   const availableInitials = useMemo(() => new Set(sortedMovies.map((movie) => getTitleInitial(movie.title))), [sortedMovies]);
 
   function scrollToInitial(initial: string) {
-    document.querySelector<HTMLElement>(`[data-photo-wall-initial="${initial}"] .photo-wall-group-heading`)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    const list = wallListRef.current;
+    const scroller = list?.closest<HTMLElement>('.main-content');
+    const heading = list?.querySelector<HTMLElement>(`[data-photo-wall-initial="${initial}"] .photo-wall-group-heading`);
+    if (!list || !scroller || !heading) return;
+
+    const headingTop = heading.getBoundingClientRect().top;
+    const scrollMargin = Number.parseFloat(getComputedStyle(heading).scrollMarginTop);
+    const viewportTop = scroller.getBoundingClientRect().top + scroller.clientTop;
+    const targetTop = scroller.scrollTop + headingTop - viewportTop - scrollMargin;
+
+    // 列表末尾也要能对齐标题。保留已添加的空间，避免向上跳转前滚动位置突然变化。
+    const currentTail = Number.parseFloat(list.style.paddingBottom) || 0;
+    const listBottom = list.getBoundingClientRect().bottom - currentTail;
+    const requiredTail = Math.ceil(scroller.clientHeight - scrollMargin - (listBottom - headingTop));
+    if (requiredTail > currentTail) list.style.paddingBottom = `${requiredTail}px`;
+
+    const maxScrollTop = scroller.scrollHeight - scroller.clientHeight;
+    const behavior = window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth';
+    scroller.scrollTo({ top: Math.min(targetTop, maxScrollTop), behavior });
     setActiveInitial(initial);
   }
 
@@ -374,12 +392,16 @@ export default function PhotoWall() {
         <Panel className="photo-wall-empty">添加影视海报或截图后，它们会在这里按影片汇集展示。</Panel>
       ) : (
         <div className="photo-wall-layout">
-          <div className="photo-wall-list">
-            {sortedMovies.map((movie) => <PhotoWallGroup key={movie.id} movie={movie} initial={getTitleInitial(movie.title)} wallWidth={wallWidth} onPreview={(movieId, _movieTitle, media) => {
-              const targetMovie = sortedMovies.find((item) => item.id === movieId);
-              const index = targetMovie?.media.findIndex((item) => item.key === media.key) ?? -1;
-              if (targetMovie && index >= 0) setSelectedMedia({ movie: targetMovie, index });
-            }} />)}
+          <div ref={wallListRef} className="photo-wall-list">
+            {sortedMovies.map((movie) => (
+              <PhotoWallGroup
+                key={movie.id}
+                movie={movie}
+                initial={getTitleInitial(movie.title)}
+                wallWidth={wallWidth}
+                onPreview={(index) => setSelectedMedia({ movie, index })}
+              />
+            ))}
           </div>
           <nav className="photo-wall-index" aria-label="影视名称字母索引">
             {ALPHABET.filter((initial) => availableInitials.has(initial)).map((initial) => (

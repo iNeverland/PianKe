@@ -5,6 +5,9 @@
 migrate((app) => {
   const addIndexes = (name, indexes) => {
     const collection = app.findCollectionByNameOrId(name);
+    if (name === 'movies' && !collection.fields.getByName('created')) {
+      collection.fields.add(new AutodateField({ name: 'created', onCreate: true }));
+    }
     const existing = collection.indexes || [];
     collection.indexes = [...existing, ...indexes.filter((index) => !existing.includes(index))];
     app.save(collection);

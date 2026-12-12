@@ -163,7 +163,7 @@ const GENRE_ALIASES: Record<string, readonly string[]> = {
 };
 
 /** 归一化 TMDB 类型数组：拆分复合类型 → 英文兜底翻译 → 去重并保持原顺序。 */
-export function normalizeGenres(genres: string[] | undefined): string[] {
+function normalizeGenres(genres: string[] | undefined): string[] {
   const result: string[] = [];
   for (const raw of genres ?? []) {
     const name = (raw || '').trim();

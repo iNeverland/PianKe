@@ -52,8 +52,6 @@ const electronAPI = {
   unregisterShortcut: () => ipcRenderer.invoke('shortcut:unregister'),
   showScreenToast: (message, duration) => ipcRenderer.invoke('screen-toast:show', message, duration),
 
-  // 主屏快照（截图的输入源）。原先还暴露过一个 getDesktopSources（枚举屏幕与窗口），
-  // 全项目无人调用，已移除以免平白多一个可枚举屏幕的入口。
   getPrimaryScreenSnapshot: () => ipcRenderer.invoke('desktop-capturer:getPrimaryScreenSnapshot'),
 
   // 启动桌面裁剪窗口（从非详情页发起时同步当前数据源的影片列表）
@@ -61,7 +59,15 @@ const electronAPI = {
 
   // 裁剪窗口完成后将图片交给渲染进程上传到当前云端账号。
   onScreenshotCropped: (callback) => {
-    const handler = (_event, movieId, dataUrl) => callback(movieId, dataUrl);
+    const handler = async (_event, id, movieId, dataUrl, recordId) => {
+      let failure;
+      try {
+        await callback(movieId, dataUrl, recordId);
+      } catch (error) {
+        failure = error?.message || '截图保存失败';
+      }
+      await ipcRenderer.invoke('screenshot:upload-result', id, failure).catch(() => {});
+    };
     ipcRenderer.on('screenshot:cropped', handler);
     return () => ipcRenderer.removeListener('screenshot:cropped', handler);
   },

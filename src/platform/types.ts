@@ -7,20 +7,10 @@ import type {
   UpdateCheckSource,
 } from '@shared/types/index';
 
-/**
- * 平台抽象层的统一接口。
- *
- * 只包含「原生系统能力」——窗口、主题、自动更新、截图、TMDB 代理。业务数据
- * （影视/日记/追剧/想看/统计）不在此列：云端是唯一权威数据源，渲染进程统一经
- * src/lib/api.ts 使用 cloudApi（直连 PocketBase），天然跨平台。
- *
- * React UI 只依赖本接口，不直接依赖 window.electronAPI：桌面端由 Electron 实现，
- * 纯浏览器预览时回退到 web.ts 的占位实现。
- */
+// Electron 预加载桥和浏览器预览共用同一套接口。
+type ThemeMode = 'dark' | 'light' | 'system';
 
-export type ThemeMode = 'dark' | 'light' | 'system';
-
-export interface PlatformWindow {
+interface PlatformWindow {
   minimize(): Promise<void>;
   maximize(): Promise<void>;
   close(): Promise<void>;
@@ -29,7 +19,7 @@ export interface PlatformWindow {
   onMaximizeChange(callback: (isMaximized: boolean) => void): () => void;
 }
 
-export interface PlatformUpdater {
+interface PlatformUpdater {
   getState(): Promise<AppUpdateState>;
   check(source?: UpdateCheckSource): Promise<AppUpdateState>;
   download(): Promise<boolean>;
@@ -37,7 +27,7 @@ export interface PlatformUpdater {
   onStateChange(callback: (state: AppUpdateState) => void): () => void;
 }
 
-export interface PlatformTmdb {
+interface PlatformTmdb {
   search(query: string): Promise<TmdbSearchResult[]>;
   getDetails(mediaType: '电影' | '剧集', id: number): Promise<TmdbDetails>;
   getPoster(posterPath: string): Promise<TmdbPosterResult>;
@@ -65,5 +55,5 @@ export interface Platform {
     fullScreenDataUrl: string,
     movies?: ScreenshotMoviePickerItem[]
   ): Promise<void>;
-  onScreenshotCropped(callback: (movieId: string, dataUrl: string) => void): () => void;
+  onScreenshotCropped(callback: (movieId: string, dataUrl: string, recordId: string) => Promise<void>): () => void;
 }

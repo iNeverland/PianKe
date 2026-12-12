@@ -2,11 +2,7 @@ import { Outlet } from 'react-router-dom';
 import Sidebar from './Sidebar';
 import TitleBar from './TitleBar';
 
-interface AppShellProps {
-  libraryName?: string;
-}
-
-export default function AppShell({}: AppShellProps) {
+export default function AppShell() {
   return (
     <div className="app-shell">
       <TitleBar />

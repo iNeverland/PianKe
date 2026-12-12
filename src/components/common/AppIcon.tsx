@@ -36,7 +36,7 @@ import {
   type LucideIcon,
 } from 'lucide-react';
 
-export type AppIconName =
+type AppIconName =
   | 'home' | 'diary' | 'photo' | 'watching' | 'watchlist' | 'stats' | 'settings'
   | 'search' | 'filter' | 'edit' | 'add' | 'sort' | 'folder' | 'star' | 'clock'
   | 'calendar' | 'screen' | 'sun' | 'moon' | 'chevronLeft' | 'chevronRight'

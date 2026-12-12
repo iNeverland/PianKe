@@ -2,7 +2,7 @@ import { BrowserWindow, screen } from 'electron';
 import path from 'path';
 import type { ScreenshotMoviePickerItem } from '../../../shared/types/index.js';
 
-export interface MoviePickerItem {
+interface MoviePickerItem {
   id: string;
   title: string;
   titleOriginal?: string;

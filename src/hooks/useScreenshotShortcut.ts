@@ -77,17 +77,6 @@ export function toDisplayText(config: ShortcutConfig): string {
   return parts.join(' + ');
 }
 
-/** 判断某个按键组合是否与给定配置匹配 */
-export function matchShortcut(e: KeyboardEvent, config: ShortcutConfig): boolean {
-  return (
-    e.ctrlKey === config.ctrl &&
-    e.shiftKey === config.shift &&
-    e.altKey === config.alt &&
-    e.metaKey === config.meta &&
-    e.key.toLowerCase() === config.key.toLowerCase()
-  );
-}
-
 export function getDefaultConfig(): ShortcutConfig {
   return { ...DEFAULT };
 }

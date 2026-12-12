@@ -15,6 +15,7 @@ function ownerField(users) {
 }
 
 function privateRules(collection) {
+  collection.fields.add(new AutodateField({ name: "created", onCreate: true }));
   collection.listRule = OWNER_RULE;
   collection.viewRule = OWNER_RULE;
   collection.createRule = OWNER_CREATE_RULE;

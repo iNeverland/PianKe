@@ -1,7 +1,8 @@
+import { cloudApi } from '@/lib/cloudApi';
+import { getHomePosterCorners, saveHomePosterCorners, type HomePosterCorners } from '@/lib/homePosterCorners';
 import ActionButton from '@/components/common/ActionButton';
 import Panel from '@/components/common/Panel';
 import { useState, useEffect, useRef } from 'react';
-import api from '@/lib/api';
 import { platform } from '@/platform';
 import { showErrorToast, showToast } from '@/components/common/Toast';
 import Header from '@/components/layout/Header';
@@ -15,6 +16,7 @@ function getStoredTheme(): 'system' | 'dark' | 'light' {
 
 export default function Settings() {
   const [theme, setTheme] = useState<'system' | 'dark' | 'light'>(getStoredTheme);
+  const [posterCorners, setPosterCorners] = useState(getHomePosterCorners);
   const [screenshotShortcut, setScreenshotShortcut] = useState<ShortcutConfig>(getShortcutConfig);
   const [capturing, setCapturing] = useState(false);
   const [appVersion, setAppVersion] = useState(__APP_VERSION__);
@@ -140,11 +142,20 @@ export default function Settings() {
     platform.setTheme(mode);
   }
 
+  function applyPosterCorners(corners: HomePosterCorners) {
+    try {
+      saveHomePosterCorners(corners);
+      setPosterCorners(corners);
+    } catch {
+      showErrorToast('首页海报样式保存失败，请重试');
+    }
+  }
+
   async function handleExportExcel() {
     if (exportingExcel) return;
     setExportingExcel(true);
     try {
-      const result = await api.movie.exportExcel();
+      const result = await cloudApi.movie.exportExcel();
       if (result) {
         showToast(`Excel 已导出（${result.movieCount} 部影视，${result.diaryCount} 条日记，${result.watchRecordCount} 条追剧记录）`, 5000);
       }
@@ -160,7 +171,7 @@ export default function Settings() {
     setCheckingUpdate(true);
 
     try {
-      const result = await api.updater.check('manual');
+      const result = await platform.updater.check('manual');
       if (result.status === 'not-available') {
         showToast('当前已是最新版本');
       } else if (result.status === 'disabled') {
@@ -218,6 +229,28 @@ export default function Settings() {
               <AppIcon name="sun" className="w-3.5 h-3.5" />
               浅色
             </button>
+          </div>
+        </div>
+        <div className="settings-row">
+          <div>
+            <div className="settings-row-label" id="poster-corners-label">首页海报样式</div>
+            <div className="settings-row-desc">应用于「最近观看」和「全部影视」</div>
+          </div>
+          <div className="theme-switcher" role="radiogroup" aria-labelledby="poster-corners-label">
+            {(['rounded', 'square'] as const).map((corners) => (
+              <label key={corners} className={`theme-option${posterCorners === corners ? ' active' : ''}`}>
+                <input
+                  className="sr-only"
+                  type="radio"
+                  name="home-poster-corners"
+                  value={corners}
+                  checked={posterCorners === corners}
+                  onChange={() => applyPosterCorners(corners)}
+                />
+                <span className={`poster-corner-icon ${corners}`} aria-hidden="true" />
+                {corners === 'rounded' ? '圆角' : '直角'}
+              </label>
+            ))}
           </div>
         </div>
       </Panel>

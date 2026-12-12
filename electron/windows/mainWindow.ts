@@ -29,7 +29,7 @@ function isAllowedNavigation(url: string, devServerUrl?: string): boolean {
   return url.startsWith('file:');
 }
 
-export function themeBackgroundColor(): string {
+function themeBackgroundColor(): string {
   return nativeTheme.shouldUseDarkColors ? WINDOW_BACKGROUND.dark : WINDOW_BACKGROUND.light;
 }
 

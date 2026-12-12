@@ -1,10 +1,11 @@
+import { platform } from '@/platform';
+import { cloudApi } from '@/lib/cloudApi';
 import ActionButton from '@/components/common/ActionButton';
 import Panel from '@/components/common/Panel';
 import { Input } from '@arco-design/web-react';
 import { useState, useEffect, useRef, useMemo } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { Star } from 'lucide-react';
-import api from '@/lib/api';
 import { getSegmentInputWidth } from '@/lib/segmentInput';
 import { parseSegmentText, segmentText } from '@/lib/segmentGroups';
 import type { MediaType, ProgressSegment, WatchStatus, Progress, TmdbSearchResult } from '@shared/types/index';
@@ -132,7 +133,7 @@ export default function MovieForm() {
     setExistingPosterUrl(null);
     (async () => {
       try {
-        const movie = await api.movie.getById(id);
+        const movie = await cloudApi.movie.getById(id);
         const loadedForm = {
           title: movie.title,
           titleOriginal: movie.titleOriginal || '',
@@ -153,7 +154,7 @@ export default function MovieForm() {
         if (movie.posterPath) {
           // 海报只是表单的辅助预览；token/网络失败不能把整个编辑页踢回首页。
           try {
-            const url = await api.movie.getPosterUrl(id);
+            const url = await cloudApi.movie.getPosterUrl(id);
             if (url) setExistingPosterUrl(url);
           } catch (err) {
             console.warn('[movie-form] 海报预览加载失败，继续编辑表单', err);
@@ -262,7 +263,7 @@ export default function MovieForm() {
     }
     try {
       setTmdbSearching(true);
-      setTmdbResults(await api.tmdb.search(query));
+      setTmdbResults(await platform.tmdb.search(query));
     } catch (err: any) {
       showErrorToast(err.message || 'TMDB 搜索失败');
     } finally {
@@ -278,7 +279,7 @@ export default function MovieForm() {
    * 返回值只表示成败，错误提示由调用方决定措辞。
    */
   async function applyTmdbPoster(posterPath: string): Promise<boolean> {
-    const poster = await api.tmdb.getPoster(posterPath);
+    const poster = await platform.tmdb.getPoster(posterPath);
     if (!poster.dataUrl) return false;
     const imageType = poster.dataUrl.match(/^data:image\/([^;]+)/)?.[1];
     const ext = imageType === 'png' ? '.png' : imageType === 'webp' ? '.webp' : '.jpg';
@@ -310,7 +311,7 @@ export default function MovieForm() {
   async function handleTmdbImport(result: TmdbSearchResult) {
     try {
       setTmdbImportingId(result.id);
-      const details = await api.tmdb.getDetails(result.mediaType, result.id);
+      const details = await platform.tmdb.getDetails(result.mediaType, result.id);
       const progress = details.totalEpisodes
         ? { episode: 0, totalEpisodes: details.totalEpisodes }
         : null;
@@ -384,11 +385,11 @@ export default function MovieForm() {
         posterExt: posterBase64 ? posterExt : undefined,
       };
       if (isEditing && id) {
-        await api.movie.update(id, movieData);
+        await cloudApi.movie.update(id, movieData);
         showToast('更新成功');
         navigate(-1);
       } else {
-        const movie = await api.movie.create(movieData);
+        const movie = await cloudApi.movie.create(movieData);
         showToast('添加成功');
         navigate(`/movie/${movie.id}`, { replace: true });
       }

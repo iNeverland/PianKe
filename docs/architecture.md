@@ -4,9 +4,12 @@
 
 ```text
 React 页面与组件 (src/)
-  → lib/api.ts
-      业务数据：cloudApi → PocketBase（直连，不经 IPC）
-      原生能力：Electron preload bridge → IPC handler → 主进程 service（tmdb / updater / window）
+  ├── cloudApi → PocketBase / IndexedDB
+  │   ├── diary.ts       日记合并、综艺分段和时间线
+  │   ├── dashboard.ts   统计和月度趋势
+  │   └── exportExcel.ts 工作簿生成与下载
+  └── platform → Electron preload → IPC → 主进程模块
+               ↳ 浏览器预览使用 web.ts
 ```
 
 - `shared/` 仅保存主进程和渲染进程共用的类型、日期工具和 IPC 契约。
@@ -31,5 +34,6 @@ React 页面与组件 (src/)
 
 ```sh
 npm run typecheck
+node --test scripts/check-client-data.mjs
 npm run build
 ```

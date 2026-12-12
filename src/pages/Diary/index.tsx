@@ -1,9 +1,10 @@
+import { cloudApi } from '@/lib/cloudApi';
+import { filterDiaryTimeline, findDiaryMovies } from '@/lib/diary';
 import ActionButton from '@/components/common/ActionButton';
 import Panel from '@/components/common/Panel';
-import { useState, useEffect, useMemo } from 'react';
+import { useState, useMemo, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
-import api from '@/lib/api';
-import type { DiaryTimelineMonth } from '@shared/types/index';
+import { useCloudSnapshot } from '@/hooks/useCloudSnapshot';
 import EmptyState from '@/components/common/EmptyState';
 import ErrorState from '@/components/common/ErrorState';
 import LoadingSkeleton from '@/components/common/LoadingSkeleton';
@@ -29,65 +30,33 @@ function dailyHeatStyle(count: number): React.CSSProperties {
 
 export default function Diary() {
   const navigate = useNavigate();
-  const [timeline, setTimeline] = useState<DiaryTimelineMonth[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [loadError, setLoadError] = useState(false);
+  const { data: timeline = [], loading, loadError, reload } = useCloudSnapshot(cloudApi.diary.getTimeline);
   const now = useMemo(() => new Date(), []);
   const [viewYear, setViewYear] = useState(now.getFullYear());
   const [viewMonth, setViewMonth] = useState(now.getMonth() + 1);
-  // 日期筛选
+  const [movieQuery, setMovieQuery] = useState('');
+  const searchRef = useRef<HTMLInputElement>(null);
+  const [movieId, setMovieId] = useState('');
   const [dateFrom, setDateFrom] = useState('');
   const [dateTo, setDateTo] = useState('');
   const [deletingDiary, setDeletingDiary] = useState<{
-    movieId: string;
     entryId: string;
     movieTitle: string;
   } | null>(null);
 
-  useEffect(() => {
-    loadTimeline();
-  }, []);
+  const matches = useMemo(() => findDiaryMovies(timeline, movieQuery), [timeline, movieQuery]);
+  const selectedId = matches?.has(movieId) ? movieId : '';
+  const filteredTimeline = useMemo(
+    () => filterDiaryTimeline(timeline, matches, selectedId, dateFrom, dateTo),
+    [timeline, matches, selectedId, dateFrom, dateTo],
+  );
+  const hasDateFilter = !!(dateFrom || dateTo);
+  const isFiltered = !!matches || hasDateFilter;
 
-  async function loadTimeline() {
-    setLoading(true);
-    setLoadError(false);
-    try {
-      const data = await api.diary.getTimeline();
-      setTimeline(data);
-    } catch (err) {
-      console.error(err);
-      setLoadError(true);
-    } finally {
-      setLoading(false);
-    }
+  function searchMovies(query: string) {
+    setMovieQuery(query);
+    setMovieId('');
   }
-
-  // 根据日期筛选时间线
-  const filteredTimeline = useMemo(() => {
-    if (!dateFrom && !dateTo) return timeline;
-
-    let rawFrom = dateFrom || '0000-01-01';
-    let rawTo = dateTo || '9999-12-31';
-    // 确保 from <= to，用户可能先选了后面的日期
-    if (rawFrom > rawTo) [rawFrom, rawTo] = [rawTo, rawFrom];
-    const from = rawFrom;
-    const to = rawTo;
-
-    return timeline
-      .map(month => {
-        const filteredDays = month.days
-          .map(day => {
-            const dateKey = day.date.substring(0, 10);
-            const filteredItems = day.items.filter(() => dateKey >= from && dateKey <= to);
-            return filteredItems.length > 0 ? { ...day, items: filteredItems } : null;
-          })
-          .filter((d): d is NonNullable<typeof d> => d !== null);
-        return filteredDays.length > 0 ? { ...month, days: filteredDays } : null;
-      })
-      .filter((m): m is NonNullable<typeof m> => m !== null);
-  }, [timeline, dateFrom, dateTo]);
-
-  const isFiltered = !!(dateFrom || dateTo);
 
   function clearDateFilter() {
     setDateFrom('');
@@ -99,8 +68,8 @@ export default function Diary() {
     const entry = deletingDiary;
     setDeletingDiary(null);
     try {
-      await api.diary.delete(entry.movieId, entry.entryId);
-      await loadTimeline();
+      await cloudApi.diary.delete(entry.entryId);
+      await reload();
       showToast('观影日记已删除');
     } catch (err: any) {
       showErrorToast(err.message || '删除失败');
@@ -138,40 +107,10 @@ export default function Diary() {
     setViewMonth(now.getMonth() + 1);
   }
 
-  const stats = useMemo(() => {
-    const displayData = dateFrom || dateTo ? filteredTimeline : timeline;
+  // 时间线、摘要与热力图共享同一份筛选结果，按影片 ID 统计部数。
+  const { stats, heatmapData } = useMemo(() => {
     let totalEntries = 0;
-    let totalMovies = 0;
     const movieSet = new Set<string>();
-    // 当月（热力图当前浏览月份）统计
-    let viewMonthMovies = 0;
-    const viewMonthSet = new Set<string>();
-    const viewMonthPrefix = `${viewYear}-${String(viewMonth).padStart(2, '0')}`;
-
-    for (const month of displayData) {
-      for (const day of month.days) {
-        const dateKey = day.date.substring(0, 10);
-        for (const item of day.items) {
-          totalEntries++;
-          movieSet.add(item.movieId);
-          if (!dateFrom && !dateTo && dateKey.startsWith(viewMonthPrefix)) {
-            viewMonthSet.add(item.movieId);
-          }
-        }
-      }
-    }
-    totalMovies = movieSet.size;
-    viewMonthMovies = viewMonthSet.size;
-
-    return {
-      totalEntries,
-      totalMovies,
-      viewMonthMovies,
-    };
-  }, [timeline, filteredTimeline, dateFrom, dateTo, viewYear, viewMonth]);
-
-  // 热力图数据：选中月每日 + 选中年每月（按影视去重）
-  const heatmapData = useMemo(() => {
     const viewMonthPrefix = `${viewYear}-${String(viewMonth).padStart(2, '0')}`;
 
     // 选中月每日: Map<YYYY-MM-DD, Set<movieId>>
@@ -185,24 +124,27 @@ export default function Diary() {
       monthly.set(key, new Set());
     }
 
-    for (const month of timeline) {
-      if (monthly.has(month.month)) {
-        for (const day of month.days) {
-          // 归一化日期：截取前10位 YYYY-MM-DD
-          const dateKey = day.date.substring(0, 10);
-          for (const item of day.items) {
-            monthly.get(month.month)!.add(item.movieId);
-            if (dateKey.startsWith(viewMonthPrefix)) {
-              if (!daily.has(dateKey)) daily.set(dateKey, new Set());
-              daily.get(dateKey)!.add(item.movieId);
-            }
+    for (const month of filteredTimeline) {
+      const monthMovies = monthly.get(month.month);
+      for (const day of month.days) {
+        const dateKey = day.date.slice(0, 10);
+        totalEntries += day.items.length;
+        for (const item of day.items) {
+          movieSet.add(item.movieId);
+          monthMovies?.add(item.movieId);
+          if (month.month === viewMonthPrefix) {
+            if (!daily.has(dateKey)) daily.set(dateKey, new Set());
+            daily.get(dateKey)!.add(item.movieId);
           }
         }
       }
     }
 
-    return { daily, monthly, viewYear, viewMonth, viewMonthPrefix };
-  }, [timeline, viewYear, viewMonth]);
+    return {
+      stats: { totalEntries, totalMovies: movieSet.size, viewMonthMovies: monthly.get(viewMonthPrefix)?.size ?? 0 },
+      heatmapData: { daily, monthly, viewYear, viewMonth },
+    };
+  }, [filteredTimeline, viewYear, viewMonth]);
 
   // 构建选中月日历网格
   const calendarGrid = useMemo(() => {
@@ -252,7 +194,7 @@ export default function Diary() {
         <Header title="观影日记" subtitle="加载失败" showAdd={false} />
         <ErrorState
           description="无法加载观影日记。请检查网络或登录状态后重试。"
-          onRetry={() => { void loadTimeline(); }}
+          onRetry={reload}
         />
       </div>
     );
@@ -269,35 +211,67 @@ export default function Diary() {
 
   return (
     <div>
-      <Header title="观影日记" subtitle={isFiltered ? '日期筛选' : `${stats.totalEntries} 条观影记录`} showAdd={false} />
+      <Header title="观影日记" subtitle={`${isFiltered ? '找到 ' : ''}${stats.totalEntries} 条观影记录`} showAdd={false}>
+        <div className="search-bar open diary-search">
+          <input
+            ref={searchRef}
+            type="search"
+            aria-label="按影片名称搜索观影日记"
+            placeholder="输入影片名称"
+            value={movieQuery}
+            onChange={(event) => searchMovies(event.target.value)}
+          />
+          <AppIcon name="search" className="search-bar-glyph" />
+          {movieQuery && (
+            <button
+              type="button"
+              className="absolute right-1 w-6 h-6 inline-flex items-center justify-center text-text-muted"
+              aria-label="清除片名搜索"
+              onClick={() => {
+                searchMovies('');
+                searchRef.current?.focus();
+              }}
+            >
+              <AppIcon name="close" className="w-3.5 h-3.5" />
+            </button>
+          )}
+        </div>
+      </Header>
 
       {/* 统计摘要条 */}
-      <div className="flex items-center gap-5 mb-4 text-xs text-text-muted">
-        {isFiltered ? (
-          <span>筛选 <b className="text-text-primary font-semibold">{stats.totalMovies}</b> 部</span>
-        ) : (
-          <span>{viewYear}年{viewMonth}月 <b className="text-text-primary font-semibold">{stats.viewMonthMovies}</b> 部</span>
-        )}
+      <div className="flex items-center flex-wrap gap-5 mb-4 text-xs text-text-muted" role="status">
+        <span>{viewYear}年{viewMonth}月 <b className="text-text-primary font-semibold">{stats.viewMonthMovies}</b> 部</span>
         <span className="w-px h-3 bg-border" />
         <span>共 <b className="text-text-primary font-semibold">{stats.totalMovies}</b> 部</span>
         <span className="w-px h-3 bg-border" />
         <span><b className="text-text-primary font-semibold">{stats.totalEntries}</b> 条状态与进度记录</span>
       </div>
 
-      {/* 日期筛选栏 */}
-      <Panel className="flex items-center gap-3 mb-6">
+      {/* 多部影片命中时可按影片 ID 精确筛选，日期范围独立清除。 */}
+      <Panel className="flex flex-wrap items-center gap-3 mb-6">
+        {matches && matches.size > 1 && (
+          <select
+            className="diary-movie-select"
+            aria-label="选择匹配的影片"
+            value={selectedId}
+            onChange={(event) => setMovieId(event.target.value)}
+          >
+            <option value="">全部匹配影片（{matches.size}）</option>
+            {Array.from(matches, ([id, label]) => <option key={id} value={id}>{label}</option>)}
+          </select>
+        )}
         <CustomDatePicker value={dateFrom} onChange={setDateFrom} />
         <span className="text-xs text-text-muted">至</span>
         <CustomDatePicker value={dateTo} onChange={setDateTo} />
-        {isFiltered && (
+        {hasDateFilter && (
           <button
             onClick={clearDateFilter}
             className="text-xs text-accent-text hover:text-accent-text/80 transition-colors bg-transparent border-none cursor-pointer whitespace-nowrap"
           >
-            清除筛选
+            {matches ? '清除日期' : '清除筛选'}
           </button>
         )}
-        {!isFiltered && (
+        {!hasDateFilter && (
           <span className="text-[11px] text-text-muted">选填：筛选日期范围查看</span>
         )}
       </Panel>
@@ -307,7 +281,9 @@ export default function Diary() {
         {/* 左侧：时间线 */}
         <div className="flex-1 min-w-0 diary-timeline stagger-children">
           {filteredTimeline.length === 0 && isFiltered ? (
-            <p className="text-text-muted text-sm py-8 text-center">该日期范围内暂无观影记录</p>
+            <p className="text-text-muted text-sm py-8 text-center">
+              {matches?.size === 0 ? '未找到匹配的影片，请尝试其他片名' : '该日期范围内暂无观影记录'}
+            </p>
           ) : (
             filteredTimeline.map((month) => (
             <div key={month.month} className="mb-8">
@@ -359,7 +335,7 @@ export default function Diary() {
                             type="button"
                             onClick={(e) => {
                               e.stopPropagation();
-                              setDeletingDiary({ movieId: item.movieId, entryId: item.id, movieTitle: item.movieTitle });
+                              setDeletingDiary({ entryId: item.id, movieTitle: item.movieTitle });
                             }}
                             aria-label={`删除《${item.movieTitle}》的这条观影日记`}
                             className="hover-reveal absolute top-1/2 -translate-y-1/2 right-4 !text-red text-xs border cursor-pointer px-1.5 py-0.5 rounded bg-card shadow-sm border-border"

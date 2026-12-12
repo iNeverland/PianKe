@@ -36,7 +36,7 @@ export function showToast(message: string, duration = 2500, severity: ToastSever
 }
 
 /** 立即关闭当前提示（WCAG 2.2.1：用户可主动结束自动消失的内容） */
-export function dismissToast(): void {
+function dismissToast(): void {
   if (dismissTimer) clearTimeout(dismissTimer);
   if (removeTimer) clearTimeout(removeTimer);
   listeners.forEach((fn) => fn(null, true));

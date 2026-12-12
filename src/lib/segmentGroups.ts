@@ -113,11 +113,6 @@ export function segmentText(segment: ProgressSegment): string {
   return `${segment.period.trim()}${segment.label.trim()}`.trim();
 }
 
-/** 输入框/日记用的完整列表文本。 */
-export function segmentsToText(segments: ProgressSegment[]): string {
-  return segments.map(segmentText).filter(Boolean).join(' · ');
-}
-
 /** 给期号为空的项按**索引距离就近**补上相邻期的期号（只在归一化/升级旧数据时用，不写回）。 */
 function fillNearestPeriod(segments: readonly ProgressSegment[]): ProgressSegment[] {
   if (!segments.some((segment) => segment.period.trim())) return [...segments];
@@ -145,7 +140,7 @@ function fillNearestPeriod(segments: readonly ProgressSegment[]): ProgressSegmen
  * 规则一致，保证升级前后用户看到的归属不变。整份数据都没有期号时期号留空（展示层会原样
  * 显示分段名，不做无依据的编号）。
  */
-export function legacyTextToSegments(legacy: readonly string[]): ProgressSegment[] {
+function legacyTextToSegments(legacy: readonly string[]): ProgressSegment[] {
   return fillNearestPeriod(legacy.map((text) => parseSegmentText(text)));
 }
 
@@ -203,7 +198,7 @@ export interface SegmentGroup {
   maxIndex: number;
 }
 
-export interface SegmentGroupOptions {
+interface SegmentGroupOptions {
   /** 是否按期号分组。关闭时退化为单个「其他」组（即平铺）。 */
   groupBySeason?: boolean;
 }

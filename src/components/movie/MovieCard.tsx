@@ -1,6 +1,6 @@
+import { cloudApi } from '@/lib/cloudApi';
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
-import api from '@/lib/api';
 import type { MovieSummary } from '@shared/types/index';
 import ContextMenu from '@/components/common/ContextMenu';
 import type { ContextMenuItem } from '@/components/common/ContextMenu';
@@ -51,7 +51,7 @@ export default function MovieCard({ movie, onStatusChange, onDelete }: MovieCard
       setPosterLoading(true);
       let url: string | null = null;
       try {
-        url = await (thumbnail ? api.movie.getPosterCardUrl(movie.id) : api.movie.getPosterUrl(movie.id));
+        url = await (thumbnail ? cloudApi.movie.getPosterCardUrl(movie.id) : cloudApi.movie.getPosterUrl(movie.id));
       } catch {
         // 缩略图请求失败后仍可尝试原图。
       }
@@ -126,7 +126,7 @@ export default function MovieCard({ movie, onStatusChange, onDelete }: MovieCard
     try {
       // 只提交 status：进度补全和状态日记由 cloudApi.movie.update 统一处理。
       // 不再先 getById 再 spread 整份快照，既省一次往返，也避免覆盖并发修改。
-      await api.movie.update(movie.id, { status });
+      await cloudApi.movie.update(movie.id, { status });
       showToast(`状态已更新为「${statusConfig[status]?.label || status}」`);
       onStatusChange?.();
     } catch (err: any) {
@@ -142,7 +142,7 @@ export default function MovieCard({ movie, onStatusChange, onDelete }: MovieCard
   async function executeDelete() {
     setShowDeleteConfirm(false);
     try {
-      await api.movie.delete(movie.id);
+      await cloudApi.movie.delete(movie.id);
       showToast('已删除');
       onDelete?.(movie.id);
     } catch (err: any) {
@@ -200,6 +200,7 @@ export default function MovieCard({ movie, onStatusChange, onDelete }: MovieCard
 
           {/* Top-right rating badge */}
           <div className="poster-rating" style={posterPending ? { opacity: 0 } : undefined}>
+            <AppIcon name="star" fill="currentColor" />
             {movie.rating.toFixed(1)}
           </div>
 

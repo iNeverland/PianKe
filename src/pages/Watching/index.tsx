@@ -1,10 +1,10 @@
+import { cloudApi } from '@/lib/cloudApi';
 import ActionButton from '@/components/common/ActionButton';
 import Panel from '@/components/common/Panel';
 import { Input } from '@arco-design/web-react';
 import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
-import api from '@/lib/api';
-import type { MovieSummary, WatchStatus } from '@shared/types/index';
+import type { MovieSummary } from '@shared/types/index';
 import { getLocalDateStr } from '@shared/utils/date';
 import EmptyState from '@/components/common/EmptyState';
 import ErrorState from '@/components/common/ErrorState';
@@ -35,8 +35,7 @@ export default function Watching() {
     setLoading(true);
     setLoadError(false);
     try {
-      const watchingStatus: WatchStatus = '在看';
-      const data = await api.movie.list({ status: watchingStatus });
+      const data = await cloudApi.movie.list({ status: '在看' });
       setMovies(data);
     } catch (err) {
       console.error(err);
@@ -56,7 +55,7 @@ export default function Watching() {
     )));
     try {
       setUpdatingMovieIds((prev) => new Set(prev).add(movie.id));
-      const updated = await api.movie.updateProgress(movie.id, episode);
+      const updated = await cloudApi.movie.updateProgress(movie.id, episode);
       setMovies((prev) => prev.map((m) => (m.id === movie.id ? { ...m, progress: updated.progress } : m)));
       showToast(`「${movie.title}」进度 第${episode}集`);
     } catch (err: any) {
@@ -106,10 +105,12 @@ export default function Watching() {
   async function handleFinishWatching(data: FinishWatchingData) {
     if (!finishingMovie) return;
     try {
-      await api.watchlist.markAsWatched(finishingMovie.id, {
+      await cloudApi.watchlist.markAsWatched(finishingMovie.id, {
         watchDate: getLocalDateStr(),
         rating: data.rating,
         review: data.review,
+        saveRecord: data.saveRecord,
+        recordId: data.recordId,
       });
       showToast(data.saveRecord ? `「${finishingMovie.title}」追剧记录已保存` : `「${finishingMovie.title}」已标记为已看完`);
       setFinishingMovie(null);

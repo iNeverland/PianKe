@@ -17,16 +17,13 @@
  * 媒体类型 → 分类色序号。语义固定绑定（电影永远是 cat-1），
  * 不随数据条数或排序变化，因此饼图扇区颜色不会因为数量增减而漂移。
  */
-export const MEDIA_TYPE_INDEX: Record<string, number> = {
+const MEDIA_TYPE_INDEX: Record<string, number> = {
   电影: 0,
   剧集: 1,
   综艺: 2,
   纪录片: 3,
   动画: 4,
 };
-
-/** 设计方规范中的分类色个数 */
-export const CATEGORY_COUNT = 10;
 
 export interface ChartPalette {
   /** 分类色板（10 色）。名义型按语义绑定；有序型按名次/分值依次取用。 */
@@ -77,7 +74,7 @@ export function readChartPalette(style: CSSStyleDeclaration, isDark: boolean): C
 /* ────────────────────────── WCAG 2.x 计算 ────────────────────────── */
 
 /** WCAG 相对亮度 */
-export function relLuminance(hex: string): number {
+function relLuminance(hex: string): number {
   const raw = hex.replace('#', '');
   const full = raw.length === 3 ? raw.split('').map((c) => c + c).join('') : raw;
   const [r, g, b] = [0, 2, 4]
@@ -87,7 +84,7 @@ export function relLuminance(hex: string): number {
 }
 
 /** WCAG 对比度 */
-export function contrast(a: string, b: string): number {
+function contrast(a: string, b: string): number {
   const [hi, lo] = [relLuminance(a), relLuminance(b)].sort((x, y) => y - x);
   return (hi + 0.05) / (lo + 0.05);
 }

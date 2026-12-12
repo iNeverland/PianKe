@@ -1,8 +1,9 @@
-import { useState, useEffect, useMemo, useRef, type ComponentRef } from 'react';
+import { cloudApi } from '@/lib/cloudApi';
+import { getHomePosterCorners } from '@/lib/homePosterCorners';
+import { useState, useEffect, useMemo, useRef, useSyncExternalStore, type ComponentRef, type CSSProperties } from 'react';
 import { Input } from '@arco-design/web-react';
 import ActionButton from '@/components/common/ActionButton';
 import { useNavigate } from 'react-router-dom';
-import api from '@/lib/api';
 import type { MovieSummary, WatchStatus, MediaType } from '@shared/types/index';
 import MovieGrid from '@/components/movie/MovieGrid';
 import Header from '@/components/layout/Header';
@@ -45,6 +46,23 @@ function modificationTime(movie: MovieSummary): number {
 
 /** 首屏只渲染一页卡片；配合 MovieCard 的视口懒加载，避免一次请求几十张海报。 */
 const PAGE_SIZE = 24;
+
+// 骨架屏、最近观看和全部影视共用列数。只有跨过断点时才重新渲染。
+function getMovieColumns() {
+  const width = window.innerWidth;
+  if (width < 520) return 2;
+  if (width < 814) return 3;
+  if (width < 1000) return 4;
+  if (width < 1210) return 5;
+  if (width < 1440) return 6;
+  if (width < 1650) return 7;
+  return 8;
+}
+
+function subscribeToResize(onResize: () => void) {
+  window.addEventListener('resize', onResize);
+  return () => window.removeEventListener('resize', onResize);
+}
 
 /** 从 localStorage 读取最近观看天数，默认 7 */
 function getRecentDays(): number {
@@ -128,6 +146,12 @@ const RATING_OPTIONS: { label: string; value: string }[] = [
 
 export default function Home() {
   const navigate = useNavigate();
+  const columns = useSyncExternalStore(subscribeToResize, getMovieColumns);
+  const [posterCorners] = useState(getHomePosterCorners);
+  const gridStyle = {
+    '--movie-columns': columns,
+    '--home-poster-radius': posterCorners === 'square' ? '0px' : undefined,
+  } as CSSProperties;
   const [recentMovies, setRecentMovies] = useState<MovieSummary[]>([]);
   const [allMovies, setAllMovies] = useState<MovieSummary[]>([]);
   const [search, setSearch] = useState('');
@@ -181,10 +205,10 @@ export default function Home() {
       setAllMovies(summary);
       setRecentMovies(getRecentMovies(summary));
     };
-    const refresh = api.library.refreshHomeSummary().catch(() => null);
+    const refresh = cloudApi.library.refreshHomeSummary().catch(() => null);
     (async () => {
       try {
-        applySummary(await api.library.getInitialHomeSummary());
+        applySummary(await cloudApi.library.getInitialHomeSummary());
       } catch (err) {
         console.error(err);
         if (active) setLoadError(true);
@@ -211,7 +235,7 @@ export default function Home() {
         const { query, year, minRating, maxRating } = parseSearchFilters(search);
         const hasFilters = year || minRating != null || maxRating != null;
         const requestSeq = ++searchRequestSeq.current;
-        api.movie.search(query, hasFilters ? { year, minRating, maxRating } : undefined)
+        cloudApi.movie.search(query, hasFilters ? { year, minRating, maxRating } : undefined)
           .then((results) => {
             // 只接受最新一次搜索的响应：清空搜索框或输入新关键词后，
             // 旧请求晚到不能把旧结果重新塞回列表。
@@ -274,7 +298,7 @@ export default function Home() {
     try {
       // 卡片上改状态后，「全部影视」与搜索结果里那份旧对象也要一起更新，
       // 否则角标与筛选项会停在改之前的状态，直到离开页面重进。
-      const summary = await api.library.getSummary();
+      const summary = await cloudApi.library.getSummary();
       setAllMovies(summary);
       setRecentMovies(getRecentMovies(summary));
       setSearchResults((prev) => (prev
@@ -294,9 +318,9 @@ export default function Home() {
 
   if (loading) {
     return (
-      <div>
+      <div style={gridStyle}>
         <Header title="我的影院" subtitle="加载中..." />
-        <GridSkeleton />
+        <GridSkeleton count={columns * 2} />
       </div>
     );
   }
@@ -314,7 +338,7 @@ export default function Home() {
   }
 
   return (
-    <div>
+    <div style={gridStyle}>
       <Header title="我的影院" subtitle={`${allMovies.length} 部影视 · 记录每一次观影`}>
         {/* 搜索 */}
         <div className={`search-bar ${searchOpen || search ? 'open' : ''}`}>
@@ -430,23 +454,22 @@ export default function Home() {
 
       {/* 最近观看 */}
       {recentMovies.length > 0 && !search && !filterType && !filterStatus && !filterRating && (
-        <>
+        <section className="recent-movies">
           <div className="section-header">
-            <span className="section-title !mb-0">最近观看</span>
+            <h2 className="section-title">最近观看</h2>
             <ActionButton className="section-link" onClick={() => navigate('/diary')}>
               全部
               <AppIcon name="chevronRight" className="w-3 h-3" />
             </ActionButton>
           </div>
-          <MovieGrid movies={recentMovies.slice(0, 5)} onStatusChange={handleStatusChange} onDelete={handleMovieDelete} />
-          <div className="mb-8" />
-        </>
+          <MovieGrid movies={recentMovies.slice(0, columns)} onStatusChange={handleStatusChange} onDelete={handleMovieDelete} />
+        </section>
       )}
 
       {/* 全部影视 */}
       <div className="section-header">
-        <span className="section-title !mb-0">全部影视</span>
-        <span className="text-xs text-text-muted">{filteredMovies.length}</span>
+        <h2 className="section-title">全部影视</h2>
+        <span className="section-count">{filteredMovies.length}</span>
       </div>
 
       <MovieGrid

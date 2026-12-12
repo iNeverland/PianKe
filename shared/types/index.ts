@@ -84,7 +84,6 @@ export interface DiaryEntry {
   watchTime?: string;  // HH:mm 或 HH:mm:ss 24小时制，记录添加时间
   rating: number;
   review?: string;
-  images: string[];
   kind: 'progress' | 'status';
 }
 
@@ -98,7 +97,7 @@ export interface WatchRecord {
 }
 
 // 统计概览
-export interface StatsOverview {
+interface StatsOverview {
   totalMovies: number;
   totalHours: number;
   /** 平均个人评分：无任何评分时返回 null，UI 显示为「—」而非「0/10」。 */
@@ -130,38 +129,25 @@ export interface StatsOverview {
 }
 
 // 按类型统计
-export interface StatsByType {
+interface StatsByType {
   type: string;
   count: number;
 }
 
-// 按年份统计
-export interface StatsByYear {
-  year: string;
-  count: number;
-  avgRating: number;
-}
-
 // 按国家统计
-export interface StatsByCountry {
+interface StatsByCountry {
   country: string;
   count: number;
 }
 
 // 按类型统计
-export interface StatsByGenre {
+interface StatsByGenre {
   genre: string;
   count: number;
 }
 
-// 按评分统计
-export interface StatsByRating {
-  rating: number;
-  count: number;
-}
-
 // 月度趋势
-export interface StatsMonthlyTrend {
+interface StatsMonthlyTrend {
   month: string;
   count: number;
   /** 该月观影小时数（口径与 totalHours 一致：只计「已看完」，剧集/综艺按 片长 × 总集数）。 */
@@ -175,12 +161,6 @@ export interface StatsDashboard {
   byCountry: StatsByCountry[];
   diaryRatingDist: { stars: number; label: string; count: number }[];
   monthlyTrend: StatsMonthlyTrend[];
-}
-
-// 日记日历热力图数据
-export interface DiaryCalendarEntry {
-  date: string;   // YYYY-MM-DD
-  count: number;
 }
 
 // 截图信息
@@ -234,24 +214,11 @@ export interface TmdbPosterResult {
   bytes?: number;
 }
 
-// 月度总结
-export interface MonthSummary {
-  year: number;
-  month: number;
-  totalMovies: number;
-  totalHours: number;
-  /** 该月平均个人评分：无评分时为 null。 */
-  avgRating: number | null;
-  topGenres: string[];
-  movies: MovieSummary[];
-  diaryEntries: DiaryEntry[];
-}
-
 // 日记时间线条目
 export interface DiaryTimelineDay {
   date: string;
   weekday: string;
-  items: (DiaryEntry & { movieId: string; movieTitle: string; movieThumbPath?: string })[];
+  items: (DiaryEntry & { movieId: string; movieTitle: string; movieYear?: string; movieThumbPath?: string })[];
 }
 
 export interface DiaryTimelineMonth {
@@ -260,7 +227,7 @@ export interface DiaryTimelineMonth {
 }
 
 // 应用自动更新状态（主进程通过 IPC 推送给渲染进程）
-export type AppUpdateStatus =
+type AppUpdateStatus =
   | 'idle'
   | 'checking'
   | 'available'

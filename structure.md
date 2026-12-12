@@ -1,15 +1,11 @@
 # PianKe（片刻）项目结构
 
-> 生成于仓库 v2.0.9 时的状态，版本号已随 v2.1.2 更新；期间新增的 server/cache.mjs、
-> server/devices.mjs、electron/modules/tmdb/credentials.ts、public/theme-boot.js 等文件
-> 尚未反映在本文档中。本文档描述项目目录结构、分层边界与核心数据流，供快速理解代码库使用。
-
 ## 1. 项目概述
 
 PianKe 是一款用于收藏影视、记录观看过程和沉淀观后感的**个人影院日记桌面应用**。
 
-- 桌面容器：Electron 34
-- 界面：React 19 + React Router 7（HashRouter）+ Vite 6 + Tailwind CSS 3
+- 桌面容器：Electron 45
+- 界面：React 19 + React Router 7（HashRouter）+ Vite 8 + Tailwind CSS 3
 - 云端数据：PocketBase（认证、数据、私有文件）
 - 离线缓存：IndexedDB（数据快照、海报、截图、头像）
 - 影视元数据：TMDB + 自建 Node.js 代理（Caddy/Nginx 反代）
@@ -26,6 +22,8 @@ PianKe/
 ├── src/                       # React 渲染进程（含 platform/ 平台抽象层）
 ├── shared/                    # 主/渲染进程共享的类型与工具
 ├── server/                    # 服务端：PocketBase 迁移/hook + TMDB 代理
+├── scripts/                   # 构建配置、静态检查与回归测试
+├── public/                    # 首屏主题初始化脚本
 ├── docs/                      # 架构与发布文档
 ├── build/                     # 安装器与签名配置
 ├── resources/                 # 图标与打包资源
@@ -63,6 +61,7 @@ electron/
 │   │   ├── moviePickerWindow.ts   # 截图后影片选择器窗口
 │   │   └── toast.ts               # 全屏 Toast
 │   ├── tmdb/                  # TMDB 代理客户端（主进程转发到自建服务）
+│   │   └── credentials.ts    # TMDB 代理设备凭据
 │   ├── updater/               # 自动更新（electron-updater）
 │   └── window/                # 窗口控制（最小化/最大化/关闭/主题）
 ├── preload/
@@ -85,8 +84,7 @@ src/
 ├── index.css                  # 全局样式（含暗色/亮色主题变量）
 ├── vite-env.d.ts
 ├── assets/
-│   ├── brand/                 # Logo 与品牌资源（default-avatar、PianKe.svg）
-│   └── icons/                 # 图标（home/diary/stats/watchlist/photo/search 等）
+│   └── brand/                 # Logo 与品牌资源（default-avatar、PianKe.svg）
 ├── components/
 │   ├── layout/                # AppShell、Header、Sidebar、TitleBar
 │   ├── common/                # 通用组件：Modal、Toast、StarRating、ContextMenu、CustomSelect、
@@ -94,19 +92,25 @@ src/
 │   │                          # EmptyState、ErrorBoundary、LoadingSkeleton、ProgressBar、AppIcon 等
 │   └── movie/                 # MovieCard、MovieGrid、FinishWatchingModal
 ├── hooks/
+│   ├── useCloudSnapshot.ts    # 日记与统计共用的缓存展示、后台刷新和重试
+│   ├── useInView.ts           # 首次进入视口时加载媒体
 │   └── useScreenshotShortcut.ts  # 截图快捷键配置读取与转换
 ├── platform/                  # 平台抽象层：统一原生能力接口
 │   ├── index.ts               # 按运行环境选择实现，导出 platform 实例
 │   ├── types.ts               # Platform 接口（窗口/更新/截图/TMDB/主题）
-│   ├── electron.ts            # Electron 实现（转发 window.electronAPI）
 │   └── web.ts                 # 纯浏览器预览的占位实现
 ├── lib/
-│   ├── api.ts                 # ⭐ 代理：登录后业务调用自动路由到 cloudApi，原生能力走平台抽象层
-│   ├── cloudApi.ts            # ⭐ 云端业务核心（约 1000 行）：CRUD、快照缓存、单飞去重、离线恢复
+│   ├── cloudApi.ts            # PocketBase 读写、会话隔离、离线快照与并发请求合并
+│   ├── diary.ts               # 日记去重、分段格式化和时间线
+│   ├── dashboard.ts           # 统计聚合与趋势
+│   ├── exportExcel.ts         # 表格生成与下载
+│   ├── imageUpload.ts         # 截图与缩略图压缩
+│   ├── chartPalette.ts        # 图表主题取色
+│   ├── segmentGroups.ts       # 综艺期号与分段规则
 │   ├── pocketbase.ts          # ⭐ 认证、当前用户、头像 token/缓存、会话失效处理
 │   ├── offlineCache.ts        # IndexedDB：数据快照与媒体（海报/截图/头像）缓存
 │   └── segmentInput.ts        # 综艺分段标签输入
-├── pages/                     # 路由页面（10 个）
+├── pages/                     # 页面与个人资料组件
 │   ├── Home/                  # 首页（影视库列表 + 搜索筛选）
 │   ├── Watching/              # 在看
 │   ├── MovieDetail/           # 影视详情（日记、追剧记录、截图、进度）
@@ -116,6 +120,7 @@ src/
 │   ├── Stats/                 # 数据统计（ECharts 仪表盘）
 │   ├── PhotoWall/             # 截图照片墙
 │   ├── Settings/              # 设置（主题、快捷键、更新、Excel 导出）
+│   ├── Profile/               # 个人资料
 │   └── CloudAuth/             # 云账户登录/注册（邮箱验证码）
 └── types/
     └── electron.d.ts          # window.electronAPI 类型声明
@@ -135,7 +140,10 @@ shared/
 
 ```text
 server/
-├── index.mjs                  # TMDB Node.js 代理（默认 127.0.0.1:8787、24h 内存缓存、IP 限流、/api/healthz）
+├── index.mjs                  # TMDB 代理入口
+├── cache.mjs                  # 请求缓存
+├── devices.mjs                # 设备凭据管理
+├── device-admin.mjs           # 设备管理命令行
 ├── package.json
 ├── .env.example               # TMDB_TOKEN / APP_TOKEN / PORT / HOST
 ├── deploy/                    # 生产部署脚本与配置（见 docs/tmdb-proxy-selfhost.md）
@@ -146,14 +154,11 @@ server/
 │   └── pianke-tmdb.service           # systemd unit（含安全加固）
 ├── pocketbase/
 │   ├── pb_hooks/              # PocketBase 服务端 hook
-│   │   ├── email_verification.pb.js   # 注册/改密邮箱验证码（10 分钟有效、30s 间隔、5 次上限）
+│   │   ├── email_verification.pb.js   # 验证码路由及账户字段保护
+│   │   ├── lib/email_verification.js  # 发码、限流与验证码核验
+│   │   ├── finish_watching.pb.js      # 完成观看时一次提交状态、日记和观看记录
 │   │   └── ownership.pb.js            # 数据所有权隔离
-│   └── pb_migrations/         # 数据表迁移（导入生产实例执行）
-│       ├── 1786445100_pianke_cloud_schema.js   # 基础集合：users/movies/diary_entries/watch_records/screenshots
-│       ├── 1786500000_add_user_avatar.js
-│       ├── 1786600000_add_cloud_query_indexes.js
-│       ├── 1786700000_add_email_verification_codes.js
-│       └── 1786800000_add_password_reset_code_purpose.js
+│   └── pb_migrations/         # 按顺序执行的数据库迁移，保留历史脚本
 ```
 
 ### 3.5 其他目录
@@ -177,6 +182,7 @@ resources/
 └── tmdb-proxy.json            # TMDB 代理地址配置（打包进客户端）
 
 .github/workflows/
+├── check.yml                  # 合并前检查与回归测试
 └── build-installers.yml       # 标签触发的构建与更新发布工作流
 ```
 
@@ -184,12 +190,12 @@ resources/
 
 ```text
 React 页面与组件 (src/)
-  → lib/api.ts
-      业务数据：cloudApi → PocketBase（直连，不经 IPC）
-      原生能力：平台抽象层 (src/platform/) → Electron preload bridge (window.electronAPI)
-  → IPC handler (electron/modules/<feature>/handler.ts)   # 仅 tmdb / updater / window
-  → 主进程 service (electron/modules/<feature>/service.ts)
-  → 云端 PocketBase / 本地离线缓存 (IndexedDB)
+  ├── cloudApi → PocketBase / IndexedDB
+  │   ├── diary.ts       日记合并、综艺分段和时间线
+  │   ├── dashboard.ts   统计和月度趋势
+  │   └── exportExcel.ts 工作簿生成与下载
+  └── platform → Electron preload → IPC → 主进程模块
+               ↳ 浏览器预览使用 web.ts
 ```
 
 设计约束（见 docs/architecture.md）：
@@ -201,13 +207,9 @@ React 页面与组件 (src/)
 
 ## 5. 核心机制
 
-### 5.1 单一数据源路由（src/lib/api.ts）
+### 5.1 数据与桌面能力
 
-`api` 是一个 **Proxy**，类型为 `typeof cloudApi & NativeApi`：
-
-- 业务数据（`library / movie / diary / watchRecord / watchlist / stats`）恒由 `cloudApi` 提供，直连 PocketBase。
-- 原生能力（窗口控制、截图裁剪、TMDB、更新）恒由 `src/platform/` 平台抽象层提供。
-- 由于 App 在未登录时只渲染登录页（`App.tsx`），不存在「登录后走云端、未登录走本地」的回退分支；类型上用交叉类型静态表达，写错属性会在类型检查阶段报错。
+页面直接调用 `cloudApi` 读写业务数据，通过 `platform` 使用窗口、主题、截图、更新和 TMDB。预加载桥和浏览器预览共用 `src/platform/types.ts` 定义的接口。日记和统计页通过 `useCloudSnapshot` 先展示缓存，再应用最新请求的结果。
 
 ### 5.2 IPC 通道单一来源（shared/types/index.ts）
 
@@ -218,8 +220,8 @@ React 页面与组件 (src/)
 
 - 快照缓存：60s TTL；请求单飞去重，避免首页/统计/日记重复下载整套数据。
 - 文件访问 token：4 分钟 TTL，头像/海报/截图 URL 附带短期 token。
-- IndexedDB：保存数据快照与已下载媒体（海报缩略图 `300x450`、截图缩略图 `500x281`），离线时优先展示本地缓存。
-- 媒体预热：并发 3 下载海报/截图，写入 IndexedDB。
+- IndexedDB：保存数据快照与已下载媒体（海报缩略图 `300x450`、截图缩略图 `960x540`），离线时优先展示本地缓存。
+- 媒体预热：并发 2 下载海报/截图，写入 IndexedDB。
 
 ### 5.4 数据模型（PocketBase 集合）
 
@@ -239,7 +241,7 @@ React 页面与组件 (src/)
 
 - **期号是数据**：`{ period: '第 3 期', label: '加更上' }`。详情页按期分组、日记页显示、
   Excel 导出都直接读 `period`，不再靠解析文本推断期号。
-- **旧数据自动升级**：读取口（`cloudApi.segmentsField`）对历史 `string[]` 标签就地升级——
+- **旧数据自动升级**：读取口（`segmentGroups.normalizeStoredSegments`）对历史 `string[]` 标签就地升级——
   解析文本里的期号，解析不出的按索引距离就近归入相邻期（与升级前详情页的分组结果一致）；
   登录后由 `migrateVarietySegments` 一次性写回云端（按账号打标记、幂等）。
 - **日记自带期号**：新写入的综艺进度日记存「第 3 期加更上」这样的完整文本；
@@ -248,7 +250,7 @@ React 页面与组件 (src/)
 
 ### 5.5 截图流程
 
-全局快捷键 → 主进程捕获屏幕（`getPrimaryScreenSnapshot`）→ 打开裁剪窗口（`crop:start`）→ 裁剪完成后图片以 data URL 回传渲染进程 → 上传到当前云端账号。
+全局快捷键 → 主进程捕获屏幕（`getPrimaryScreenSnapshot`）→ 打开裁剪窗口（`crop:start`）→ 裁剪完成后图片以 data URL 回传渲染进程 → 上传到当前云端账号。收到上传成功确认后才关闭裁剪窗口，失败可用原记录编号重试。
 
 ### 5.6 自动更新
 
@@ -266,12 +268,5 @@ React 页面与组件 (src/)
 | `npm run electron:build` | 构建当前系统的安装包 |
 | `npm run electron:build:win` | 构建 Windows NSIS 安装包 |
 | `npm run electron:build:win:signed` | 使用 Windows 代码签名配置构建安装包 |
-
-## 7. 版本状态
-
-- 当前版本：v2.1.2（由 package.json 驱动）
-- 架构演进：v1 为纯本地库架构（`electron/store`、`library` 模块、`.pianke` 文件）；v2 转型为云端账户 + 本地离线缓存架构，完全以云端为唯一数据源。v2 收尾时已把主进程侧的本地数据层（`modules/{movie,diary,watchRecord,watchlist,stats}`、`electron/store`、`utils/{paths,thumbnail,atomicWrite}`、`shared/schemas`、对应 IPC 通道与 `uuid`/`zod` 依赖）整体移除，主进程只保留原生能力。
-- 平台抽象层：收敛渲染进程中所有 `window.electronAPI` 直接引用；原生能力（窗口/更新/截图/TMDB/主题）统一经 `src/platform/` 访问，业务数据仍由 `cloudApi` 直连 PocketBase。
-- 综艺分段结构化：`Progress.segments` 由 `string[]` 改为 `{ period, label }[]`，期号从「从标签文本里猜」变成显式字段；旧数据在读取时升级并由 `migrateVarietySegments` 一次性写回。综艺进度日记与 Excel 导出随之统一按「第 N 期 + 分段名」展示（详见 5.4.1）。
-- v2.1.1 收尾：综艺期号改为**完全自由文本**（`renamePeriod` 不再把「5」补成「第 5 期」，输入框按真实字体测量宽度），详情页按期分组改为**按添加顺序倒序**展示、折叠时固定显示最新添加的那一期（`SegmentGroup.maxIndex`）；主进程入口改产 `dist-electron/main.cjs`（Electron 34 内嵌 Node 20 加载不了 ESM 入口）；TMDB 海报按 `w500 → w342 → w154` 逐级降级并支持单独重试；统计页概览卡改为「数值 + 变化量 + 上下文」结构（字段见 `shared/types` 的 `StatsOverview`）。
-- v2.1.2：修复统计「本月新增/月度时长」口径、综艺“添加一期”未写入云端、新建影视未保存确认、状态切到“已看完”进度不补全、综艺分段并发写入覆盖等问题；新增统一页面错误态、CI 类型检查；服务端切换 dynamic user、头像文件 protected、验证码 IP 限流与过期清理；首屏海报改为 24 张分页 + 视口懒加载 + 使用预生成 300x450 缩略图，并合并同图并发下载。
+| `node --test scripts/check-client-data.mjs` | 客户端回归测试 |
+| `node scripts/check-pocketbase.mjs <PocketBase 可执行文件路径>` | 临时空库迁移和事务检查 |

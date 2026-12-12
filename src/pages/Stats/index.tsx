@@ -1,11 +1,13 @@
+import { cloudApi } from '@/lib/cloudApi';
 import Panel from '@/components/common/Panel';
 import { useState, useEffect, useMemo } from 'react';
-import ReactECharts from 'echarts-for-react';
-import api from '@/lib/api';
-import type {
-  StatsOverview, StatsByType, StatsByGenre, StatsByCountry,
-  StatsMonthlyTrend,
-} from '@shared/types/index';
+import ReactECharts from 'echarts-for-react/esm/core';
+import * as echarts from 'echarts/core';
+import { BarChart, LineChart, PieChart } from 'echarts/charts';
+import { AriaComponent, GridComponent, LegendComponent, TooltipComponent } from 'echarts/components';
+import { LabelLayout } from 'echarts/features';
+import { CanvasRenderer } from 'echarts/renderers';
+import { useCloudSnapshot } from '@/hooks/useCloudSnapshot';
 import LoadingSkeleton from '@/components/common/LoadingSkeleton';
 import ErrorState from '@/components/common/ErrorState';
 import Header from '@/components/layout/Header';
@@ -14,6 +16,11 @@ import {
   readChartPalette, onColor, withAlpha, seriesColorByIndex, categoryColor,
   type ChartPalette,
 } from '@/lib/chartPalette';
+
+echarts.use([
+  CanvasRenderer, BarChart, LineChart, PieChart,
+  AriaComponent, GridComponent, LegendComponent, TooltipComponent, LabelLayout,
+]);
 
 function EmptyHint() {
   return <p className="text-text-muted text-xs py-6 text-center">暂无数据</p>;
@@ -156,9 +163,6 @@ function buildRankedBarOption(items: { label: string; value: number }[], theme: 
   const ranked = [...items].reverse();
   return {
     textStyle: { fontFamily: theme.fontFamily },
-    // ECharts 内置无障碍：自动生成图表描述（读屏可读）。
-    // 纹理（decal）显式关闭：ECharts 在 aria 场景下可能默认带斜纹，这里按设计反馈去掉；
-    // 系列区分改由轴标签/图例文案与数值标签承担，不是"仅靠颜色"。
     aria: { enabled: true, decal: { show: false } },
     tooltip: { trigger: 'axis' as const, axisPointer: { type: 'shadow' as const } },
     xAxis: { type: 'value' as const, show: false },
@@ -196,80 +200,68 @@ function buildRankedBarOption(items: { label: string; value: number }[], theme: 
   };
 }
 
+function pieSlice(name: string, value: number, color: string) {
+  return { name, value, itemStyle: { color }, label: { color: onColor(color) } };
+}
+
+function buildPieOption(data: ReturnType<typeof pieSlice>[], theme: ChartTheme) {
+  return {
+    textStyle: { fontFamily: theme.fontFamily },
+    aria: { enabled: true, decal: { show: false } },
+    tooltip: {
+      trigger: 'item' as const,
+      backgroundColor: theme.elevated,
+      borderColor: theme.border,
+      textStyle: { color: theme.text, fontSize: 12 },
+      formatter: '{b}: {c} 部 ({d}%)',
+    },
+    legend: {
+      bottom: 0,
+      textStyle: { color: theme.text, fontSize: 11 },
+      itemWidth: 8,
+      itemHeight: 8,
+      itemGap: 14,
+    },
+    series: [{
+      type: 'pie',
+      radius: ['52%', '78%'],
+      center: ['50%', '40%'],
+      data,
+      label: {
+        show: true,
+        position: 'inside',
+        fontSize: 10,
+        fontWeight: 600,
+        formatter: '{c}',
+      },
+      labelLine: { show: false },
+      emphasis: { scale: false },
+      itemStyle: { borderColor: 'transparent', borderWidth: 0 },
+    }],
+  };
+}
+
 export default function Stats() {
-  const [overview, setOverview] = useState<StatsOverview | null>(null);
-  const [byType, setByType] = useState<StatsByType[]>([]);
-  const [byGenre, setByGenre] = useState<StatsByGenre[]>([]);
-  const [byCountry, setByCountry] = useState<StatsByCountry[]>([]);
-  const [diaryRatingDist, setDiaryRatingDist] = useState<{ stars: number; label: string; count: number }[]>([]);
-  const [monthlyTrend, setMonthlyTrend] = useState<StatsMonthlyTrend[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [loadError, setLoadError] = useState(false);
-  const [reloadKey, setReloadKey] = useState(0);
-
-  useEffect(() => {
-    let active = true;
-    setLoading(true);
-    setLoadError(false);
-    (async () => {
-      try {
-        const dashboard = await api.stats.dashboard();
-        if (!active) return;
-        setOverview(dashboard.overview);
-        setByType(dashboard.byType);
-        setByGenre(dashboard.byGenre);
-        setByCountry(dashboard.byCountry);
-        setDiaryRatingDist(dashboard.diaryRatingDist);
-        setMonthlyTrend(dashboard.monthlyTrend);
-      } catch (err) {
-        console.error(err);
-        if (active) setLoadError(true);
-      } finally {
-        if (active) setLoading(false);
-      }
-    })();
-    return () => { active = false; };
-  }, [reloadKey]);
-
+  const { data, loading, loadError, reload } = useCloudSnapshot(cloudApi.stats.dashboard);
+  const { overview, byGenre = [], byCountry = [], byType = [], monthlyTrend = [], diaryRatingDist = [] } = data ?? {};
   const theme = useChartTheme();
-  const topGenres = byGenre;
-  const topCountries = byCountry;
 
   const genreOption = useMemo(
-    () => buildRankedBarOption(topGenres.map((g) => ({ label: g.genre, value: g.count })), theme),
-    [topGenres, theme],
+    () => buildRankedBarOption(byGenre.map((g) => ({ label: g.genre, value: g.count })), theme),
+    [byGenre, theme],
   );
 
   const countryOption = useMemo(
-    () => buildRankedBarOption(topCountries.map((c) => ({ label: c.country, value: c.count })), theme),
-    [topCountries, theme],
+    () => buildRankedBarOption(byCountry.map((c) => ({ label: c.country, value: c.count })), theme),
+    [byCountry, theme],
   );
 
-  // 月度趋势：最近 12 个月（dashboard 已补齐成定长 12 格，这里直接沿用同一份标签，
-  // 不要再自己算一遍月份，否则两处口径一旦受时区/跨月影响就会错位）
-  const trendMonths = useMemo(() => monthlyTrend.map((item) => item.month), [monthlyTrend]);
-
-  const trendCountMap = useMemo(() => {
-    const map: Record<string, number> = {};
-    for (const item of monthlyTrend) {
-      map[item.month] = item.count;
-    }
-    return map;
-  }, [monthlyTrend]);
-
-  const trendHoursMap = useMemo(() => {
-    const map: Record<string, number> = {};
-    for (const item of monthlyTrend) {
-      map[item.month] = item.hours;
-    }
-    return map;
-  }, [monthlyTrend]);
-
-  /** 顶部两张卡的迷你折线用同一份序列（与下方折线图同源，不会出现两套数） */
-  const trendValues = useMemo(() => ({
-    counts: trendMonths.map((month) => trendCountMap[month] || 0),
-    hours: trendMonths.map((month) => trendHoursMap[month] || 0),
-  }), [trendMonths, trendCountMap, trendHoursMap]);
+  // 主图和两张概览卡共享同一组按月补零的数据。
+  const trend = useMemo(() => ({
+    months: monthlyTrend.map((item) => item.month),
+    counts: monthlyTrend.map((item) => item.count),
+    hours: monthlyTrend.map((item) => item.hours),
+  }), [monthlyTrend]);
 
   /** 最爱类型卡脚注右侧：类型分布第二名（from byGenre，已按数量降序）。 */
   const genreRunnerUp = useMemo(() => {
@@ -279,18 +271,15 @@ export default function Stats() {
 
   const trendOption = useMemo(() => ({
     textStyle: { fontFamily: theme.fontFamily },
-    // ECharts 内置无障碍：自动生成图表描述（读屏可读）。
-    // 纹理（decal）显式关闭：ECharts 在 aria 场景下可能默认带斜纹，这里按设计反馈去掉；
-    // 系列区分改由轴标签/图例文案与数值标签承担，不是"仅靠颜色"。
     aria: { enabled: true, decal: { show: false } },
     tooltip: {
       trigger: 'axis' as const,
       backgroundColor: theme.elevated,
       borderColor: theme.border,
       textStyle: { color: theme.text, fontSize: 12 },
-      formatter: (params: { name: string; value: number }[]) => {
+      formatter: (params: { name: string; value: number; dataIndex: number }[]) => {
         const p = params[0];
-        const hours = trendHoursMap[p.name] || 0;
+        const hours = trend.hours[p.dataIndex] || 0;
         // 时长只在当月真有时长时才补一行，避免每格都挂一个「0h」
         return hours > 0
           ? `${p.name}<br/>观看 <b>${p.value}</b> 部 · ${hours}h`
@@ -300,7 +289,7 @@ export default function Stats() {
     grid: { left: 36, right: 20, top: 20, bottom: 28 },
     xAxis: {
       type: 'category' as const,
-      data: trendMonths,
+      data: trend.months,
       axisLine: { show: false },
       axisTick: { show: false },
       axisLabel: {
@@ -320,7 +309,7 @@ export default function Stats() {
     },
     series: [{
       type: 'line',
-      data: trendMonths.map((m) => trendCountMap[m] || 0),
+      data: trend.counts,
       smooth: false,
       symbol: 'circle',
       symbolSize: 5,
@@ -345,119 +334,25 @@ export default function Stats() {
         },
       },
     }],
-  }), [trendMonths, trendCountMap, trendHoursMap, theme]);
+  }), [trend, theme]);
 
   // 评分分布：颜色按设计方规范「按分值依次取 cat-1..cat-10」，
   // 数据本身按分值升序（2/4/6/8/10），依下标顺序取色即得到 2分→cat-1 … 10分→cat-5。
-  const ratingPieData = useMemo(() => {
-    const items = diaryRatingDist.filter((d) => d.count > 0);
-    return items.map((d, i) => {
-      const color = seriesColorByIndex(theme.palette.cat, i);
-      return {
-        // 用服务端已给的 label（如「★★★ 6分」）而不是 `'★'.repeat(stars/2)`：
-        // 图例需要把分数读出来，才看得出颜色与分值的对应关系。
-        name: d.label,
-        value: d.count,
-        itemStyle: { color },
-        // 标签前景按所在扇区底色选择（WCAG 1.4.3，由 onColor 取两种墨色中更优者）
-        label: { color: onColor(color) },
-      };
-    });
-  }, [diaryRatingDist, theme]);
+  const ratingPieData = useMemo(() => diaryRatingDist
+    .filter((item) => item.count > 0)
+    .map((item, index) => pieSlice(item.label, item.count, seriesColorByIndex(theme.palette.cat, index))),
+  [diaryRatingDist, theme]);
 
-  const ratingPieOption = useMemo(() => ({
-    textStyle: { fontFamily: theme.fontFamily },
-    // ECharts 内置无障碍：自动生成图表描述（读屏可读）。
-    // 纹理（decal）显式关闭：ECharts 在 aria 场景下可能默认带斜纹，这里按设计反馈去掉；
-    // 系列区分改由轴标签/图例文案与数值标签承担，不是"仅靠颜色"。
-    aria: { enabled: true, decal: { show: false } },
-    tooltip: {
-      trigger: 'item' as const,
-      backgroundColor: theme.elevated,
-      borderColor: theme.border,
-      textStyle: { color: theme.text, fontSize: 12 },
-      formatter: '{b}: {c} 部 ({d}%)',
-    },
-    legend: {
-      bottom: 0,
-      textStyle: { color: theme.text, fontSize: 11 },
-      itemWidth: 8,
-      itemHeight: 8,
-      itemGap: 14,
-    },
-    series: [{
-      type: 'pie',
-      radius: ['52%', '78%'],
-      center: ['50%', '40%'],
-      data: ratingPieData,
-      label: {
-        show: true,
-        position: 'inside',
-        // 前景色由每个扇区的 datum.label.color 按各自底色给出（见 ratingPieData / typePieData）；
-        // 此处不再写死 onColor('#EF7800')，那会把橙色的前景色误用到所有扇区上。
-        fontSize: 10,
-        fontWeight: 600,
-        formatter: '{c}',
-      },
-      labelLine: { show: false },
-      emphasis: { scale: false },
-      itemStyle: { borderColor: 'transparent', borderWidth: 0 },
-    }],
-  }), [ratingPieData, theme]);
+  const ratingPieOption = useMemo(() => buildPieOption(ratingPieData, theme), [ratingPieData, theme]);
 
   // 影视类型：媒体类型是并列类别（名义量），用分类色板；
   // 颜色按类型语义固定绑定，不随条数或排序漂移。
   const typePieData = useMemo(() => byType
-    .filter(t => t.count > 0)
-    .map(t => {
-      const color = categoryColor(theme.palette.cat, t.type, theme.muted);
-      return {
-        name: t.type,
-        value: t.count,
-        itemStyle: { color },
-        label: { color: onColor(color) },
-      };
-    }), [byType, theme]);
+    .filter((item) => item.count > 0)
+    .map((item) => pieSlice(item.type, item.count, categoryColor(theme.palette.cat, item.type, theme.muted))),
+  [byType, theme]);
 
-  const typePieOption = useMemo(() => ({
-    textStyle: { fontFamily: theme.fontFamily },
-    // ECharts 内置无障碍：自动生成图表描述（读屏可读）。
-    // 纹理（decal）显式关闭：ECharts 在 aria 场景下可能默认带斜纹，这里按设计反馈去掉；
-    // 系列区分改由轴标签/图例文案与数值标签承担，不是"仅靠颜色"。
-    aria: { enabled: true, decal: { show: false } },
-    tooltip: {
-      trigger: 'item' as const,
-      backgroundColor: theme.elevated,
-      borderColor: theme.border,
-      textStyle: { color: theme.text, fontSize: 12 },
-      formatter: '{b}: {c} 部 ({d}%)',
-    },
-    legend: {
-      bottom: 0,
-      textStyle: { color: theme.text, fontSize: 11 },
-      itemWidth: 8,
-      itemHeight: 8,
-      itemGap: 14,
-    },
-    series: [{
-      type: 'pie',
-      radius: ['52%', '78%'],
-      center: ['50%', '40%'],
-      data: typePieData,
-      label: {
-        show: true,
-        position: 'inside',
-        // 前景色由每个扇区的 datum.label.color 按各自底色给出（见 ratingPieData / typePieData）；
-        // 此处不再写死 onColor('#EF7800')，那会把橙色的前景色误用到所有扇区上。
-        fontSize: 10,
-        fontWeight: 600,
-        formatter: '{c}',
-      },
-      labelLine: { show: false },
-      emphasis: { scale: false },
-      itemStyle: { borderColor: 'transparent', borderWidth: 0 },
-    }],
-  }), [typePieData, theme]);
+  const typePieOption = useMemo(() => buildPieOption(typePieData, theme), [typePieData, theme]);
 
   if (loading) {
     return (
@@ -474,7 +369,7 @@ export default function Stats() {
         <Header title="数据统计" subtitle="加载失败" showAdd={false} />
         <ErrorState
           description="无法加载统计数据。请检查网络或登录状态后重试。"
-          onRetry={() => setReloadKey((key) => key + 1)}
+          onRetry={reload}
         />
       </div>
     );
@@ -496,7 +391,7 @@ export default function Stats() {
             <span className="stat-card-badge">{formatMonthCount(overview?.addedThisMonth ?? 0)}</span>
           </div>
           <div className="stat-value">{overview?.totalMovies ?? 0}</div>
-          <div className="stat-spark"><Sparkline values={trendValues.counts} /></div>
+          <div className="stat-spark"><Sparkline values={trend.counts} /></div>
           {/* 脚注只留一行状态分布：原来左侧的「近 12 个月新增 N 部」在窄卡片里会折行，
               而趋势已经由上面的迷你折线表达，重复信息删掉更清晰。 */}
           <div className="stat-foot stat-foot-single">
@@ -511,7 +406,7 @@ export default function Stats() {
             <span className="stat-card-badge">{formatMonthHours(overview?.hoursThisMonth ?? 0)}</span>
           </div>
           <div className="stat-value">{overview?.totalHours ?? 0}<span className="stat-unit">h</span></div>
-          <div className="stat-spark"><Sparkline values={trendValues.hours} /></div>
+          <div className="stat-spark"><Sparkline values={trend.hours} /></div>
           {/* 本月时长已经在右上角徽标里，脚注只留总量换算，避免同一数字出现两次 */}
           <div className="stat-foot stat-foot-single">
             <span>约 {formatDays(overview?.totalHours ?? 0)} 天</span>
@@ -568,14 +463,14 @@ export default function Stats() {
       <div className="grid grid-cols-2 gap-4 mb-4">
         <Panel className="stat-card-contained">
           <h3 className="section-title">类型分布</h3>
-          {topGenres.length === 0 ? <EmptyHint /> : (
-            <ReactECharts option={genreOption} notMerge={true} style={{ height: Math.max(topGenres.length * 42, 280) }} />
+          {byGenre.length === 0 ? <EmptyHint /> : (
+            <ReactECharts echarts={echarts} option={genreOption} notMerge={true} style={{ height: Math.max(byGenre.length * 42, 280) }} />
           )}
         </Panel>
         <Panel className="stat-card-contained">
           <h3 className="section-title">影视国家</h3>
-          {topCountries.length === 0 ? <EmptyHint /> : (
-            <ReactECharts option={countryOption} notMerge={true} style={{ height: Math.max(topCountries.length * 42, 280) }} />
+          {byCountry.length === 0 ? <EmptyHint /> : (
+            <ReactECharts echarts={echarts} option={countryOption} notMerge={true} style={{ height: Math.max(byCountry.length * 42, 280) }} />
           )}
         </Panel>
       </div>
@@ -585,10 +480,10 @@ export default function Stats() {
         <h3 className="section-title">观影趋势</h3>
         {/* monthlyTrend 现在是定长 12 格（缺月补 0），不能再用 length 判断"有没有数据"，
             否则新用户会看到一张全 0 的折线，而不是这句引导文案。 */}
-        {trendValues.counts.every((value) => value === 0) ? (
+        {trend.counts.every((value) => value === 0) ? (
           <p className="text-text-muted text-xs py-10 text-center">添加观影记录后，每月趋势将在此展示</p>
         ) : (
-          <ReactECharts option={trendOption} notMerge={true} style={{ height: 280 }} />
+          <ReactECharts echarts={echarts} option={trendOption} notMerge={true} style={{ height: 280 }} />
         )}
       </Panel>
 
@@ -599,13 +494,13 @@ export default function Stats() {
           {ratingPieData.length === 0 ? (
             <p className="text-text-muted text-xs py-10 text-center">添加评分后显示</p>
           ) : (
-            <ReactECharts option={ratingPieOption} notMerge={true} style={{ height: 250 }} />
+            <ReactECharts echarts={echarts} option={ratingPieOption} notMerge={true} style={{ height: 250 }} />
           )}
         </Panel>
         <Panel className="stat-card-contained">
           <h3 className="section-title">影视类型</h3>
           {typePieData.length === 0 ? <EmptyHint /> : (
-            <ReactECharts option={typePieOption} notMerge={true} style={{ height: 250 }} />
+            <ReactECharts echarts={echarts} option={typePieOption} notMerge={true} style={{ height: 250 }} />
           )}
         </Panel>
       </div>

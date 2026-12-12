@@ -18,12 +18,12 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { app } from 'electron';
 
-export interface ProxyEndpoint {
+interface ProxyEndpoint {
   url: string;
   appToken?: string;
 }
 
-export interface DeviceCredentials {
+interface DeviceCredentials {
   deviceId: string;
   deviceToken: string;
   /** 记录注册时使用的代理地址；换了代理要重新注册。 */
@@ -55,7 +55,7 @@ function isCredentials(value: unknown): value is DeviceCredentials {
     && typeof candidate.proxyUrl === 'string';
 }
 
-export function readDeviceCredentials(): DeviceCredentials | null {
+function readDeviceCredentials(): DeviceCredentials | null {
   if (cached !== undefined) return cached;
   try {
     const parsed = JSON.parse(fs.readFileSync(credentialsPath(), 'utf-8'));
@@ -133,7 +133,6 @@ async function register(config: ProxyEndpoint): Promise<DeviceCredentials | null
     registeredAt: new Date().toISOString(),
   };
   writeDeviceCredentials(credentials);
-  console.log(`[tmdb] 已注册设备凭据 ${credentials.deviceId}`);
   return credentials;
 }
 

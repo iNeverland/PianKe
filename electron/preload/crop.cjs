@@ -29,7 +29,7 @@ window.addEventListener('DOMContentLoaded', () => {
   // ESC 取消，Enter 确认
   document.addEventListener('keydown', (e) => {
     if (e.key === 'Escape') {
-      ipcRenderer.invoke('crop:cancel');
+      if (!saving) ipcRenderer.invoke('crop:cancel');
       return;
     }
     if (e.key === 'Enter') {
@@ -50,7 +50,7 @@ window.addEventListener('DOMContentLoaded', () => {
   function getPos(e) { return { x: e.clientX, y: e.clientY }; }
 
   document.body.addEventListener('mousedown', (e) => {
-    if (e.button !== 0) return;
+    if (saving || e.button !== 0) return;
     if (e.target.closest('#toolbar')) return;
     const p = getPos(e);
     startX = p.x; startY = p.y;
@@ -78,22 +78,33 @@ window.addEventListener('DOMContentLoaded', () => {
 
   document.body.addEventListener('mouseup', () => {
     dragging = false;
-    btnConfirm.disabled = false;
+    btnConfirm.disabled = saving;
   });
 
   function confirmCrop() {
     if (saving || !bg.src) return;
     saving = true;
     btnConfirm.disabled = true;
+    btnCancel.disabled = true;
+    const allowRetry = () => {
+      saving = false;
+      btnConfirm.disabled = false;
+      btnCancel.disabled = false;
+    };
     const img = new Image();
-    img.onload = () => {
+    img.onerror = allowRetry;
+    img.onload = async () => {
       const cropRect = rect && rect.w > 10 && rect.h > 10
         ? rect
         : { x: 0, y: 0, w: img.naturalWidth || img.width, h: img.naturalHeight || img.height };
       const c = document.createElement('canvas');
       c.width = cropRect.w; c.height = cropRect.h;
       c.getContext('2d').drawImage(img, cropRect.x, cropRect.y, cropRect.w, cropRect.h, 0, 0, cropRect.w, cropRect.h);
-      ipcRenderer.invoke('crop:save', c.toDataURL('image/png'));
+      try {
+        if (!await ipcRenderer.invoke('crop:save', c.toDataURL('image/png'))) allowRetry();
+      } catch {
+        allowRetry();
+      }
     };
     img.src = bg.src;
   }

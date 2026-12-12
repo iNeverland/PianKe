@@ -1,0 +1,33 @@
+name: 合并前检查
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run check
+      - run: npm run audit:contrast
+      - run: npm audit --audit-level=high
+      - run: node --test scripts/check-client-data.mjs
+      - name: 验证空库迁移和写入事务
+        shell: bash
+        run: |
+          tool_dir="$(mktemp -d)"
+          curl --fail --silent --show-error --location \
+            https://github.com/pocketbase/pocketbase/releases/download/v0.39.9/pocketbase_0.39.9_linux_amd64.zip \
+            --output "$tool_dir/pocketbase.zip"
+          unzip -q "$tool_dir/pocketbase.zip" -d "$tool_dir"
+          node scripts/check-pocketbase.mjs "$tool_dir/pocketbase"

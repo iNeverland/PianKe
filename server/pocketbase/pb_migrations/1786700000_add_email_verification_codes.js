@@ -12,6 +12,7 @@ migrate((app) => {
     updateRule: null,
     deleteRule: null,
     fields: [
+      { name: 'created', type: 'autodate', onCreate: true },
       { name: 'email', type: 'email', required: true, max: 254 },
       { name: 'purpose', type: 'select', required: true, values: ['register', 'change_password'], maxSelect: 1 },
       { name: 'codeHash', type: 'text', required: true, max: 128 },

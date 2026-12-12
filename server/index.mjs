@@ -161,7 +161,7 @@ const MAX_IMAGE_BYTES = 10 * 1024 * 1024;
 function clientIp(req) {
   const forwarded = TRUST_PROXY ? req.headers['x-forwarded-for'] : undefined;
   const raw = Array.isArray(forwarded) ? forwarded[0] : forwarded;
-  return (raw || req.socket.remoteAddress || 'unknown').toString().split(',')[0].trim();
+  return (raw || req.socket.remoteAddress || 'unknown').toString().split(',').at(-1).trim();
 }
 
 let lastBucketSweep = 0;

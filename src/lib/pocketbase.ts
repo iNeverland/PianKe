@@ -1,7 +1,7 @@
 import PocketBase, { type RecordModel } from 'pocketbase';
 import { getOfflineMedia, saveOfflineMedia } from './offlineCache';
 
-export const POCKETBASE_URL = 'https://pb.astara.space';
+const POCKETBASE_URL = 'https://pb.astara.space';
 
 /**
  * 所有业务数据都通过这个客户端访问。PocketBase 默认的 LocalAuthStore 会将
@@ -25,6 +25,50 @@ let avatarFileToken: { value: string; expiresAt: number } | null = null;
 let avatarFileTokenRequest: Promise<void> | null = null;
 const avatarObjectUrls = new Map<string, string>();
 const avatarCacheRequests = new Map<string, Promise<void>>();
+
+interface CloudSession { readonly ownerId: string | null }
+let cloudSession: CloudSession = { ownerId: pocketbase.authStore.record?.id || null };
+
+export function getCloudSession(): CloudSession { return cloudSession; }
+
+export function assertCloudSession(session: CloudSession): void {
+  if (cloudSession !== session) throw new Error('登录状态已变更');
+}
+
+pocketbase.authStore.onChange((_token, record) => {
+  const ownerId = record?.id || null;
+  if (ownerId === cloudSession.ownerId) return;
+  cloudSession = { ownerId };
+  avatarFileToken = null;
+  avatarFileTokenRequest = null;
+  for (const url of avatarObjectUrls.values()) URL.revokeObjectURL(url);
+  avatarObjectUrls.clear();
+  avatarCacheRequests.clear();
+});
+
+// 在 SDK 解码响应后、认证接口更新 authStore 之前，拒绝旧会话的结果。
+const responseSessions = new WeakMap<Response, CloudSession>();
+pocketbase.beforeSend = (url, options) => {
+  const session = cloudSession;
+  const send = options.fetch ?? globalThis.fetch;
+  options.fetch = async (input, init) => {
+    assertCloudSession(session);
+    try {
+      const response = await send(input, init);
+      responseSessions.set(response, session);
+      return response;
+    } catch (error) {
+      assertCloudSession(session);
+      throw error;
+    }
+  };
+  return { url, options };
+};
+pocketbase.afterSend = (response, data) => {
+  const session = responseSessions.get(response);
+  if (session) assertCloudSession(session);
+  return data;
+};
 
 function avatarCacheKey(record: RecordModel): string {
   return `avatar:${String(record.avatar || '')}`;
@@ -57,6 +101,7 @@ export function getCloudUser(): CloudUser | null {
 }
 
 export async function refreshCloudUser(): Promise<CloudUser | null> {
+  const session = getCloudSession();
   const record = pocketbase.authStore.record;
   if (!record) return null;
   const avatar = String(record.avatar || '');
@@ -64,56 +109,62 @@ export async function refreshCloudUser(): Promise<CloudUser | null> {
 
   // IndexedDB 读取通常只需毫秒级；命中后不再等待网络，令牌与云端文件在后台刷新。
   const cachedAvatar = await restoreCachedAvatar(record, avatar);
+  assertCloudSession(session);
   if (cachedAvatar) {
     void cacheAvatarFromRemote(record, avatar);
     return getCloudUser();
   }
 
   await refreshAvatarFileToken();
+  assertCloudSession(session);
   void cacheAvatarFromRemote(record, avatar);
   return getCloudUser();
 }
 
 async function restoreCachedAvatar(record: RecordModel, avatar: string): Promise<boolean> {
+  const session = getCloudSession();
   const key = `${record.id}:${avatar}`;
   if (avatarObjectUrls.has(key)) return true;
   const blob = await getOfflineMedia(record.id, avatarCacheKey(record)).catch(() => null);
+  assertCloudSession(session);
   if (!blob) return false;
   avatarObjectUrls.set(key, URL.createObjectURL(blob));
   return true;
 }
 
 async function cacheAvatarFromRemote(record: RecordModel, avatar: string): Promise<void> {
+  const session = getCloudSession();
   const key = `${record.id}:${avatar}`;
   const pending = avatarCacheRequests.get(key);
   if (pending) return pending;
   const request = (async () => {
     await refreshAvatarFileToken();
-    if (!avatarFileToken || pocketbase.authStore.record?.id !== record.id) return;
+    if (!avatarFileToken || getCloudSession() !== session || session.ownerId !== record.id) return;
     const url = pocketbase.files.getURL(record, avatar, { thumb: '160x160', token: avatarFileToken.value });
     const response = await fetch(url);
     if (!response.ok) return;
     const blob = await response.blob();
-    if (pocketbase.authStore.record?.id !== record.id) return;
+    if (getCloudSession() !== session) return;
     await saveOfflineMedia(record.id, avatarCacheKey(record), blob);
+    if (getCloudSession() !== session) return;
     const previous = avatarObjectUrls.get(key);
     if (previous) URL.revokeObjectURL(previous);
     avatarObjectUrls.set(key, URL.createObjectURL(blob));
   })().catch(() => {}).finally(() => {
-    avatarCacheRequests.delete(key);
+    if (avatarCacheRequests.get(key) === request) avatarCacheRequests.delete(key);
   });
   avatarCacheRequests.set(key, request);
   return request;
 }
 
-export function isCloudAuthenticated(): boolean {
+function isCloudAuthenticated(): boolean {
   return pocketbase.authStore.isValid && Boolean(pocketbase.authStore.record?.id);
 }
 
 function isAuthenticationFailure(error: unknown): boolean {
   if (!error || typeof error !== 'object' || !('status' in error)) return false;
   const { status } = error as { status?: unknown };
-  return status === 401 || status === 403;
+  return status === 401;
 }
 
 /**
@@ -121,17 +172,20 @@ function isAuthenticationFailure(error: unknown): boolean {
  * 没有字段详情的 400。再次 authRefresh 能区分真实的表单校验失败和失效会话。
  */
 export async function isInvalidCloudSessionAfterWriteFailure(error: unknown): Promise<boolean> {
+  const session = getCloudSession();
   if (isAuthenticationFailure(error)) {
     logoutCloud();
     return true;
   }
   if (!error || typeof error !== 'object') return false;
   const { status, message } = error as { status?: unknown; message?: unknown };
-  if (status !== 400 || !/^Failed to (create|update|delete) record\.$/.test(String(message || ''))) return false;
+  const rejectedWrite = status === 400 && /^Failed to (create|update|delete) record\.$/.test(String(message || ''));
+  if (status !== 403 && !rejectedWrite) return false;
   try {
     await pocketbase.collection('users').authRefresh();
     return false;
   } catch (refreshError) {
+    if (session !== getCloudSession()) return false;
     if (!isAuthenticationFailure(refreshError)) return false;
     logoutCloud();
     return true;
@@ -140,11 +194,12 @@ export async function isInvalidCloudSessionAfterWriteFailure(error: unknown): Pr
 
 async function validateCloudSession(): Promise<void> {
   if (!isCloudAuthenticated()) return;
+  const session = getCloudSession();
   try {
     // 仅验证本地持久化的会话。网络故障会保留离线数据；认证被服务器拒绝时才清除令牌。
     await pocketbase.collection('users').authRefresh();
   } catch (error) {
-    if (isAuthenticationFailure(error)) logoutCloud();
+    if (getCloudSession() === session && isAuthenticationFailure(error)) logoutCloud();
     throw error;
   }
 }
@@ -154,13 +209,16 @@ async function refreshAvatarFileToken(): Promise<void> {
   if (!user?.avatar) return;
   if (avatarFileToken && avatarFileToken.expiresAt > Date.now()) return;
   if (!avatarFileTokenRequest) {
-    avatarFileTokenRequest = pocketbase.files.getToken()
+    const session = getCloudSession();
+    const request = pocketbase.files.getToken()
       .then((value) => {
+        assertCloudSession(session);
         avatarFileToken = { value, expiresAt: Date.now() + 4 * 60_000 };
       })
       .finally(() => {
-        avatarFileTokenRequest = null;
+        if (avatarFileTokenRequest === request) avatarFileTokenRequest = null;
       });
+    avatarFileTokenRequest = request;
   }
   await avatarFileTokenRequest;
 }
@@ -200,11 +258,6 @@ export async function resetCloudPassword(email: string, password: string, code: 
 }
 
 export function logoutCloud(): void {
-  avatarFileToken = null;
-  avatarFileTokenRequest = null;
-  for (const url of avatarObjectUrls.values()) URL.revokeObjectURL(url);
-  avatarObjectUrls.clear();
-  avatarCacheRequests.clear();
   pocketbase.authStore.clear();
 }
 
@@ -216,6 +269,7 @@ function syncCloudUser(record: RecordModel): CloudUser {
 }
 
 export async function updateCloudProfile(data: { displayName: string; avatar?: File | null }): Promise<CloudUser> {
+  const session = getCloudSession();
   const user = getCloudUser();
   if (!user) throw new Error('登录已失效，请重新登录');
   const form = new FormData();
@@ -226,13 +280,16 @@ export async function updateCloudProfile(data: { displayName: string; avatar?: F
   try {
     record = await pocketbase.collection('users').update<RecordModel>(user.id, form);
   } catch (error) {
+    assertCloudSession(session);
     if (await isInvalidCloudSessionAfterWriteFailure(error)) {
       throw new Error('登录状态已失效，请重新登录后重试');
     }
     throw error;
   }
+  assertCloudSession(session);
   syncCloudUser(record);
   await refreshAvatarFileToken();
+  assertCloudSession(session);
   if (record.avatar) void cacheAvatarFromRemote(record, String(record.avatar));
   const updatedUser = getCloudUser();
   if (!updatedUser) throw new Error('账号资料保存后未能同步');

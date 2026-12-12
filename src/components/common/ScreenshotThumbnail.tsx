@@ -1,45 +1,26 @@
-import { useEffect, useRef, useState } from 'react';
-import api from '@/lib/api';
+import { cloudApi } from '@/lib/cloudApi';
+import { useEffect, useState } from 'react';
+import { useInView } from '@/hooks/useInView';
 import AppIcon from './AppIcon';
 
 interface Props {
-  movieId: string;
   filename: string;
   alt: string;
   className?: string;
 }
 
 /** 仅在即将进入可视区域时获取单张截图缩略图。 */
-export default function ScreenshotThumbnail({ movieId, filename, alt, className }: Props) {
-  const containerRef = useRef<HTMLDivElement>(null);
-  const [shouldLoad, setShouldLoad] = useState(false);
+export default function ScreenshotThumbnail({ filename, alt, className }: Props) {
+  const { ref, inView } = useInView<HTMLDivElement>('160px');
   const [src, setSrc] = useState<string | null>(null);
   const [failed, setFailed] = useState(false);
 
   useEffect(() => {
-    const element = containerRef.current;
-    if (!element) return;
-
-    if (!('IntersectionObserver' in window)) {
-      setShouldLoad(true);
-      return;
-    }
-
-    const observer = new IntersectionObserver(([entry]) => {
-      if (!entry.isIntersecting) return;
-      setShouldLoad(true);
-      observer.disconnect();
-    }, { rootMargin: '160px' });
-    observer.observe(element);
-    return () => observer.disconnect();
-  }, []);
-
-  useEffect(() => {
-    if (!shouldLoad) return;
+    if (!inView) return;
     let active = true;
     setSrc(null);
     setFailed(false);
-    api.movie.getScreenshotThumbnail(movieId, filename)
+    cloudApi.movie.getScreenshotThumbnail(filename)
       .then((url) => {
         if (!active) return;
         setSrc(url);
@@ -49,10 +30,10 @@ export default function ScreenshotThumbnail({ movieId, filename, alt, className 
         if (active) setFailed(true);
       });
     return () => { active = false; };
-  }, [filename, movieId, shouldLoad]);
+  }, [filename, inView]);
 
   return (
-    <div ref={containerRef} className="w-full h-full flex items-center justify-center text-text-muted">
+    <div ref={ref} className="w-full h-full flex items-center justify-center text-text-muted">
       {src ? (
         <img src={src} alt={alt} className={className} loading="lazy" decoding="async" onError={() => {
           setSrc(null);

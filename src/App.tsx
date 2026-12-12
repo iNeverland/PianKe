@@ -6,10 +6,9 @@ import Toast from './components/common/Toast';
 import UpdateDialog from './components/common/UpdateDialog';
 import { getShortcutConfig, toAccelerator } from './hooks/useScreenshotShortcut';
 import CloudAuth from './pages/CloudAuth';
-import { getCloudUser, subscribeCloudAuth, type CloudUser } from './lib/pocketbase';
-import { hydrateOfflineCloudCache, POSTER_CARD_THUMB_SIZE } from './lib/cloudApi';
+import { getCloudUser, subscribeCloudAuth } from './lib/pocketbase';
+import { cloudApi, hydrateOfflineCloudCache, POSTER_CARD_THUMB_SIZE } from './lib/cloudApi';
 import { getOfflineMedia } from './lib/offlineCache';
-import api from './lib/api';
 import { platform } from '@/platform';
 import type { MovieSummary, ScreenshotMoviePickerItem } from '@shared/types/index';
 
@@ -55,7 +54,7 @@ async function getPickerPosterDataUrl(movie: MovieSummary): Promise<string | und
   }
 
   // 本地缓存尚未预热时才请求云端，并转成可跨 Electron 窗口显示的 data URL。
-  const url = await api.movie.getPosterCardUrl(movie.id).catch(() => null);
+  const url = await cloudApi.movie.getPosterCardUrl(movie.id).catch(() => null);
   if (!url) return undefined;
   if (url.startsWith('data:')) return url;
   const blob = await fetch(url).then((response) => response.ok ? response.blob() : null).catch(() => null);
@@ -75,20 +74,11 @@ async function toScreenshotPickerMovies(movies: MovieSummary[]): Promise<Screens
 }
 
 export default function App() {
-  const [cloudUser, setCloudUser] = useState<CloudUser | null>(getCloudUser);
-  const [libraryLoaded, setLibraryLoaded] = useState(isPhotoWallPreview || Boolean(getCloudUser()));
-  const [libraryName, setLibraryName] = useState<string>(() => getCloudUser()?.displayName || getCloudUser()?.email || '我的云端影院');
-  const [checking, setChecking] = useState(() => !isPhotoWallPreview && !getCloudUser());
+  const [ownerId, setOwnerId] = useState(() => getCloudUser()?.id);
+  const showApp = Boolean(ownerId) || isPhotoWallPreview;
 
-  // 云端为唯一权威数据源；认证状态变化会自动切换到登录页或主应用。
-  useEffect(() => subscribeCloudAuth((user) => {
-    setCloudUser(user);
-    setLibraryLoaded(isPhotoWallPreview || Boolean(user));
-    setLibraryName(user?.displayName || user?.email || '我的云端影院');
-    setChecking(false);
-  }), []);
+  useEffect(() => subscribeCloudAuth((user) => setOwnerId(user?.id)), []);
 
-  const ownerId = cloudUser?.id;
   useEffect(() => {
     if (ownerId) void hydrateOfflineCloudCache();
   }, [ownerId]);
@@ -108,7 +98,7 @@ export default function App() {
 
   // 注册截图全局快捷键到主进程
   useEffect(() => {
-    if (!libraryLoaded) return;
+    if (!showApp) return;
 
     const config = getShortcutConfig();
     const accelerator = toAccelerator(config);
@@ -120,11 +110,14 @@ export default function App() {
       // 主进程抛异常（非法组合键等）也要吞掉：这里没有 catch 会变成未处理的 Promise 拒绝
       console.warn('[screenshot] shortcut registration error:', err);
     });
-  }, [libraryLoaded]);
+    return () => {
+      void platform.unregisterShortcut().catch((err) => console.warn('[screenshot] shortcut cleanup failed:', err));
+    };
+  }, [showApp]);
 
   // 全局键盘快捷键
   useEffect(() => {
-    if (!libraryLoaded) return;
+    if (!showApp) return;
 
     /** 应用是否停留在首页（只有首页有搜索框）。HashRouter 下首页是 #/ 。 */
     const isHomeRoute = () => {
@@ -154,13 +147,13 @@ export default function App() {
 
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [libraryLoaded]);
+  }, [showApp]);
 
   // 监听主进程截图触发事件
   useEffect(() => {
-    if (!libraryLoaded) return;
+    if (!showApp) return;
 
-    const unsub = platform.onScreenshotTrigger(() => {
+    return platform.onScreenshotTrigger(() => {
       const hash = window.location.hash;
       const match = hash.match(/^#\/movie\/(.+)$/);
       if (match) {
@@ -175,7 +168,7 @@ export default function App() {
               return;
             }
             // 选择器使用当前数据源，并将海报转为独立窗口也可显示的 data URL。
-            return api.movie.list()
+            return cloudApi.movie.list()
               .then(toScreenshotPickerMovies)
               .then((movies) => platform.startCrop(null, dataUrl, movies));
           })
@@ -184,44 +177,20 @@ export default function App() {
           });
       }
     });
-
-    return () => { unsub?.(); };
-  }, [libraryLoaded]);
+  }, [showApp]);
 
   // 裁剪完成后保存截图到所选影片（无论当前在哪个页面都要生效，不依赖详情页挂载）。
   // 保存动作统一放在 App 级监听，页面只通过 screenshot:saved 事件刷新自己的截图列表。
   useEffect(() => {
-    if (!libraryLoaded) return;
+    if (!showApp) return;
 
-    const unsub = platform.onScreenshotCropped((movieId, dataUrl) => {
-      void api.movie.addScreenshot(movieId, dataUrl, '.png')
-        .then((screenshot) => {
-          window.dispatchEvent(new CustomEvent('screenshot:saved', { detail: { movieId, screenshot } }));
-          platform.showScreenToast('截图已保存');
-        })
-        .catch((err: any) => platform.showScreenToast(err?.message || '截图保存失败'));
+    return platform.onScreenshotCropped(async (movieId, dataUrl, recordId) => {
+      const screenshot = await cloudApi.movie.addScreenshot(movieId, dataUrl, recordId);
+      window.dispatchEvent(new CustomEvent('screenshot:saved', { detail: { movieId, screenshot } }));
     });
+  }, [showApp]);
 
-    return () => { unsub?.(); };
-  }, [libraryLoaded]);
-
-  if (checking) {
-    return (
-      <div className="h-screen flex flex-col items-center justify-center bg-bg-deep">
-        <div className="w-10 h-10 mb-5">
-          <svg viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg">
-            <rect width="64" height="64" rx="16" fill="#d4a853" fillOpacity="0.12"/>
-            <path d="M20 16L20 48L28 48L28 34L36 48L46 48L36 30L44 16L34 16L28 28L28 16L20 16Z" fill="#d4a853"/>
-          </svg>
-        </div>
-        <div className="text-text-primary text-lg font-semibold tracking-widest mb-1">片刻</div>
-        <div className="text-text-muted text-xs tracking-widest mb-6">PIANKE</div>
-        <div className="w-5 h-5 border-2 border-border-deep border-t-accent rounded-full animate-spin" />
-      </div>
-    );
-  }
-
-  if (!libraryLoaded || (!cloudUser && !isPhotoWallPreview)) {
+  if (!showApp) {
     return (
       <>
         <TitleBar />
@@ -233,7 +202,7 @@ export default function App() {
   return (
     <HashRouter>
       <Routes>
-        <Route element={<AppShell libraryName={libraryName} />}>
+        <Route element={<AppShell key={ownerId ?? 'preview'} />}>
           <Route path="/" element={<Suspense fallback={<PageLoader />}><Home /></Suspense>} />
           <Route path="/watching" element={<Suspense fallback={<PageLoader />}><Watching /></Suspense>} />
           <Route path="/movie/new" element={<Suspense fallback={<PageLoader />}><MovieForm /></Suspense>} />

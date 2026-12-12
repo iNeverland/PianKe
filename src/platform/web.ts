@@ -1,9 +1,9 @@
-import type { Platform, ThemeMode } from './types';
+import type { Platform } from './types';
 
 /**
  * 浏览器预览兜底实现（非 Electron 环境）。
  *
- * 桌面端正式运行在 Electron 中，实际使用的是 electronPlatform；这个实现只用于
+ * 桌面端正式运行在 Electron 中，实际使用 preload 提供的原生接口；这个实现只用于
  * `vite preview` 或浏览器直接打开构建产物时，保证页面可以渲染、不因缺少原生桥接崩溃。
  * 桌面专属能力（窗口、自动更新、截图、TMDB）在这里以占位实现返回。
  */
@@ -16,7 +16,7 @@ export const webPlatform: Platform = {
   name: 'web',
   platform: 'web',
 
-  setTheme: async (_mode: ThemeMode) => {},
+  setTheme: async () => {},
 
   window: {
     minimize: async () => {},

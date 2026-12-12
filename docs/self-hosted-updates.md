@@ -71,6 +71,8 @@ ssh-keyscan -H updates.example.com
 
 ## 发布
 
+本次升级请先备份 PocketBase 数据，同步 `server/pocketbase/pb_migrations` 和完整的 `server/pocketbase/pb_hooks`（含 `lib` 子目录），重启服务并确认迁移成功。新版客户端通过 `POST /api/pianke/movies/{id}/finish` 一次保存观看状态和记录。安装包工作流不会部署这些服务端文件。
+
 将 `package.json` 的版本号升级后，提交并推送新的版本标签：
 
 ```bash
@@ -80,7 +82,7 @@ git push origin v1.3.0
 
 工作流会上传 Windows 的 `latest.yml`、安装包和 `.blockmap`，以及 macOS 的 `latest-mac.yml`、`.zip` 与 `.dmg`。安装包和差分文件先上传，最后才发布 `latest*.yml`，因此客户端不会提前发现一个尚未完整上传的版本。
 
-更新服务器的目录会通过 `rsync --delete` 自动清理为**当前版本的安装包与差分文件**，再保留 `latest.yml`、`latest-mac.yml`；它不会影响 GitHub。每个版本的完整安装包也会同时创建为 GitHub Release 附件，供需要历史版本的用户下载。
+发布会保留旧版本的安装包和差分文件，以便已经取得旧清单的客户端完成下载。更新服务器的历史文件可按保留期另行清理。每个版本的完整安装包也会上传到 GitHub Release。
 
 发布完成后确认以下地址可匿名访问：
 

@@ -1,9 +1,9 @@
+import { cloudApi } from '@/lib/cloudApi';
 import ActionButton from '@/components/common/ActionButton';
 import Panel from '@/components/common/Panel';
 import { Input } from '@arco-design/web-react';
 import { useState, useEffect, useMemo, useRef, useCallback } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
-import api from '@/lib/api';
 import { platform } from '@/platform';
 import { getPeriodInputWidth, getSegmentInputWidth } from '@/lib/segmentInput';
 import { countWatched, groupSegments, nextPeriodSegment, parseSegmentText, renamePeriod, type SegmentGroup } from '@/lib/segmentGroups';
@@ -147,7 +147,7 @@ export default function MovieDetail() {
         if (!file) continue;
         // 直传 File：不再走 base64（省掉两份额外副本）
         try {
-          const screenshot = await api.movie.addScreenshotFile(id, file);
+          const screenshot = await cloudApi.movie.addScreenshot(id, file);
           appendScreenshot(screenshot);
         } catch (err: any) {
           showErrorToast(err.message || '上传失败');
@@ -226,12 +226,12 @@ export default function MovieDetail() {
     try {
       // 首屏只依赖影片本身；日记、追剧记录和截图在下方独立补齐，避免其中一项
       // 网络慢或失败时让整个详情页持续骨架屏。
-      const movieData = await api.movie.getById(id);
+      const movieData = await cloudApi.movie.getById(id);
       if (!isActive()) return;
       setMovie(movieData);
       // 加载海报
       if (movieData.posterPath) {
-        void api.movie.getPosterUrl(id, true).then((url) => {
+        void cloudApi.movie.getPosterUrl(id, true).then((url) => {
           if (isActive()) setPosterUrl(url);
         }).catch(() => {});
       } else {
@@ -241,13 +241,13 @@ export default function MovieDetail() {
         setProgressForm({ episode: movieData.progress.episode });
       }
 
-      void api.diary.getByMovie(id).then((diaries) => {
+      void cloudApi.diary.getByMovie(id).then((diaries) => {
         if (isActive()) setDiaryEntries(diaries);
       }).catch(() => {});
-      void api.watchRecord.getByMovie(id).then((records) => {
+      void cloudApi.watchRecord.getByMovie(id).then((records) => {
         if (isActive()) setEntries(records);
       }).catch(() => {});
-      void api.movie.listScreenshots(id).then((shots) => {
+      void cloudApi.movie.listScreenshots(id).then((shots) => {
         if (isActive()) setScreenshots(shots);
       }).catch(() => {});
     } catch (err: any) {
@@ -261,7 +261,7 @@ export default function MovieDetail() {
   async function refreshDiary() {
     if (!id) return;
     try {
-      setDiaryEntries(await api.diary.getByMovie(id));
+      setDiaryEntries(await cloudApi.diary.getByMovie(id));
     } catch {
       // 日记刷新失败不影响刚刚保存的影视状态或进度。
     }
@@ -271,7 +271,7 @@ export default function MovieDetail() {
     if (!id) return;
     setShowDeleteConfirm(false);
     try {
-      await api.movie.delete(id);
+      await cloudApi.movie.delete(id);
       showToast('已删除');
       navigate('/');
     } catch (err: any) {
@@ -282,7 +282,7 @@ export default function MovieDetail() {
   async function handleAddDiary() {
     if (!id) return;
     try {
-      const entry = await api.watchRecord.add(id, { ...diaryForm, watchTime: diaryForm.watchTime || getLocalTimeStr() });
+      const entry = await cloudApi.watchRecord.add(id, { ...diaryForm, watchTime: diaryForm.watchTime || getLocalTimeStr() });
       setEntries((prev) => [entry, ...prev]);
       setShowAddDiary(false);
       setDiaryForm({ watchDate: getLocalDateStr(), watchTime: getLocalTimeStr(), rating: 0, review: '' });
@@ -295,7 +295,7 @@ export default function MovieDetail() {
   async function handleUpdateDiary() {
     if (!id || !editingEntryId) return;
     try {
-      const updated = await api.watchRecord.update(id, editingEntryId, { ...diaryForm, watchTime: diaryForm.watchTime || getLocalTimeStr() });
+      const updated = await cloudApi.watchRecord.update(editingEntryId, { ...diaryForm, watchTime: diaryForm.watchTime || getLocalTimeStr() });
       setEntries((prev) => prev.map((e) => (e.id === editingEntryId ? updated : e)));
       setShowAddDiary(false);
       setEditingEntryId(null);
@@ -313,11 +313,11 @@ export default function MovieDetail() {
       // 乐观更新：先从 UI 移除
       setEntries((prev) => prev.filter((e) => e.id !== entryId));
       setDeletingEntryId(null);
-      await api.watchRecord.delete(id, entryId);
+      await cloudApi.watchRecord.delete(entryId);
       showToastWithAction('追剧记录已删除', '撤销', async () => {
         try {
           if (entryToDelete) {
-            const restored = await api.watchRecord.add(id, {
+            const restored = await cloudApi.watchRecord.add(id, {
               watchDate: entryToDelete.watchDate,
               watchTime: entryToDelete.watchTime,
               rating: entryToDelete.rating,
@@ -340,7 +340,7 @@ export default function MovieDetail() {
     try {
       setDiaryEntries((prev) => prev.filter((entry) => entry.id !== entryId));
       setDeletingDiaryEntryId(null);
-      await api.diary.delete(id, entryId);
+      await cloudApi.diary.delete(entryId);
       showToast('观影日记已删除');
     } catch (err: any) {
       if (entryToDelete) setDiaryEntries((prev) => [...prev, entryToDelete]);
@@ -363,7 +363,7 @@ export default function MovieDetail() {
     setShowProgress(false);
     try {
       // 先持久化进度，再弹出「看完了？」弹窗；取消弹窗不会丢失已到达最后一集的进度。
-      const updated = await api.movie.updateProgress(id, targetEpisode);
+      const updated = await cloudApi.movie.updateProgress(id, targetEpisode);
       setMovie(updated);
       setProgressForm({ episode: updated.progress?.episode ?? targetEpisode });
       void refreshDiary();
@@ -390,7 +390,7 @@ export default function MovieDetail() {
     setProgressForm({ episode: nextEp });
     setUpdatingProgress(true);
     try {
-      const updated = await api.movie.updateProgress(id, nextEp);
+      const updated = await cloudApi.movie.updateProgress(id, nextEp);
       setMovie(updated);
       void refreshDiary();
       if (reachingLast) {
@@ -411,10 +411,12 @@ export default function MovieDetail() {
   async function handleFinishWatching(data: FinishWatchingData) {
     if (!id) return;
     try {
-      await api.watchlist.markAsWatched(id, {
+      await cloudApi.watchlist.markAsWatched(id, {
         watchDate: getLocalDateStr(),
         rating: data.rating,
         review: data.review,
+        saveRecord: data.saveRecord,
+        recordId: data.recordId,
       });
       setShowFinishWatching(false);
       await loadMovie();
@@ -429,7 +431,7 @@ export default function MovieDetail() {
     try {
       // 只发送 status：进度补全与状态日记统一由 cloudApi.movie.update 处理，
       // 避免把整份 movie 快照回写造成其它并发修改丢失。
-      const updated = await api.movie.update(id, { status });
+      const updated = await cloudApi.movie.update(id, { status });
       setMovie(updated);
       void refreshDiary();
       showToast(`状态已更新为「${status}」`);
@@ -465,7 +467,7 @@ export default function MovieDetail() {
     // （render-process-gone 后自动 reload，未保存的表单输入会丢）。
     const upload = async (file: File) => {
       try {
-        const screenshot = await api.movie.addScreenshotFile(id, file);
+        const screenshot = await cloudApi.movie.addScreenshot(id, file);
         appendScreenshot(screenshot);
       } catch {
         failures++;
@@ -487,7 +489,7 @@ export default function MovieDetail() {
   async function handleDeleteScreenshot(filename: string) {
     if (!id) return;
     try {
-      await api.movie.deleteScreenshot(id, filename);
+      await cloudApi.movie.deleteScreenshot(id, filename);
       setScreenshots((previous) => previous.filter((shot) => shot.filename !== filename));
       // 清理编辑状态
       if (editingTimestampFile === filename) setEditingTimestampFile(null);
@@ -520,7 +522,7 @@ export default function MovieDetail() {
         minutes: parseValue(timestampForm.minutes, 0, 59, '分钟'),
         seconds: parseValue(timestampForm.seconds, 0, 59, '秒数'),
       };
-      const updated = await api.movie.updateScreenshotInfo(id, filename, info);
+      const updated = await cloudApi.movie.updateScreenshotInfo(id, filename, info);
       setScreenshots((previous) => previous.map((shot) => shot.filename === filename ? updated : shot));
       setEditingTimestampFile(null);
     } catch (err: any) {
@@ -783,7 +785,6 @@ export default function MovieDetail() {
                   className="absolute inset-0 w-full h-full p-0 border-none bg-transparent cursor-pointer"
                 >
                   <ScreenshotThumbnail
-                    movieId={id!}
                     filename={shot.filename}
                     alt=""
                     className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-105"
@@ -942,7 +943,6 @@ export default function MovieDetail() {
 
           {/* 大图（懒加载原图） */}
           <ScreenshotImage
-            movieId={id!}
             filename={screenshots[lightboxIndex].filename}
           />
         </div>
@@ -970,7 +970,7 @@ export default function MovieDetail() {
               try {
                 // 只提交 progress：不要 spread 整个 movie 快照，否则会用旧数据
                 // 覆盖其它字段（例如并发修改的状态、海报等）。
-                const updated = await api.movie.update(id!, {
+                const updated = await cloudApi.movie.update(id!, {
                   progress: {
                     episode: newSegs.filter((segment) => segment.label.trim()).length,
                     totalEpisodes: newSegs.length,
@@ -984,7 +984,7 @@ export default function MovieDetail() {
               } catch (err) {
                 if (requestId !== segmentsWriteSeq.current) return;
                 // 失败时以服务端最后一次确认的状态为准；取不到再退回本地旧值。
-                const latest = await api.movie.getById(id!).catch(() => null);
+                const latest = await cloudApi.movie.getById(id!).catch(() => null);
                 if (latest) setMovie(latest);
                 else setLocalSegs(confirmed);
                 showErrorToast((err as Error).message || '进度保存失败，请重试');

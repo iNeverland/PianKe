@@ -21,7 +21,7 @@ export function GridSkeleton({ count = 12 }: { count?: number }) {
       <span className="sr-only">加载中…</span>
       {Array.from({ length: count }).map((_, i) => (
         <div key={i}>
-          <div className="aspect-[2/3] rounded-[var(--radius)] bg-bg-elevated" />
+          <div className="movie-poster" />
           <div className="mt-2.5 h-4 rounded bg-bg-elevated w-3/4" />
           <div className="mt-1.5 h-3 rounded bg-bg-elevated w-1/2" />
         </div>

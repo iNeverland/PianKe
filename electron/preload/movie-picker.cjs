@@ -27,7 +27,25 @@ window.addEventListener('DOMContentLoaded', () => {
 
   let allMovies = [];
   let filteredMovies = [];
-  let renderToken = 0;
+  let saving = false;
+
+  async function selectMovie(movieId) {
+    if (saving) return;
+    saving = true;
+    setSavingControls(true);
+    try {
+      await ipcRenderer.invoke('screenshot:movie-picker-select', movieId);
+    } finally {
+      saving = false;
+      setSavingControls(false);
+    }
+  }
+
+  function setSavingControls(disabled) {
+    search.disabled = disabled;
+    cancelBtn.disabled = disabled;
+    list.querySelectorAll('button').forEach((button) => { button.disabled = disabled; });
+  }
 
   function updateArrows() {
     const canScroll = list.scrollWidth > list.clientWidth + 1;
@@ -38,7 +56,6 @@ window.addEventListener('DOMContentLoaded', () => {
   function renderList(movies) {
     list.innerHTML = '';
     list.className = 'list';
-    const token = ++renderToken;
 
     if (!movies.length) {
       list.className = 'empty';
@@ -57,7 +74,7 @@ window.addEventListener('DOMContentLoaded', () => {
         '<div class="meta"></div>';
       btn.querySelector('.name').textContent = movie.title;
       btn.querySelector('.meta').textContent = [movie.year, movie.mediaType].filter(Boolean).join(' · ');
-      btn.addEventListener('click', () => ipcRenderer.invoke('screenshot:movie-picker-select', movie.id));
+      btn.addEventListener('click', () => void selectMovie(movie.id).catch(() => {}));
       list.appendChild(btn);
 
       if (movie.posterDataUrl) {
@@ -92,7 +109,7 @@ window.addEventListener('DOMContentLoaded', () => {
     applyFilter();
   }
 
-  const cancel = () => ipcRenderer.invoke('screenshot:movie-picker-cancel');
+  const cancel = () => { if (!saving) void ipcRenderer.invoke('screenshot:movie-picker-cancel'); };
 
   pickerReady = true;
   pickerRender = render;
@@ -112,7 +129,7 @@ window.addEventListener('DOMContentLoaded', () => {
     }
     if (event.key === 'Enter' && filteredMovies.length === 1) {
       event.preventDefault();
-      ipcRenderer.invoke('screenshot:movie-picker-select', filteredMovies[0].id);
+      void selectMovie(filteredMovies[0].id).catch(() => {});
     }
   });
 

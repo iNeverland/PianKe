@@ -1,8 +1,8 @@
+import { cloudApi } from '@/lib/cloudApi';
 import ActionButton from '@/components/common/ActionButton';
 import Panel from '@/components/common/Panel';
 import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
-import api from '@/lib/api';
 import type { MovieSummary } from '@shared/types/index';
 import { getLocalDateStr } from '@shared/utils/date';
 import EmptyState from '@/components/common/EmptyState';
@@ -25,7 +25,7 @@ export default function Watchlist() {
     setLoading(true);
     setLoadError(false);
     try {
-      const data = await api.watchlist.list();
+      const data = await cloudApi.watchlist.list();
       setMovies(data);
     } catch (err) {
       console.error(err);
@@ -37,7 +37,7 @@ export default function Watchlist() {
 
   async function handleMarkAsWatching(movie: MovieSummary) {
     try {
-      await api.watchlist.markAsWatching(movie.id);
+      await cloudApi.watchlist.markAsWatching(movie.id);
       showToast(`「${movie.title}」已标记为追剧中`);
       loadWatchlist();
     } catch (err: any) {
@@ -48,7 +48,7 @@ export default function Watchlist() {
   async function handleMarkAsWatched(movie: MovieSummary) {
     const date = getLocalDateStr();
     try {
-      await api.watchlist.markAsWatched(movie.id, { watchDate: date, rating: 0, review: '' });
+      await cloudApi.watchlist.markAsWatched(movie.id, { watchDate: date, rating: 0, review: '' });
       showToast(`「${movie.title}」已标记为已看完`);
       loadWatchlist();
     } catch (err: any) {
@@ -60,9 +60,9 @@ export default function Watchlist() {
     try {
       const isPinned = movie.tags.includes('置顶');
       if (isPinned) {
-        await api.movie.removeTag(movie.id, '置顶');
+        await cloudApi.movie.removeTag(movie.id, '置顶');
       } else {
-        await api.movie.addTag(movie.id, '置顶');
+        await cloudApi.movie.addTag(movie.id, '置顶');
       }
       loadWatchlist();
     } catch (err: any) {
