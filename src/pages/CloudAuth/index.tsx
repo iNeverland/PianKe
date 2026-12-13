@@ -1,3 +1,4 @@
+import { feedbackMessage } from '@/lib/feedback';
 import ActionButton from '@/components/common/ActionButton';
 import Panel from '@/components/common/Panel';
 import { Input } from '@arco-design/web-react';
@@ -18,6 +19,7 @@ export default function CloudAuth() {
   const [sendingCode, setSendingCode] = useState(false);
   const [codeCooldown, setCodeCooldown] = useState(0);
   const [submitting, setSubmitting] = useState(false);
+  const [notice, setNotice] = useState('');
   const [error, setError] = useState('');
   const isRegistering = mode === 'register';
   const isResetting = mode === 'reset';
@@ -28,9 +30,12 @@ export default function CloudAuth() {
     return () => window.clearTimeout(timer);
   }, [codeCooldown]);
 
+  useEffect(() => { setNotice(''); }, [mode, email]);
+
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (submitting) return;
+    setNotice('');
     setError('');
     if (password.length < 8) {
       setError('密码至少需要 8 位');
@@ -52,7 +57,7 @@ export default function CloudAuth() {
       }
     } catch (err: any) {
       const message = err?.response?.message || err?.message || '操作失败，请稍后重试';
-      setError(message === 'Failed to authenticate.' ? '邮箱或密码错误' : message);
+      setError(feedbackMessage(message));
     } finally {
       setSubmitting(false);
     }
@@ -62,14 +67,15 @@ export default function CloudAuth() {
     if (sendingCode || codeCooldown > 0) return;
     if (!email.trim()) { setError('请先输入邮箱'); return; }
     setSendingCode(true);
+    setNotice('');
     setError('');
     try {
       if (isResetting) await requestPasswordResetCode(email);
       else await requestRegisterCode(email);
       setCodeCooldown(30);
-      setError(isResetting ? '如该邮箱已注册，验证码已发送，请查收邮箱' : '验证码已发送，请查收邮箱');
+      setNotice(isResetting ? '如该邮箱已注册，验证码已发送，请查收邮箱' : '验证码已发送，请查收邮箱');
     } catch (err: any) {
-      setError(err?.response?.message || err?.message || '验证码发送失败，请稍后重试');
+      setError(feedbackMessage(err?.response?.message || err?.message || '验证码发送失败，请稍后重试'));
     } finally {
       setSendingCode(false);
     }
@@ -80,10 +86,10 @@ export default function CloudAuth() {
       <Panel className="welcome-content">
         <div className="welcome-logo"><img src={appLogo} alt="PianKe" /></div>
         <h1 className="welcome-title">PianKe</h1>
-        <p className="welcome-subtitle">登录后，你的影视记录将安全同步到私人云端</p>
+        <p className="welcome-subtitle">{isRegistering ? '创建账号，开始记录观影时光' : isResetting ? '通过邮箱验证码重置登录密码' : '登录后，你的影视记录将安全同步到私人云端'}</p>
         <form className="w-full max-w-[360px] mt-8 space-y-3" onSubmit={submit}>
           {isRegistering && (
-            <Input className="form-input w-full" value={displayName} onChange={value => setDisplayName(value)} placeholder="昵称（可选）" autoComplete="name" />
+            <Input className="form-input w-full" value={displayName} onChange={value => setDisplayName(value)} aria-label="昵称" placeholder="昵称（可选）" autoComplete="name" />
           )}
           <Input className="form-input w-full" type="email" value={email} onChange={value => setEmail(value)} placeholder="邮箱" autoComplete="email" required autoFocus
             aria-invalid={Boolean(error)} aria-describedby={error ? 'auth-error' : undefined} aria-label="邮箱" />
@@ -98,6 +104,7 @@ export default function CloudAuth() {
           {isResetting && (
             <PasswordInput value={passwordConfirm} onChange={setPasswordConfirm} placeholder="确认新密码" autoComplete="new-password" required minLength={8} className="w-full" />
           )}
+          {notice && <p role="status" className="auth-notice">{notice}</p>}
           {error && <p id="auth-error" role="alert" className="text-xs text-red text-left px-1">{error}</p>}
           <ActionButton className="btn btn-primary w-full" type="submit" disabled={submitting}>
             {submitting ? '请稍候…' : isRegistering ? '创建账号并进入' : isResetting ? '重置密码并登录' : '登录并进入'}

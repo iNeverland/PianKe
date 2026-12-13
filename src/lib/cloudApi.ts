@@ -4,11 +4,11 @@ import type {
   ScreenshotInfo, WatchRecord, WatchStatus,
 } from '@shared/types/index';
 import { getLocalDateStr, getLocalTimeStr } from '@shared/utils/date';
-import { buildDashboard } from './dashboard';
 import {
   buildDiaryTimeline, dedupeDiaryByWindow, DIARY_MERGE_WINDOW_MS, formatDiaryReviews,
   parseDiaryTimestamp, sortByMomentDesc,
 } from './diary';
+import { buildDashboard } from './dashboard';
 import { exportExcel } from './exportExcel';
 import { prepareScreenshot, resizeImageSourceToJpeg } from './imageUpload';
 import { assertCloudSession, getCloudSession, getCloudUser, isInvalidCloudSessionAfterWriteFailure, pocketbase } from './pocketbase';
@@ -1234,6 +1234,11 @@ async function exportCloudMoviesToExcel() {
   );
 }
 
+async function getStatsSource(refresh = false) {
+  const { movies, diaries, watchRecords } = await loadSnapshot(refresh);
+  return { movies: movies.map(toMetadata), diaries: groupByMovie(diaries, toDiary), records: groupByMovie(watchRecords, toWatchRecord) };
+}
+
 export const cloudApi = {
   library: {
     getSummary: summaries,
@@ -1466,9 +1471,10 @@ export const cloudApi = {
     },
   },
   stats: {
+    source: getStatsSource,
     dashboard: async (refresh = false) => {
-      const { movies, diaries, watchRecords } = await loadSnapshot(refresh);
-      return buildDashboard(movies.map(toMetadata), groupByMovie(diaries, toDiary), groupByMovie(watchRecords, toWatchRecord));
+      const { movies, diaries, records } = await getStatsSource(refresh);
+      return buildDashboard(movies, diaries, records);
     },
   },
 };

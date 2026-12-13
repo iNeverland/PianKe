@@ -64,6 +64,21 @@ test('session changes discard queued responses and preserve the new session', as
   assert.equal(getCloudSession().ownerId, 'next');
 });
 
+test('ratings count repeat views separately from distinct films and exclude unrated entries', async () => {
+  const { buildDashboard } = await import(await sourceModule('src/lib/dashboard.ts'));
+  const movie = id => ({ id, mediaType: '电影', status: '已看完', genre: [], country: '', runtime: 90 });
+  const record = rating => ({ watchDate: '2026-12-03', rating });
+  const data = buildDashboard([movie('a'), movie('b')], new Map(), new Map([
+    ['a', [record(8), record(10)]],
+    ['b', [record(0)]],
+  ]));
+  assert.equal(data.overview.ratedMovies, 1);
+  assert.equal(data.overview.ratedCount, 2);
+  assert.equal(data.overview.avgPersonalRating, 9);
+  assert.equal(data.overview.totalHours, 3);
+  assert.equal(data.diaryRatingDist.reduce((sum, entry) => sum + entry.count, 0), 2);
+});
+
 test('an online refresh updates cached statistics and counts a manual watch', async () => {
   loginFixture('stats');
   const now = new Date();

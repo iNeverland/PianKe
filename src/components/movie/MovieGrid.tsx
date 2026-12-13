@@ -3,6 +3,7 @@ import MovieCard from './MovieCard';
 import EmptyState from '../common/EmptyState';
 
 interface MovieGridProps {
+  recent?: boolean;
   movies: MovieSummary[];
   emptyTitle?: string;
   emptyDescription?: string;
@@ -10,7 +11,7 @@ interface MovieGridProps {
   onDelete?: (id: string) => void;
 }
 
-export default function MovieGrid({ movies, emptyTitle = '暂无影视', emptyDescription, onStatusChange, onDelete }: MovieGridProps) {
+export default function MovieGrid({ movies, recent, emptyTitle = '暂无影视', emptyDescription, onStatusChange, onDelete }: MovieGridProps) {
   if (movies.length === 0) {
     return <EmptyState title={emptyTitle} description={emptyDescription} />;
   }
@@ -18,7 +19,7 @@ export default function MovieGrid({ movies, emptyTitle = '暂无影视', emptyDe
   return (
     <div className="movie-grid">
       {movies.map((movie) => (
-        <MovieCard key={movie.id} movie={movie} onStatusChange={onStatusChange} onDelete={onDelete} />
+        <MovieCard recent={recent} key={movie.id} movie={movie} onStatusChange={onStatusChange} onDelete={onDelete} />
       ))}
     </div>
   );

@@ -117,6 +117,7 @@ interface StatsOverview {
   hoursLastMonth: number;
   /** 参与平均分计算的评分条数与其中出现最多的分值（1–10），无评分时为 null。 */
   ratedCount: number;
+  ratedMovies: number;
   topRating: number | null;
   /**
    * 类型分布第一名及**包含该类型的影片数**。

@@ -7,7 +7,7 @@ export function usePopupPosition(open: boolean, ref: RefObject<HTMLElement | nul
     const anchor = popup?.parentElement;
     if (!open || !popup || !anchor) return;
 
-    const container = anchor.closest<HTMLElement>('.modal-content, .main-content');
+    const container = anchor.closest<HTMLElement>('.modal-content, .editor-scroll, .main-content');
     function place() {
       if (!popup || !anchor) return;
       const bounds = container?.getBoundingClientRect();

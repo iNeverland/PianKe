@@ -1,3 +1,4 @@
+import { usePageState } from '@/hooks/usePageState';
 import { cloudApi } from '@/lib/cloudApi';
 import { filterDiaryTimeline, findDiaryMovies } from '@/lib/diary';
 import ActionButton from '@/components/common/ActionButton';
@@ -33,13 +34,13 @@ export default function Diary() {
   const navigate = useNavigate();
   const { data: timeline = [], loading, loadError, reload } = useCloudSnapshot(cloudApi.diary.getTimeline);
   const now = useMemo(() => new Date(), []);
-  const [viewYear, setViewYear] = useState(now.getFullYear());
-  const [viewMonth, setViewMonth] = useState(now.getMonth() + 1);
-  const [movieQuery, setMovieQuery] = useState('');
+  const [viewYear, setViewYear] = usePageState('viewYear', now.getFullYear());
+  const [viewMonth, setViewMonth] = usePageState('viewMonth', now.getMonth() + 1);
+  const [movieQuery, setMovieQuery] = usePageState('movieQuery', '');
   const searchRef = useRef<HTMLInputElement>(null);
-  const [movieId, setMovieId] = useState('');
-  const [dateFrom, setDateFrom] = useState('');
-  const [dateTo, setDateTo] = useState('');
+  const [movieId, setMovieId] = usePageState('movieId', '');
+  const [dateFrom, setDateFrom] = usePageState('dateFrom', '');
+  const [dateTo, setDateTo] = usePageState('dateTo', '');
   const [deletingDiary, setDeletingDiary] = useState<{
     entryId: string;
     movieTitle: string;
@@ -57,6 +58,18 @@ export default function Diary() {
   function searchMovies(query: string) {
     setMovieQuery(query);
     setMovieId('');
+  }
+
+  function selectRange(from: string, to: string) {
+    if (from && to && from > to) [from, to] = [to, from];
+    setDateFrom(from);
+    setDateTo(to);
+    const date = from || to;
+    if (date) {
+      setViewYear(Number(date.slice(0, 4)));
+      setViewMonth(Number(date.slice(5, 7)));
+    }
+    document.querySelector('.main-content')?.scrollTo({ top: 0 });
   }
 
   function clearDateFilter() {
@@ -108,7 +121,8 @@ export default function Diary() {
     setViewMonth(now.getMonth() + 1);
   }
 
-  // 时间线、摘要与热力图共享同一份筛选结果，按影片 ID 统计部数。
+  // 热力图保留所有匹配片名的日期，按天筛选后仍能切换到其他日期。
+  const calendarTimeline = useMemo(() => filterDiaryTimeline(timeline, matches, selectedId, '', ''), [timeline, matches, selectedId]);
   const { stats, heatmapData } = useMemo(() => {
     let totalEntries = 0;
     const movieSet = new Set<string>();
@@ -126,12 +140,18 @@ export default function Diary() {
     }
 
     for (const month of filteredTimeline) {
-      const monthMovies = monthly.get(month.month);
       for (const day of month.days) {
-        const dateKey = day.date.slice(0, 10);
         totalEntries += day.items.length;
         for (const item of day.items) {
           movieSet.add(item.movieId);
+        }
+      }
+    }
+    for (const month of calendarTimeline) {
+      const monthMovies = monthly.get(month.month);
+      for (const day of month.days) {
+        const dateKey = day.date.slice(0, 10);
+        for (const item of day.items) {
           monthMovies?.add(item.movieId);
           if (month.month === viewMonthPrefix) {
             if (!daily.has(dateKey)) daily.set(dateKey, new Set());
@@ -145,7 +165,7 @@ export default function Diary() {
       stats: { totalEntries, totalMovies: movieSet.size, viewMonthMovies: monthly.get(viewMonthPrefix)?.size ?? 0 },
       heatmapData: { daily, monthly, viewYear, viewMonth },
     };
-  }, [filteredTimeline, viewYear, viewMonth]);
+  }, [filteredTimeline, calendarTimeline, viewYear, viewMonth]);
 
   // 构建选中月日历网格
   const calendarGrid = useMemo(() => {
@@ -211,14 +231,14 @@ export default function Diary() {
   }
 
   return (
-    <div>
+    <div data-page-ready>
       <Header title="观影日记" subtitle={`${isFiltered ? '找到 ' : ''}${stats.totalEntries} 条观影记录`} showAdd={false} />
 
       {/* 统计摘要条 */}
       <div className="flex items-center flex-wrap gap-5 mb-4 text-xs text-text-muted" role="status">
-        <span>{viewYear}年{viewMonth}月 <b className="text-text-primary font-semibold">{stats.viewMonthMovies}</b> 部</span>
+        <span>{viewYear}年{viewMonth}月整月 <b className="text-text-primary font-semibold">{stats.viewMonthMovies}</b> 部</span>
         <span className="w-px h-3 bg-border" />
-        <span>共 <b className="text-text-primary font-semibold">{stats.totalMovies}</b> 部</span>
+        <span>{isFiltered ? '筛选结果' : '累计'} <b className="text-text-primary font-semibold">{stats.totalMovies}</b> 部</span>
         <span className="w-px h-3 bg-border" />
         <span><b className="text-text-primary font-semibold">{stats.totalEntries}</b> 条状态与进度记录</span>
       </div>
@@ -226,19 +246,19 @@ export default function Diary() {
       {/* 多部影片命中时可按影片 ID 精确筛选，日期范围独立清除。 */}
       <Panel className="flex flex-wrap items-center gap-3 mb-6">
         <div className="flex flex-wrap items-center gap-3 min-[800px]:w-[440px]">
-          <CustomDatePicker className="min-[800px]:w-[130px]" value={dateFrom} onChange={setDateFrom} />
+          <CustomDatePicker className="min-[800px]:w-[130px]" label="开始日期" value={dateFrom} onChange={v => selectRange(v, dateTo)} />
           <span className="text-xs text-text-muted">至</span>
-          <CustomDatePicker className="min-[800px]:w-[130px]" value={dateTo} onChange={setDateTo} />
+          <CustomDatePicker className="min-[800px]:w-[130px]" label="结束日期" value={dateTo} onChange={v => selectRange(dateFrom, v)} />
           {hasDateFilter && (
             <button
               onClick={clearDateFilter}
-              className="text-xs text-accent-text hover:text-accent-text/80 transition-colors bg-transparent border-none cursor-pointer whitespace-nowrap"
+              className="text-action text-xs text-accent-text hover:text-accent-text/80 transition-colors bg-transparent border-none cursor-pointer whitespace-nowrap"
             >
               {matches ? '清除日期' : '清除筛选'}
             </button>
           )}
           {!hasDateFilter && (
-            <span className="text-[11px] text-text-muted">选填：筛选日期范围查看</span>
+            <span className="text-[11px] text-text-muted">可点击日历筛选</span>
           )}
         </div>
         <div className="search-bar open diary-search">
@@ -254,7 +274,7 @@ export default function Diary() {
           {movieQuery && (
             <button
               type="button"
-              className="absolute right-1 w-6 h-6 inline-flex items-center justify-center text-text-muted"
+              className="icon-action absolute right-0"
               aria-label="清除片名搜索"
               onClick={() => {
                 searchMovies('');
@@ -315,7 +335,7 @@ export default function Diary() {
                         <div key={`${item.movieId}-${item.id}`} className="relative group">
                           <button
                             type="button"
-                            onClick={() => navigate(`/movie/${item.movieId}`)}
+                            onClick={() => navigate(`/movie/${item.movieId}`, { state: { from: '/diary' } })}
                             className="timeline-item"
                           >
                             <PosterThumb
@@ -326,7 +346,7 @@ export default function Diary() {
                             />
                             <div className="flex-1 min-w-0 py-0.5 pr-14">
                               <p className="text-text-primary text-sm font-medium truncate leading-snug">
-                                {item.movieTitle}
+                                <span className="diary-kind">{item.kind === 'status' ? '状态' : '进度'}</span>{item.movieTitle}
                                 {item.watchTime && <span className="text-text-muted font-normal ml-1.5 text-xs">{item.watchTime}</span>}
                               </p>
                               {item.review && (
@@ -362,7 +382,7 @@ export default function Diary() {
               <div className="flex items-center justify-between mb-3">
                 <button
                   onClick={goPrevMonth}
-                  className="w-5 h-5 rounded flex items-center justify-center border-none cursor-pointer bg-transparent text-text-muted hover:text-text-primary transition-colors"
+                  className="icon-action"
                   title="上一月" aria-label="上一月"
                 >
                   <AppIcon name="chevronLeft" className="w-3.5 h-3.5" />
@@ -373,7 +393,7 @@ export default function Diary() {
                 <button
                   onClick={goNextMonth}
                   disabled={!canGoNextMonth}
-                  className={`w-5 h-5 rounded flex items-center justify-center border-none cursor-pointer bg-transparent transition-colors ${canGoNextMonth ? 'text-text-muted hover:text-text-primary' : 'text-text-muted/30 cursor-default'}`}
+                  className="icon-action"
                   title={canGoNextMonth ? '下一月' : '已是当前月'}
                   aria-label={canGoNextMonth ? '下一月' : '已是当前月'}
                 >
@@ -391,14 +411,18 @@ export default function Diary() {
                 {calendarGrid.map((week, wi) => (
                   <div key={wi} className="grid grid-cols-7 gap-[3px]">
                     {week.map((cell) => (
-                      <div
+                      <button type="button"
+                        disabled={!cell.inMonth}
+                        onClick={() => dateFrom === cell.date && dateTo === cell.date ? clearDateFilter() : selectRange(cell.date, cell.date)}
+                        aria-label={cell.date + ' · ' + (heatmapData.daily.get(cell.date)?.size || 0) + ' 部'}
+                        aria-pressed={cell.inMonth && hasDateFilter && (!dateFrom || cell.date >= dateFrom) && (!dateTo || cell.date <= dateTo)}
                         key={cell.date}
                         title={`${cell.date}${cell.inMonth ? ` — ${heatmapData.daily.get(cell.date)?.size || 0} 部` : ''}`}
                         style={cell.inMonth ? dailyHeatStyle(heatmapData.daily.get(cell.date)?.size || 0) : { background: 'transparent', color: 'var(--text-muted)', opacity: 0.7 }}
                         className="aspect-square rounded-[4px] flex items-center justify-center text-xs leading-none font-medium font-display tabular-nums"
                       >
                         <span className="control-text">{cell.day}</span>
-                      </div>
+                      </button>
                     ))}
                   </div>
                 ))}
@@ -410,7 +434,7 @@ export default function Diary() {
               <div className="flex items-center justify-between mb-3">
                 <button
                   onClick={goPrevYear}
-                  className="w-5 h-5 rounded flex items-center justify-center border-none cursor-pointer bg-transparent text-text-muted hover:text-text-primary transition-colors"
+                  className="icon-action"
                   title="上一年" aria-label="上一年"
                 >
                   <AppIcon name="chevronLeft" className="w-3.5 h-3.5" />
@@ -421,7 +445,7 @@ export default function Diary() {
                 <button
                   onClick={goNextYear}
                   disabled={!canGoNextYear}
-                  className={`w-5 h-5 rounded flex items-center justify-center border-none cursor-pointer bg-transparent transition-colors ${canGoNextYear ? 'text-text-muted hover:text-text-primary' : 'text-text-muted/30 cursor-default'}`}
+                  className="icon-action"
                   title={canGoNextYear ? '下一年' : '已是当前年'}
                   aria-label={canGoNextYear ? '下一年' : '已是当前年'}
                 >
@@ -442,7 +466,10 @@ export default function Diary() {
                           ? { background: 'var(--heat-l3)', color: 'var(--heat-l3-on)' }
                           : { background: 'var(--heat-l4)', color: 'var(--heat-l4-on)' };
                   return (
-                    <div
+                    <button type="button"
+                      onClick={() => selectRange(monthKey + '-01', monthKey + '-' + new Date(viewYear, m, 0).getDate())}
+                      aria-label={monthKey + ' · ' + count + ' 部'}
+                      aria-pressed={dateFrom === monthKey + '-01' && dateTo === monthKey + '-' + new Date(viewYear, m, 0).getDate()}
                       key={monthKey}
                       title={`${monthKey} — ${count} 部`}
                       className="aspect-square p-[3px]"
@@ -454,15 +481,15 @@ export default function Diary() {
                         <div className="control-text text-[0.62rem] font-medium leading-tight mb-0.5 opacity-80">{MONTH_NAMES[m - 1]}</div>
                         <div className="control-text text-sm font-display font-semibold leading-none">{count}</div>
                       </div>
-                    </div>
+                    </button>
                   );
                 })}
               </div>
               {/* 回到今天按钮 */}
               {(heatmapData.viewYear !== now.getFullYear() || heatmapData.viewMonth !== now.getMonth() + 1) && (
                 <button
-                  onClick={goToday}
-                  className="mt-3 w-full text-[11px] text-accent-text hover:text-accent-text/80 transition-colors bg-transparent border-none cursor-pointer text-center"
+                  onClick={() => { goToday(); clearDateFilter(); }}
+                  className="text-action mt-3 w-full text-[11px] text-accent-text hover:text-accent-text/80 transition-colors bg-transparent border-none cursor-pointer text-center"
                 >
                   回到本月
                 </button>

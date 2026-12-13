@@ -1,3 +1,4 @@
+import FinishWatchingModal from './FinishWatchingModal';
 import { cloudApi } from '@/lib/cloudApi';
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
@@ -10,6 +11,7 @@ import AppIcon from '@/components/common/AppIcon';
 import { useInView } from '@/hooks/useInView';
 
 interface MovieCardProps {
+  recent?: boolean;
   movie: MovieSummary;
   onStatusChange?: () => void;
   onDelete?: (id: string) => void;
@@ -21,8 +23,9 @@ const statusConfig: Record<string, { label: string; cls: string }> = {
   '想看': { label: '想看', cls: 'want' },
 };
 
-export default function MovieCard({ movie, onStatusChange, onDelete }: MovieCardProps) {
+export default function MovieCard({ movie, recent, onStatusChange, onDelete }: MovieCardProps) {
   const navigate = useNavigate();
+  const [finishing, setFinishing] = useState(false);
   const status = statusConfig[movie.status];
   const [posterUrl, setPosterUrl] = useState<string | null>(null);
   const [imgLoaded, setImgLoaded] = useState(false);
@@ -151,9 +154,9 @@ export default function MovieCard({ movie, onStatusChange, onDelete }: MovieCard
   }
 
   const contextMenuItems: ContextMenuItem[] = [
-    { label: '标记已看完', onClick: () => handleStatusChange('已看完') },
-    { label: '追剧中', onClick: () => handleStatusChange('在看') },
-    { label: '想看', onClick: () => handleStatusChange('想看') },
+    ...(movie.status !== '已看完' ? [{ label: '标记看完', onClick: () => setFinishing(true) }] : []),
+    ...(movie.status !== '在看' ? [{ label: '开始观看', onClick: () => handleStatusChange('在看') }] : []),
+    ...(movie.status !== '想看' ? [{ label: '加入想看', onClick: () => handleStatusChange('想看') }] : []),
     { label: '编辑', onClick: () => navigate(`/movie/${movie.id}/edit`) },
     { label: '删除', onClick: handleDelete, danger: true },
   ];
@@ -161,7 +164,7 @@ export default function MovieCard({ movie, onStatusChange, onDelete }: MovieCard
   const posterPending = Boolean(movie.posterThumbPath && !inView) || posterLoading || Boolean(posterUrl && !imgLoaded);
 
   return (
-    <>
+    <div className="movie-entry">
       <button
         ref={cardRef}
         onClick={() => { if (!contextMenu) navigate(`/movie/${movie.id}`); }}
@@ -171,7 +174,7 @@ export default function MovieCard({ movie, onStatusChange, onDelete }: MovieCard
         onPointerUp={cancelLongPress}
         onPointerLeave={cancelLongPress}
         onPointerCancel={cancelLongPress}
-        aria-haspopup="menu"
+        title={[movie.title, movie.titleOriginal, movie.releaseDate?.slice(0, 4)].filter(Boolean).join(' · ')}
         aria-label={`查看《${movie.title}》详情`}
         className="movie-card"
       >
@@ -193,15 +196,15 @@ export default function MovieCard({ movie, onStatusChange, onDelete }: MovieCard
               style={imgLoaded ? undefined : { opacity: 0 }}
             />
           ) : !posterPending && (
-            <div className="w-full h-full flex items-center justify-center text-text-muted">
-              <AppIcon name="image" className="w-10 h-10" />
+            <div className="poster-fallback">
+              <small>PianKe</small><strong>{movie.title}</strong><span>{movie.releaseDate?.slice(0, 4)} · {movie.mediaType}</span>
             </div>
           )}
 
           {/* Top-right rating badge */}
-          <div className="poster-rating" style={posterPending ? { opacity: 0 } : undefined}>
+          <div className="poster-rating" title="公众评分" style={posterPending ? { opacity: 0 } : undefined}>
             <AppIcon name="starFill" />
-            <span className="control-text">{movie.rating.toFixed(1)}</span>
+            <span className="control-text">{movie.rating ? movie.rating.toFixed(1) : '暂无'}</span>
           </div>
 
           {/* Top-left status badge */}
@@ -225,7 +228,15 @@ export default function MovieCard({ movie, onStatusChange, onDelete }: MovieCard
               </span>
             ) : null}
           </h3>
-          <div className="movie-meta">
+          {recent ? (
+            <div className="movie-meta">
+              {movie.progress?.totalEpisodes && movie.status === '在看'
+                ? <span>看到第 {movie.progress.episode} 集</span>
+                : <span>{movie.mediaType}</span>}
+              <span className="movie-separator">·</span>
+              <span>{movie.latestWatchDate?.slice(0, 10)}</span>
+            </div>
+          ) : <div className="movie-meta">
             <span className="movie-year">{movie.releaseDate?.substring(0, 4) || '—'}</span>
             <span className="movie-separator">·</span>
             <span className="movie-type">{movie.mediaType}</span>
@@ -234,9 +245,16 @@ export default function MovieCard({ movie, onStatusChange, onDelete }: MovieCard
                 {movie.genre.slice(0, 2).join('/')}
               </span>
             )}
-          </div>
+          </div>}
         </div>
       </button>
+      {finishing && <FinishWatchingModal open movieTitle={movie.title} onClose={() => setFinishing(false)}
+        onComplete={async data => {
+          await cloudApi.watchlist.markAsWatched(movie.id, data);
+          setFinishing(false);
+          showToast('已标记看完');
+          onStatusChange?.();
+        }} />}
 
       {contextMenu && (
         <ContextMenu
@@ -253,6 +271,6 @@ export default function MovieCard({ movie, onStatusChange, onDelete }: MovieCard
           <button onClick={executeDelete} className="btn btn-danger"><span className="control-text">删除</span></button>
         </div>
       </Modal>
-    </>
+    </div>
   );
 }

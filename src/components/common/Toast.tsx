@@ -1,3 +1,4 @@
+import { feedbackMessage } from '@/lib/feedback';
 import { useState, useEffect, useRef } from 'react';
 import { usePresence } from '@/hooks/usePresence';
 import AppIcon from '@/components/common/AppIcon';
@@ -22,7 +23,7 @@ export function showToast(message: string, duration = 2500, severity: ToastSever
  * 因此单独导出，避免调用方漏传 severity；停留时间也更长（WCAG 4.1.3、2.2.1）。
  */
 export function showErrorToast(message: string, duration = 5000) {
-  showToast(message, duration, 'error');
+  showToast(feedbackMessage(message), duration, 'error');
 }
 
 export function showToastWithAction(

@@ -4,7 +4,8 @@ import ActionButton from '@/components/common/ActionButton';
 import Panel from '@/components/common/Panel';
 import { Input } from '@arco-design/web-react';
 import { useState, useEffect, useRef, useMemo } from 'react';
-import { useNavigate, useParams } from 'react-router-dom';
+import Modal from '@/components/common/Modal';
+import { useBlocker, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { getSegmentInputWidth } from '@/lib/segmentInput';
 import { parseSegmentText, segmentText } from '@/lib/segmentGroups';
 import type { MediaType, ProgressSegment, WatchStatus, Progress, TmdbSearchResult } from '@shared/types/index';
@@ -95,7 +96,10 @@ export default function MovieForm() {
   const [tagInput, setTagInput] = useState('');
   /** 综艺进度条目正在输入的那一格（原文，避免解析结果在打字途中改写输入框）。 */
   const [segmentDraft, setSegmentDraft] = useState<{ index: number; text: string } | null>(null);
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(isEditing);
+  const location = useLocation();
+  const saved = useRef(false);
+  const [genresExpanded, setGenresExpanded] = useState(false);
   const [initialForm, setInitialForm] = useState<string>(() => formSnapshot(EMPTY_FORM));
   const [saving, setSaving] = useState(false);
   const [loadError, setLoadError] = useState(false);
@@ -111,8 +115,6 @@ export default function MovieForm() {
 
   useEffect(() => {
     if (!id) {
-      // 从编辑页切到新建页时，同一个 MovieForm 实例可能被复用；必须清掉上一部
-      // 影视的字段和海报，避免新建表单里预填着上一条记录。
       setForm({ ...EMPTY_FORM });
       setInitialForm(formSnapshot(EMPTY_FORM));
       setPosterBase64(undefined);
@@ -171,23 +173,27 @@ export default function MovieForm() {
 
   const hasChanges = useMemo(() => {
     const current = formSnapshot(form);
-    return current !== initialForm || posterBase64 !== undefined || posterRemoved;
-  }, [form, initialForm, posterBase64, posterRemoved]);
+    return current !== initialForm || posterBase64 !== undefined || posterRemoved || !!tagInput.trim();
+  }, [form, initialForm, posterBase64, posterRemoved, tagInput]);
 
   useEffect(() => {
+    if (!loading && location.state?.setupProgress) {
+      document.querySelector<HTMLButtonElement>('.episode-section button')?.focus();
+    }
+  }, [loading, location.state]);
+
+  const blocker = useBlocker(() => !saved.current && (saving || hasChanges));
+  useEffect(() => {
     const handler = (e: BeforeUnloadEvent) => {
-      if (hasChanges) { e.preventDefault(); }
+      if (!saved.current && (hasChanges || saving)) e.preventDefault();
     };
     window.addEventListener('beforeunload', handler);
     return () => window.removeEventListener('beforeunload', handler);
-  }, [hasChanges]);
+  }, [hasChanges, saving]);
 
   function handleGoBack() {
-    if (hasChanges) {
-      const ok = window.confirm('有未保存的修改，确定要离开吗？');
-      if (!ok) return;
-    }
-    navigate(-1);
+    if (window.history.state?.idx > 0) navigate(-1);
+    else navigate(id ? '/movie/' + id : '/', { replace: true });
   }
 
   function handlePosterFile(file: File) {
@@ -308,6 +314,7 @@ export default function MovieForm() {
   }
 
   async function handleTmdbImport(result: TmdbSearchResult) {
+    if ((hasChanges || isEditing) && !window.confirm('导入会覆盖现有的影片信息和集数进度，确定继续吗？')) return;
     try {
       setTmdbImportingId(result.id);
       const details = await platform.tmdb.getDetails(result.mediaType, result.id);
@@ -363,6 +370,7 @@ export default function MovieForm() {
   function addTag() {
     const tag = tagInput.trim();
     if (!tag || form.tags.includes(tag)) return;
+    if (tag === '置顶') { showToast('请在想看清单中设置置顶'); return; }
     setForm({ ...form, tags: [...form.tags, tag] });
     setTagInput('');
   }
@@ -373,11 +381,17 @@ export default function MovieForm() {
 
   async function handleSave() {
     if (saving) return;
-    if (!form.title.trim()) { showToast('标题不能为空'); return; }
+    if (!form.title.trim()) {
+      showErrorToast('请先填写标题');
+      document.getElementById('form-title')?.focus();
+      return;
+    }
+    if (tagInput.trim() === '置顶') { showToast('请在想看清单中设置置顶'); return; }
     setSaving(true);
     try {
       const movieData = {
         ...form,
+        tags: tagInput.trim() ? [...new Set([...form.tags, tagInput.trim()])] : form.tags,
         cast: form.cast ? form.cast.split(/[、,，/]/).map((s: string) => s.trim()).filter(Boolean) : [],
         // null = 显式移除海报，undefined = 不改动（云端据此决定是否发送 poster-）
         posterBase64: posterRemoved ? null : (posterBase64 || undefined),
@@ -385,12 +399,14 @@ export default function MovieForm() {
       };
       if (isEditing && id) {
         await cloudApi.movie.update(id, movieData);
+        saved.current = true;
         showToast('更新成功');
-        navigate(-1);
+        handleGoBack();
       } else {
         const movie = await cloudApi.movie.create(movieData);
+        saved.current = true;
         showToast('添加成功');
-        navigate(`/movie/${movie.id}`, { replace: true });
+        navigate(`/movie/${movie.id}`, { replace: true, state: location.state });
       }
     } catch (err: any) {
       showErrorToast(err.message || '保存失败');
@@ -402,7 +418,7 @@ export default function MovieForm() {
   if (loading) {
     return (
       <div>
-        <Header title={isEditing ? '编辑影视' : '添加影视'} subtitle="加载中..." showAdd={false} />
+        <Header title={isEditing ? '编辑影视' : '添加影视'} subtitle="加载中..." onBack={handleGoBack} />
         <div className="text-text-muted text-sm py-20 text-center">加载中...</div>
       </div>
     );
@@ -411,7 +427,7 @@ export default function MovieForm() {
   if (loadError) {
     return (
       <div>
-        <Header title={isEditing ? '编辑影视' : '添加影视'} subtitle="加载失败" showAdd={false} />
+        <Header title={isEditing ? '编辑影视' : '添加影视'} subtitle="加载失败" onBack={handleGoBack} />
         <ErrorState
           description="无法加载这部影视的资料。请检查网络或登录状态后重试。"
           onRetry={() => setReloadKey((key) => key + 1)}
@@ -423,356 +439,362 @@ export default function MovieForm() {
   const shownPoster = posterPreview || existingPosterUrl;
 
   return (
-    <div>
-      <Header title={isEditing ? '编辑影视' : '添加影视'} subtitle={isEditing ? '修改影视信息与进度' : '记录一部新的影视'} showAdd={false} />
+    <div className="movie-editor" data-unsaved={hasChanges}>
+      <div className="editor-scroll" inert={saving}>
+        <Header title={isEditing ? '编辑影视' : '添加影视'} onBack={handleGoBack} />
 
-      <ActionButton onClick={handleGoBack} className="section-link mb-6">
-        <AppIcon name="chevronLeft" className="w-3.5 h-3.5" />
-        返回
-      </ActionButton>
-
-      {/* 两栏布局：左海报 + 右表单 */}
-      <div className="form-layout">
-        {/* 左栏：海报 */}
-        <div className="form-poster-col">
-          <div
-            className={`form-poster-zone${shownPoster ? ' has-poster' : ''}${isPosterDragging ? ' is-dragging' : ''}`}
-            onClick={() => !shownPoster && fileInputRef.current?.click()}
-            role={shownPoster ? undefined : 'button'}
-            tabIndex={shownPoster ? undefined : 0}
-            aria-label={shownPoster ? undefined : '选择海报图片'}
-            onKeyDown={(e) => {
-              if (!shownPoster && (e.key === 'Enter' || e.key === ' ')) {
-                e.preventDefault();
-                fileInputRef.current?.click();
-              }
-            }}
-            onDragEnter={(e) => { e.preventDefault(); setIsPosterDragging(true); }}
-            onDragOver={(e) => e.preventDefault()}
-            onDragLeave={(e) => {
-              if (!e.currentTarget.contains(e.relatedTarget as Node)) setIsPosterDragging(false);
-            }}
-            onDrop={handlePosterDrop}
-          >
-            {shownPoster ? (
-              <img src={shownPoster} alt="海报预览" className="form-poster-img" />
-            ) : (
-              <div className="form-poster-empty">
-                <AppIcon name="image" className="w-12 h-12" />
-                <span>{isPosterDragging ? '松开以上传海报' : '点击或拖入图片上传'}</span>
+        {/* 两栏布局：左海报 + 右表单 */}
+        <div className="form-layout">
+          {/* 左栏：海报 */}
+          <div className="form-poster-col">
+            <div
+              className={`form-poster-zone${shownPoster ? ' has-poster' : ''}${isPosterDragging ? ' is-dragging' : ''}`}
+              onClick={() => !shownPoster && fileInputRef.current?.click()}
+              role={shownPoster ? undefined : 'button'}
+              tabIndex={shownPoster ? undefined : 0}
+              aria-label={shownPoster ? undefined : '选择海报图片'}
+              onKeyDown={(e) => {
+                if (!shownPoster && (e.key === 'Enter' || e.key === ' ')) {
+                  e.preventDefault();
+                  fileInputRef.current?.click();
+                }
+              }}
+              onDragEnter={(e) => { e.preventDefault(); setIsPosterDragging(true); }}
+              onDragOver={(e) => e.preventDefault()}
+              onDragLeave={(e) => {
+                if (!e.currentTarget.contains(e.relatedTarget as Node)) setIsPosterDragging(false);
+              }}
+              onDrop={handlePosterDrop}
+            >
+              {shownPoster ? (
+                <img src={shownPoster} alt="海报预览" className="form-poster-img" />
+              ) : (
+                <div className="form-poster-empty">
+                  <AppIcon name="image" className="w-12 h-12" />
+                  <span>{isPosterDragging ? '松开以上传海报' : '点击或拖入海报'}</span>
+                </div>
+              )}
+            </div>
+            {shownPoster && (
+              <div className="form-poster-actions">
+                <ActionButton type="button" onClick={() => fileInputRef.current?.click()} className="form-poster-btn">更换</ActionButton>
+                <ActionButton type="button" onClick={handleRemovePoster} className="form-poster-btn form-poster-btn-danger">移除</ActionButton>
               </div>
             )}
+            <input ref={fileInputRef} type="file" accept="image/*" onChange={handlePosterSelect} className="hidden" />
           </div>
-          {shownPoster && (
-            <div className="form-poster-actions">
-              <ActionButton type="button" onClick={() => fileInputRef.current?.click()} className="form-poster-btn">更换</ActionButton>
-              <ActionButton type="button" onClick={handleRemovePoster} className="form-poster-btn form-poster-btn-danger">移除</ActionButton>
-            </div>
-          )}
-          <input ref={fileInputRef} type="file" accept="image/*" onChange={handlePosterSelect} className="hidden" />
-        </div>
 
-        {/* 右栏：表单字段 */}
-        <div className="form-fields-col">
-          <Panel className="form-section-card">
-            <div className="form-section-title">从 TMDB 导入</div>
-            <div className="flex gap-2">
-              <Input
-                type="search"
-                value={tmdbQuery}
-                onChange={value => setTmdbQuery(value)}
-                onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); void handleTmdbSearch(); } }}
-                className="form-input flex-1"
-                placeholder="输入片名，例如：星际穿越"
-                aria-label="搜索 TMDB"
-              />
-              <ActionButton type="button" onClick={() => void handleTmdbSearch()} disabled={tmdbSearching} className="btn btn-secondary whitespace-nowrap">
-                {tmdbSearching ? '搜索中...' : '搜索'}
-              </ActionButton>
-            </div>
-            {tmdbResults.length > 0 && (
-              <div className="tmdb-results mt-3 max-h-64 overflow-y-auto p-1">
-                {tmdbResults.map((result) => (
+          {/* 右栏：表单字段 */}
+          <div className="form-fields-col">
+            <Panel className="form-section-card import-section">
+              <div className="form-section-title">从 TMDB 导入</div>
+              <div className="flex gap-2">
+                <Input
+                  type="search"
+                  value={tmdbQuery}
+                  onChange={value => setTmdbQuery(value)}
+                  onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); void handleTmdbSearch(); } }}
+                  className="form-input flex-1"
+                  placeholder="输入片名，例如：星际穿越"
+                  aria-label="搜索 TMDB"
+                />
+                <ActionButton type="button" onClick={() => void handleTmdbSearch()} disabled={tmdbSearching} className="btn btn-secondary whitespace-nowrap">
+                  {tmdbSearching ? '搜索中...' : '搜索'}
+                </ActionButton>
+              </div>
+              {tmdbResults.length > 0 && (
+                <div className="tmdb-results mt-3 max-h-64 overflow-y-auto p-1">
+                  {tmdbResults.map((result) => (
+                    <button
+                      key={`${result.mediaType}-${result.id}`}
+                      type="button"
+                      onClick={() => void handleTmdbImport(result)}
+                      disabled={tmdbImportingId !== null}
+                      className="w-full flex items-center justify-between gap-3 px-3 py-2.5 rounded-lg text-left bg-transparent border-none cursor-pointer hover:text-accent-text disabled:cursor-wait"
+                    >
+                      <span className="min-w-0">
+                        <span className="block text-sm font-medium truncate">{result.title}</span>
+                        <span className="block text-xs text-text-muted truncate">{result.titleOriginal || '无原始标题'} · {result.releaseDate.slice(0, 4) || '日期未知'} · {result.mediaType}</span>
+                      </span>
+                      <span className="text-xs text-text-muted whitespace-nowrap">{tmdbImportingId === result.id ? '导入中...' : `${result.rating || '—'} 分`}</span>
+                    </button>
+                  ))}
+                </div>
+              )}
+              {tmdbPosterFailed && tmdbPosterPath && (
+                <p className="mt-2 text-xs text-text-muted">
+                  影视信息已导入，只有海报没下载成功。
                   <button
-                    key={`${result.mediaType}-${result.id}`}
                     type="button"
-                    onClick={() => void handleTmdbImport(result)}
-                    disabled={tmdbImportingId !== null}
-                    className="w-full flex items-center justify-between gap-3 px-3 py-2.5 rounded-lg text-left bg-transparent border-none cursor-pointer hover:text-accent-text disabled:cursor-wait"
+                    onClick={() => void handleTmdbPosterRetry()}
+                    disabled={tmdbPosterRetrying}
+                    className="text-action ml-1 bg-transparent border-none text-accent-text cursor-pointer underline disabled:cursor-wait"
                   >
-                    <span className="min-w-0">
-                      <span className="block text-sm font-medium truncate">{result.title}</span>
-                      <span className="block text-xs text-text-muted truncate">{result.titleOriginal || '无原始标题'} · {result.releaseDate.slice(0, 4) || '日期未知'} · {result.mediaType}</span>
-                    </span>
-                    <span className="text-xs text-text-muted whitespace-nowrap">{tmdbImportingId === result.id ? '导入中...' : `${result.rating || '—'} 分`}</span>
+                    {tmdbPosterRetrying ? '重试中...' : '重试海报'}
                   </button>
-                ))}
-              </div>
-            )}
-            {tmdbPosterFailed && tmdbPosterPath && (
-              <p className="mt-2 text-xs text-text-muted">
-                影视信息已导入，只有海报没下载成功。
-                <button
-                  type="button"
-                  onClick={() => void handleTmdbPosterRetry()}
-                  disabled={tmdbPosterRetrying}
-                  className="ml-1 bg-transparent border-none p-0 text-accent-text cursor-pointer underline disabled:cursor-wait"
-                >
-                  {tmdbPosterRetrying ? '重试中...' : '重试海报'}
-                </button>
-                （也可以手动选择本地海报）
-              </p>
-            )}
-            {!tmdbSearching && tmdbQuery.trim() && tmdbResults.length === 0 && (
-              <p className="mt-2 text-xs text-text-muted">搜索后会在此处显示结果。</p>
-            )}
-          </Panel>
+                  （也可以手动选择本地海报）
+                </p>
+              )}
+              {!tmdbSearching && tmdbQuery.trim() && tmdbResults.length === 0 && (
+                <p className="mt-2 text-xs text-text-muted">搜索后会在此处显示结果。</p>
+              )}
+            </Panel>
 
-          {/* 基本信息 */}
-          <Panel className="form-section-card basic-info-card">
-            <div className="form-section-title">基本信息</div>
-            <div className="grid grid-cols-2 gap-5">
-              <div>
-                <label className="form-label" htmlFor="form-title">标题 *</label>
-                <Input id="form-title" type="text" value={form.title} onChange={value => setForm({ ...form, title: value })} className="form-input" placeholder="星际穿越" />
-              </div>
-              <div>
-                <label className="form-label" htmlFor="form-title-original">原始标题</label>
-                <Input id="form-title-original" type="text" value={form.titleOriginal} onChange={value => setForm({ ...form, titleOriginal: value })} className="form-input" placeholder="Interstellar" />
-              </div>
-            </div>
-            <div className="grid grid-cols-2 gap-5">
-              <div>
-                <label className="form-label" htmlFor="form-director">导演</label>
-                <Input id="form-director" type="text" value={form.director} onChange={value => setForm({ ...form, director: value })} className="form-input" placeholder="克里斯托弗·诺兰" />
-              </div>
-              <div>
-                <label className="form-label">上映日期</label>
-                <CustomDatePicker value={form.releaseDate} onChange={(v) => setForm({ ...form, releaseDate: v })} />
-              </div>
-            </div>
-            <div>
-              <label className="form-label" htmlFor="form-cast">主演</label>
-              <Input id="form-cast" type="text" value={form.cast} onChange={value => setForm({ ...form, cast: value })} className="form-input" placeholder={'多个主演用 / 号分隔'} />
-            </div>
-            <div className="grid grid-cols-3 gap-5">
-              <div>
-                <label className="form-label">类型</label>
-                <CustomSelect
-                  ariaLabel="类型"
-                  value={form.mediaType}
-                  onChange={(v) => setForm({ ...form, mediaType: v as MediaType })}
-                  options={[
-                    { label: '电影', value: '电影' },
-                    { label: '剧集', value: '剧集' },
-                    { label: '纪录片', value: '纪录片' },
-                    { label: '综艺', value: '综艺' },
-                    { label: '动画', value: '动画' },
-                  ]}
-                />
-              </div>
-              <div>
-                <label className="form-label">状态</label>
-                <CustomSelect
-                  ariaLabel="状态"
-                  value={form.status}
-                  onChange={(v) => {
-                    // 只改状态，不再顺手把已看集数清零：那是静默的数据丢失，
-                    // 用户改回「在看」也找不回来。
-                    setForm({ ...form, status: v as WatchStatus });
-                  }}
-                  options={[
-                    { label: '已看完', value: '已看完' },
-                    { label: '追剧中', value: '在看' },
-                    { label: '想看', value: '想看' },
-                  ]}
-                />
-              </div>
-              <div>
-                <label className="form-label" htmlFor="form-country">国家</label>
-                <Input id="form-country" type="text" value={form.country} onChange={value => setForm({ ...form, country: value })} className="form-input" placeholder="美国 / 英国 / 加拿大" />
-              </div>
-            </div>
-            <div className="grid grid-cols-2 gap-5">
-              <div>
-                <label className="form-label" htmlFor="form-runtime">片长</label>
-                <Input id="form-runtime" type="number" min="0" max="10000" value={String(form.runtime || '')} onChange={value => setForm({ ...form, runtime: clampNumber(value, 0, 10000, 0) })} className="form-input" placeholder="169分钟" />
-              </div>
-              <div>
-                <label className="form-label" htmlFor="form-rating">评分</label>
-                <div className="rating-input-wrap">
-                  <Input id="form-rating" type="number" step="0.1" min="0" max="10" value={String(form.rating || '')} onChange={value => setForm({ ...form, rating: clampNumber(value, 0, 10, 0, 1) })} className="form-input flex-1" placeholder="9.4" />
-                  {form.rating > 0 && (
-                    <span className="rating-stars-preview" title={`${form.rating} 分`}>
-                      {(() => {
-                        const stars = Math.round(form.rating / 2);
-                        return Array.from({ length: 5 }, (_, i) => (
-                          <AppIcon key={i} name={i < stars ? 'starFill' : 'star'} />
-                        ));
-                      })()}
-                    </span>
-                  )}
+            {/* 基本信息 */}
+            <Panel className="form-section-card basic-info-card">
+              <div className="form-section-title">基本信息</div>
+              <div className="grid grid-cols-2 gap-5">
+                <div>
+                  <label className="form-label" htmlFor="form-title">标题 *</label>
+                  <Input id="form-title" type="text" value={form.title} onChange={value => setForm({ ...form, title: value })} className="form-input" placeholder="例如，星际穿越" />
+                </div>
+                <div>
+                  <label className="form-label" htmlFor="form-title-original">原始标题</label>
+                  <Input id="form-title-original" type="text" value={form.titleOriginal} onChange={value => setForm({ ...form, titleOriginal: value })} className="form-input" placeholder="例如，Interstellar" />
                 </div>
               </div>
-            </div>
-          </Panel>
-
-          {/* 剧集进度 */}
-          <Panel className="form-section-card">
-            <div className="form-section-title">剧集信息</div>
-            <label className="flex items-center gap-2 cursor-pointer select-none" onClick={() => {
-              if (form.progress) {
-                setForm({ ...form, progress: null });
-              } else if (form.mediaType === '综艺') {
-                setForm({ ...form, progress: { episode: 0, totalEpisodes: 1, segments: [{ period: '', label: '' }] } });
-              } else {
-                setForm({ ...form, progress: { episode: form.status === '想看' ? 0 : 1, totalEpisodes: 1 } });
-              }
-            }}>
-              <div className={`w-4 h-4 rounded flex items-center justify-center border transition-colors ${form.progress ? 'bg-accent border-accent' : 'border-border'}`}>
-                {form.progress && (
-                  <AppIcon name="check" className="w-2.5 h-2.5" />
-                )}
+              <div className="grid grid-cols-2 gap-5">
+                <div>
+                  <label className="form-label" htmlFor="form-director">导演</label>
+                  <Input id="form-director" type="text" value={form.director} onChange={value => setForm({ ...form, director: value })} className="form-input" placeholder="克里斯托弗·诺兰" />
+                </div>
+                <div>
+                  <label className="form-label">上映日期</label>
+                  <CustomDatePicker value={form.releaseDate} onChange={(v) => setForm({ ...form, releaseDate: v })} />
+                </div>
               </div>
-              多集
-            </label>
-            {form.progress && (() => {
-              const p = form.progress!;
-              const isVariety = form.mediaType === '综艺';
+              <div>
+                <label className="form-label" htmlFor="form-cast">主演</label>
+                <Input id="form-cast" type="text" value={form.cast} onChange={value => setForm({ ...form, cast: value })} className="form-input" placeholder={'多个主演用 / 号分隔'} />
+              </div>
+              <div className="grid grid-cols-3 gap-5">
+                <div>
+                  <label className="form-label">类型</label>
+                  <CustomSelect
+                    ariaLabel="类型"
+                    value={form.mediaType}
+                    onChange={(v) => setForm({ ...form, mediaType: v as MediaType })}
+                    options={[
+                      { label: '电影', value: '电影' },
+                      { label: '剧集', value: '剧集' },
+                      { label: '纪录片', value: '纪录片' },
+                      { label: '综艺', value: '综艺' },
+                      { label: '动画', value: '动画' },
+                    ]}
+                  />
+                </div>
+                <div>
+                  <label className="form-label">状态</label>
+                  <CustomSelect
+                    ariaLabel="状态"
+                    value={form.status}
+                    onChange={(v) => {
+                      // 只改状态，不再顺手把已看集数清零：那是静默的数据丢失，
+                      // 用户改回「在看」也找不回来。
+                      setForm({ ...form, status: v as WatchStatus });
+                    }}
+                    options={[
+                      { label: '已看完', value: '已看完' },
+                      { label: '追剧中', value: '在看' },
+                      { label: '想看', value: '想看' },
+                    ]}
+                  />
+                </div>
+                <div>
+                  <label className="form-label" htmlFor="form-country">国家</label>
+                  <Input id="form-country" type="text" value={form.country} onChange={value => setForm({ ...form, country: value })} className="form-input" placeholder="美国 / 英国 / 加拿大" />
+                </div>
+              </div>
+              <div className="grid grid-cols-2 gap-5">
+                <div>
+                  <label className="form-label" htmlFor="form-runtime">{form.progress ? '单集片长' : '片长'}（分钟）</label>
+                  <Input id="form-runtime" type="number" min="0" max="10000" value={String(form.runtime || '')} onChange={value => setForm({ ...form, runtime: clampNumber(value, 0, 10000, 0) })} className="form-input" placeholder="169分钟" />
+                </div>
+                <div>
+                  <label className="form-label" htmlFor="form-rating">公众评分（满分 10）</label>
+                  <div className="rating-input-wrap">
+                    <Input id="form-rating" type="number" step="0.1" min="0" max="10" value={String(form.rating || '')} onChange={value => setForm({ ...form, rating: clampNumber(value, 0, 10, 0, 1) })} className="form-input flex-1" placeholder="9.4" />
+                    {form.rating > 0 && (
+                      <span className="rating-stars-preview" title={`${form.rating} 分`}>
+                        {(() => {
+                          const stars = Math.round(form.rating / 2);
+                          return Array.from({ length: 5 }, (_, i) => (
+                            <AppIcon key={i} name={i < stars ? 'starFill' : 'star'} />
+                          ));
+                        })()}
+                      </span>
+                    )}
+                  </div>
+                </div>
+              </div>
+            </Panel>
 
-              if (isVariety) {
-                const segs: ProgressSegment[] = p.segments || [{ period: '', label: '' }];
-                const updateSegs = (next: ProgressSegment[]) => setForm({
-                  ...form,
-                  progress: { ...p, segments: next, episode: next.filter(s => s.label.trim()).length, totalEpisodes: next.length },
-                });
-                /**
-                 * 该行期号的兜底：优先用本行已有期号，其次沿用上一行——这就是「一期里只给
-                 * 第一个分段写期号，其余只写后缀」的习惯，在这里一次性落成结构化数据。
-                 */
-                const periodFor = (index: number) => segs[index]?.period || segs[index - 1]?.period || '';
-                /** 删掉一格；全删光时保留一个空位，避免出现空的进度列表。 */
-                const removeSeg = (index: number) => {
-                  setSegmentDraft(null);
-                  const next = segs.filter((_, j) => j !== index);
-                  updateSegs(next.length > 0 ? next : [{ period: '', label: '' }]);
-                };
+            {/* 剧集进度 */}
+            <Panel className="form-section-card episode-section">
+              <div className="form-section-title">观看进度</div>
+              <button type="button" aria-pressed={!!form.progress} className="text-action flex items-center gap-2 cursor-pointer select-none" onClick={() => {
+                if (form.progress) {
+                  setForm({ ...form, progress: null });
+                } else if (form.mediaType === '综艺') {
+                  setForm({ ...form, progress: { episode: 0, totalEpisodes: 1, segments: [{ period: '', label: '' }] } });
+                } else {
+                  setForm({ ...form, progress: { episode: 0, totalEpisodes: 1 } });
+                }
+              }}>
+                <div className={`w-4 h-4 rounded flex items-center justify-center border transition-colors ${form.progress ? 'bg-accent border-accent' : 'border-border'}`}>
+                  {form.progress && (
+                    <AppIcon name="check" className="w-2.5 h-2.5" />
+                  )}
+                </div>
+                按集记录进度
+              </button>
+              {form.progress && (() => {
+                const p = form.progress!;
+                const isVariety = form.mediaType === '综艺';
+
+                if (isVariety) {
+                  const segs: ProgressSegment[] = p.segments || [{ period: '', label: '' }];
+                  const updateSegs = (next: ProgressSegment[]) => setForm({
+                    ...form,
+                    progress: { ...p, segments: next, episode: next.filter(s => s.label.trim()).length, totalEpisodes: next.length },
+                  });
+                  /**
+                   * 该行期号的兜底：优先用本行已有期号，其次沿用上一行——这就是「一期里只给
+                   * 第一个分段写期号，其余只写后缀」的习惯，在这里一次性落成结构化数据。
+                   */
+                  const periodFor = (index: number) => segs[index]?.period || segs[index - 1]?.period || '';
+                  /** 删掉一格；全删光时保留一个空位，避免出现空的进度列表。 */
+                  const removeSeg = (index: number) => {
+                    setSegmentDraft(null);
+                    const next = segs.filter((_, j) => j !== index);
+                    updateSegs(next.length > 0 ? next : [{ period: '', label: '' }]);
+                  };
+                  return (
+                    <div className="mt-4">
+                      <label className="form-label">进度条目</label>
+                      <p className="text-[11px] text-text-muted mb-2">
+                        每期第一个分段写上期号（如「第 1 期上」），同一期后续只写「下」「加更上」即可，期号会自动跟随上一格。
+                        期号本身怎么写都行（先导片、特别篇、SP1…），保存后在详情页还能随时改。
+                      </p>
+                      <div className="flex flex-wrap gap-2">
+                        {segs.map((seg, i) => (
+                          <div key={i} className="relative group">
+                            <input
+                              type="text"
+                              value={segmentDraft?.index === i ? segmentDraft.text : segmentText(seg)}
+                              onChange={(e) => {
+                                setSegmentDraft({ index: i, text: e.target.value });
+                                const next = [...segs];
+                                next[i] = parseSegmentText(e.target.value, periodFor(i));
+                                updateSegs(next);
+                              }}
+                              onBlur={() => setSegmentDraft(null)}
+                              className={`min-w-[48px] px-3.5 h-8 text-center text-xs rounded border outline-none focus-visible:outline-none focus-visible:rounded ${seg.label.trim() ? 'bg-accent border-accent text-on-accent' : 'bg-bg-elevated border-border'}`}
+                              style={{ width: getSegmentInputWidth(segmentDraft?.index === i ? segmentDraft.text : segmentText(seg)) }}
+                              placeholder={`#${i + 1}`}
+                            />
+                            <button
+                              type="button"
+                              onClick={() => removeSeg(i)}
+                              aria-label={`删除第 ${i + 1} 个分段`}
+                              className={`hover-reveal absolute top-0 right-0.5 grid size-5 place-items-center rounded-md text-xs border-none cursor-pointer bg-transparent leading-none ${seg.label.trim() ? 'text-on-accent' : 'text-red'}`}
+                            >
+                              <AppIcon name="close" />
+                            </button>
+                          </div>
+                        ))}
+                        <button
+                          type="button"
+                          onClick={() => updateSegs([...segs, { period: segs[segs.length - 1]?.period || '', label: '' }])}
+                          className="w-8 h-8 rounded border border-dashed border-border text-text-muted hover:border-accent hover:text-accent-text transition-colors flex items-center justify-center bg-transparent cursor-pointer"
+                          aria-label="添加分段"
+                        >
+                          <AppIcon name="add" className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    </div>
+                  );
+                }
+
                 return (
-                  <div className="mt-4">
-                    <label className="form-label">进度条目</label>
-                    <p className="text-[11px] text-text-muted mb-2">
-                      每期第一个分段写上期号（如「第 1 期上」），同一期后续只写「下」「加更上」即可，期号会自动跟随上一格。
-                      期号本身怎么写都行（先导片、特别篇、SP1…），保存后在详情页还能随时改。
-                    </p>
-                    <div className="flex flex-wrap gap-2">
-                      {segs.map((seg, i) => (
-                        <div key={i} className="relative group">
-                          <input
-                            type="text"
-                            value={segmentDraft?.index === i ? segmentDraft.text : segmentText(seg)}
-                            onChange={(e) => {
-                              setSegmentDraft({ index: i, text: e.target.value });
-                              const next = [...segs];
-                              next[i] = parseSegmentText(e.target.value, periodFor(i));
-                              updateSegs(next);
-                            }}
-                            onBlur={() => setSegmentDraft(null)}
-                            className={`min-w-[48px] px-3.5 h-8 text-center text-xs rounded border outline-none focus-visible:outline-none focus-visible:rounded ${seg.label.trim() ? 'bg-accent border-accent text-on-accent' : 'bg-bg-elevated border-border'}`}
-                            style={{ width: getSegmentInputWidth(segmentDraft?.index === i ? segmentDraft.text : segmentText(seg)) }}
-                            placeholder={`#${i + 1}`}
-                          />
-                          <button
-                            type="button"
-                            onClick={() => removeSeg(i)}
-                            aria-label={`删除第 ${i + 1} 个分段`}
-                            className={`hover-reveal absolute top-0 right-0.5 text-xs border-none cursor-pointer bg-transparent leading-none ${seg.label.trim() ? 'text-on-accent' : 'text-red'}`}
-                          >
-                            <AppIcon name="close" />
-                          </button>
-                        </div>
-                      ))}
-                      <button
-                        type="button"
-                        onClick={() => updateSegs([...segs, { period: segs[segs.length - 1]?.period || '', label: '' }])}
-                        className="w-8 h-8 rounded border border-dashed border-border text-text-muted hover:border-accent hover:text-accent-text transition-colors flex items-center justify-center bg-transparent cursor-pointer"
-                        aria-label="添加分段"
-                      >
-                        <AppIcon name="add" className="w-3.5 h-3.5" />
-                      </button>
+                  <div className="grid grid-cols-2 gap-5 mt-4">
+                    <div>
+                      <label className="form-label">总集数</label>
+                      <Input aria-label="总集数" type="number" min="1" value={String(p.totalEpisodes)} onChange={value => {
+                        const total = Math.max(1, Math.floor(Number(value)) || 1);
+                        setForm({ ...form, progress: { totalEpisodes: total, episode: Math.min(p.episode, total) } });
+                      }} className="form-input" />
+                    </div>
+                    <div>
+                      <label className="form-label">当前集号</label>
+                      <Input aria-label="当前集号" type="number" min="0" max={p.totalEpisodes} value={String(p.episode)} onChange={value => {
+                        const ep = Math.min(p.totalEpisodes, Math.max(0, Math.floor(Number(value)) || 0));
+                        setForm({ ...form, progress: { ...p, episode: ep } });
+                      }} className="form-input" />
                     </div>
                   </div>
                 );
-              }
+              })()}
+            </Panel>
 
-              return (
-                <div className="grid grid-cols-2 gap-5 mt-4">
-                  <div>
-                    <label className="form-label">总集数</label>
-                    <Input type="number" min="1" value={String(p.totalEpisodes)} onChange={value => {
-                      const total = Math.max(1, Number(value) || 1);
-                      setForm({ ...form, progress: { totalEpisodes: total, episode: Math.min(p.episode, total) } });
-                    }} className="form-input" />
-                  </div>
-                  <div>
-                    <label className="form-label">当前集号</label>
-                    <Input type="number" min="0" max={p.totalEpisodes} value={String(p.episode)} onChange={value => {
-                      const ep = Math.min(p.totalEpisodes, Math.max(0, Number(value) || 0));
-                      setForm({ ...form, progress: { ...p, episode: ep } });
-                    }} className="form-input" />
-                  </div>
-                </div>
-              );
-            })()}
-          </Panel>
-
-          {/* 类型标签 */}
-          <Panel className="form-section-card">
-            <div className="form-section-title">分类标签</div>
-            <div className="flex flex-wrap gap-1.5">
-              {GENRE_OPTIONS.map((g) => (
-                <button key={g} type="button" aria-pressed={form.genre.includes(g)} onClick={() => toggleGenre(g)} className={`tag tag-selectable${form.genre.includes(g) ? ' selected' : ''}`}>
-                  <span className="control-text">{g}</span>
-                </button>
-              ))}
-            </div>
-            <div>
-              <label className="form-label">自定义标签</label>
-              <div className="flex gap-2">
-                <input type="text" value={tagInput} onChange={(e) => setTagInput(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); addTag(); } }} placeholder="输入标签后回车添加" className="form-tag-input" />
-                <ActionButton type="button" onClick={addTag} className="btn btn-secondary btn-sm form-tag-add-btn">添加</ActionButton>
-              </div>
-            </div>
-            {form.tags.length > 0 && (
+            {/* 类型标签 */}
+            <Panel className="form-section-card">
+              <div className="form-section-title">分类标签</div>
               <div className="flex flex-wrap gap-1.5">
-                {form.tags.map((t) => (
-                  <button
-                    key={t}
-                    type="button"
-                    onClick={() => removeTag(t)}
-                    aria-label={`移除标签 ${t}`}
-                    className="tag tag-accent cursor-pointer border-none"
-                  >
-                    <span className="control-text">{t}</span> <AppIcon name="close" />
+                {GENRE_OPTIONS.filter((g, i) => genresExpanded || i < 10 || form.genre.includes(g)).map((g) => (
+                  <button key={g} type="button" aria-pressed={form.genre.includes(g)} onClick={() => toggleGenre(g)} className={`tag tag-selectable${form.genre.includes(g) ? ' selected' : ''}`}>
+                    <span className="control-text">{g}</span>
                   </button>
                 ))}
+                <button type="button" className="inline-action" aria-expanded={genresExpanded} onClick={() => setGenresExpanded(!genresExpanded)}>{genresExpanded ? '收起' : '更多分类'}</button>
               </div>
-            )}
-          </Panel>
+              <div>
+                <label className="form-label" htmlFor="new-tag">自定义标签</label>
+                <div className="flex gap-2">
+                  <input id="new-tag" type="text" value={tagInput} onChange={(e) => setTagInput(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); addTag(); } }} placeholder="输入标签后回车添加" className="form-tag-input" />
+                  <ActionButton type="button" onClick={addTag} className="btn btn-secondary btn-sm form-tag-add-btn">添加</ActionButton>
+                </div>
+              </div>
+              {form.tags.some(t => t !== '置顶') && (
+                <div className="flex flex-wrap gap-1.5">
+                  {form.tags.filter(t => t !== '置顶').map((t) => (
+                    <button
+                      key={t}
+                      type="button"
+                      onClick={() => removeTag(t)}
+                      aria-label={`移除标签 ${t}`}
+                      className="tag tag-accent cursor-pointer border-none"
+                    >
+                      <span className="control-text">{t}</span> <AppIcon name="close" />
+                    </button>
+                  ))}
+                </div>
+              )}
+            </Panel>
 
-          {/* 简介 */}
-          <Panel className="form-section-card">
-            <div className="form-section-title">简介</div>
-            <Input.TextArea id="form-synopsis" value={form.synopsis} onChange={value => setForm({ ...form, synopsis: value })} rows={4} className="review-textarea resize-none" placeholder="输入影视简介..." aria-label="简介" />
-          </Panel>
+            {/* 简介 */}
+            <Panel className="form-section-card">
+              <div className="form-section-title">简介</div>
+              <Input.TextArea id="form-synopsis" value={form.synopsis} onChange={value => setForm({ ...form, synopsis: value })} rows={4} className="review-textarea resize-none" placeholder="输入影视简介..." aria-label="简介" />
+            </Panel>
 
-          {/* 操作 — sticky 底部栏 */}
-          <div className="form-actions-bar">
-            <ActionButton type="button" onClick={handleGoBack} className="btn btn-ghost">取消</ActionButton>
-            <ActionButton type="button" onClick={handleSave} className="btn btn-primary" disabled={saving}>{saving ? '保存中…' : isEditing ? '保存修改' : '保存'}</ActionButton>
           </div>
         </div>
       </div>
-
+      <div className="form-actions-bar">
+        <span className="mr-auto text-xs text-text-muted" role="status">{hasChanges ? '有未保存的修改' : '带 * 的项目为必填项'}</span>
+        <ActionButton onClick={handleGoBack} disabled={saving} className="btn btn-ghost">取消</ActionButton>
+        <ActionButton onClick={handleSave} className="btn btn-primary" disabled={saving || !!tmdbImportingId}>{saving ? '保存中…' : isEditing ? '保存修改' : '保存'}</ActionButton>
+      </div>
+      {blocker.state === 'blocked' && (
+        <Modal open title="放弃未保存的修改？" onClose={blocker.reset} width="380px">
+          <p className="text-sm text-text-secondary mb-5">离开后，本次填写的内容将丢失。</p>
+          <div className="flex gap-3 justify-end">
+            <ActionButton onClick={blocker.reset} className="btn btn-secondary">继续编辑</ActionButton>
+            <ActionButton onClick={blocker.proceed} disabled={saving} className="btn btn-danger">放弃修改</ActionButton>
+          </div>
+        </Modal>
+      )}
     </div>
   );
 }

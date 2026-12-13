@@ -7,6 +7,7 @@ interface CustomDatePickerProps {
   value: string;
   onChange: (value: string) => void;
   className?: string;
+  label?: string;
 }
 
 const WEEKDAYS = ['一', '二', '三', '四', '五', '六', '日'];
@@ -16,7 +17,7 @@ function toDateStr(year: number, month: number, day: number): string {
   return `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
 }
 
-export default function CustomDatePicker({ value, onChange, className = '' }: CustomDatePickerProps) {
+export default function CustomDatePicker({ value, onChange, className = '', label = '上映日期' }: CustomDatePickerProps) {
   const [open, setOpen] = useState(false);
   const [showYearPicker, setShowYearPicker] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
@@ -135,7 +136,7 @@ export default function CustomDatePicker({ value, onChange, className = '' }: Cu
     years.push(y);
   }
 
-  const displayText = value || '选择日期';
+  const displayText = value || (label === '上映日期' ? '选择日期' : label);
 
   return (
     <div
@@ -153,7 +154,7 @@ export default function CustomDatePicker({ value, onChange, className = '' }: Cu
       }}
     >
       {/* is-empty：无值时用浅灰线条表示空态（见 index.css「空态浅灰」段落） */}
-      <button ref={triggerRef} type="button" className={`custom-datepicker-trigger${value ? '' : ' is-empty'}`} onClick={togglePicker} aria-haspopup="dialog" aria-expanded={open} aria-label={value ? `上映日期：${value}` : '选择上映日期'}>
+      <button ref={triggerRef} type="button" className={`custom-datepicker-trigger${value ? '' : ' is-empty'}`} onClick={togglePicker} aria-haspopup="dialog" aria-expanded={open} aria-label={value ? label + ' ' + value : '选择' + label}>
         <span className={value ? 'custom-datepicker-value' : 'custom-datepicker-placeholder'}>{displayText}</span>
         <AppIcon name="calendar" className="custom-datepicker-icon" />
       </button>

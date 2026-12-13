@@ -17,6 +17,11 @@ const navItems = [
 export default function Sidebar() {
   const location = useLocation();
   const navigate = useNavigate();
+  const section = location.pathname.startsWith('/movie/') ? location.state?.from ?? '/' : location.pathname;
+  function visit(path: string) {
+    if (path === location.pathname) document.querySelector('.main-content')?.scrollTo({ top: 0 });
+    else void navigate(path);
+  }
   const [user, setUser] = useState(getCloudUser);
   const [profileOpen, setProfileOpen] = useState(false);
 
@@ -40,16 +45,16 @@ export default function Sidebar() {
         </button>
         <div className="sidebar-divider" />
         {navItems.map((item) => {
-          const isActive = item.path === '/' ? location.pathname === '/' || location.pathname.startsWith('/movie/') : location.pathname === item.path;
+          const isActive = item.path === section;
           return (
-            <button key={item.path} onClick={() => navigate(item.path)} className={`nav-item${isActive ? ' active' : ''}`} aria-label={item.label}>
+            <button key={item.path} onClick={() => visit(item.path)} aria-current={isActive ? "page" : undefined} className={`nav-item${isActive ? ' active' : ''}`} aria-label={item.label}>
               {item.icon}
               <span className="nav-tooltip">{item.label}</span>
             </button>
           );
         })}
         <div className="sidebar-divider" />
-        <button onClick={() => navigate('/settings')} className={`nav-item${location.pathname === '/settings' ? ' active' : ''}`} aria-label="设置">
+        <button onClick={() => visit('/settings')} aria-current={section === '/settings' ? 'page' : undefined} className={`nav-item${location.pathname === '/settings' ? ' active' : ''}`} aria-label="设置">
           <AppIcon name="settings" />
           <span className="nav-tooltip">设置</span>
         </button>

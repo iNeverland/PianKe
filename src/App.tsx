@@ -1,4 +1,4 @@
-import { HashRouter, Routes, Route, Navigate } from 'react-router-dom';
+import { createHashRouter, createRoutesFromElements, RouterProvider, Route, Navigate } from 'react-router-dom';
 import { useState, useEffect, lazy, Suspense } from 'react';
 import AppShell from './components/layout/AppShell';
 import TitleBar from './components/layout/TitleBar';
@@ -119,29 +119,14 @@ export default function App() {
   useEffect(() => {
     if (!showApp) return;
 
-    /** 应用是否停留在首页（只有首页有搜索框）。HashRouter 下首页是 #/ 。 */
-    const isHomeRoute = () => {
-      const hash = window.location.hash;
-      return hash === '' || hash === '#' || hash === '#/' || hash.startsWith('#/?');
-    };
-
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.defaultPrevented || e.isComposing || document.querySelector('.app-shell[inert]')) return;
-      const mod = e.ctrlKey || e.metaKey;
-
-      // Ctrl+K 或 Ctrl+F：聚焦首页搜索框。只在首页拦截：搜索框只存在于首页，
-      // 其他页面拦下来既没有反应，又白白吞掉了浏览器自带的查找快捷键。
-      if (mod && (e.key === 'k' || e.key === 'K' || e.key === 'f' || e.key === 'F')) {
-        if (!isHomeRoute()) return;
-        e.preventDefault();
-        window.dispatchEvent(new CustomEvent('focus-home-search'));
-        return;
-      }
+      if (e.defaultPrevented || e.isComposing || document.querySelector('.app-shell[inert], [aria-modal=true]')) return;
+      const mod = (e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey;
 
       // Ctrl+N：新建影视
       if (mod && (e.key === 'n' || e.key === 'N')) {
         e.preventDefault();
-        window.location.hash = '#/movie/new';
+        window.dispatchEvent(new Event('new-movie'));
         return;
       }
     };
@@ -156,7 +141,7 @@ export default function App() {
 
     return platform.onScreenshotTrigger(() => {
       const hash = window.location.hash;
-      const match = hash.match(/^#\/movie\/(.+)$/);
+      const match = hash.match(/^#\/movie\/(?!new(?:[?#]|$))([^/?#]+)(?:[?#].*)?$/);
       if (match) {
         // 在影视详情页 → 触发截图
         const movieId = match[1];
@@ -200,10 +185,14 @@ export default function App() {
     );
   }
 
-  return (
-    <HashRouter>
-      <Routes>
-        <Route element={<AppShell key={ownerId ?? 'preview'} />}>
+  return <Library key={ownerId ?? 'preview'} />;
+}
+
+function Library() {
+  const [router, setRouter] = useState<ReturnType<typeof createHashRouter>>();
+  useEffect(() => {
+    const instance = createHashRouter(createRoutesFromElements(
+        <Route element={<AppShell />}>
           <Route path="/" element={<Suspense fallback={<PageLoader />}><Home /></Suspense>} />
           <Route path="/watching" element={<Suspense fallback={<PageLoader />}><Watching /></Suspense>} />
           <Route path="/movie/new" element={<Suspense fallback={<PageLoader />}><MovieForm /></Suspense>} />
@@ -216,9 +205,10 @@ export default function App() {
           <Route path="/settings" element={<Suspense fallback={<PageLoader />}><Settings /></Suspense>} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Route>
-      </Routes>
-      <UpdateDialog />
-      <Toast />
-    </HashRouter>
-  );
+    ));
+    setRouter(instance);
+    return () => instance.dispose();
+  }, []);
+  if (!router) return <PageLoader />;
+  return <><RouterProvider router={router} /><UpdateDialog /><Toast /></>;
 }

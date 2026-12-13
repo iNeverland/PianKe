@@ -1,3 +1,8 @@
+import { useNavigate } from 'react-router-dom';
+import { buildDashboard, splitCountries, ratingBucket } from '@/lib/dashboard';
+import { usePageState } from '@/hooks/usePageState';
+import Modal from '@/components/common/Modal';
+import CustomSelect from '@/components/common/CustomSelect';
 import { cloudApi } from '@/lib/cloudApi';
 import Panel from '@/components/common/Panel';
 import { useState, useEffect, useMemo } from 'react';
@@ -253,9 +258,31 @@ function buildPieOption(data: ReturnType<typeof pieSlice>[], theme: ChartTheme) 
 }
 
 export default function Stats() {
-  const { data, loading, loadError, reload } = useCloudSnapshot(cloudApi.stats.dashboard);
-  const { overview, byGenre = [], byCountry = [], byType = [], monthlyTrend = [], diaryRatingDist = [] } = data ?? {};
+  const { data, loading, loadError, reload } = useCloudSnapshot(cloudApi.stats.source);
+  const navigate = useNavigate();
+  const [range, setRange] = usePageState('range', '');
+  const [selection, setSelection] = usePageState<{ group: string; name: string } | null>('selection', null);
+  const now = new Date();
+  const month = now.getFullYear() + '-' + String(now.getMonth() + 1).padStart(2, '0');
+  const library = useMemo(() => data?.movies.filter(movie => {
+    if (!range) return true;
+    const date = new Date(movie.createdAt);
+    return (date.getFullYear() + '-' + String(date.getMonth() + 1).padStart(2, '0')).startsWith(range);
+  }) ?? [], [data, range]);
+  const dashboard = useMemo(() => data && buildDashboard(library, data.diaries, data.records), [library, data]);
+  const { overview, byGenre = [], byCountry = [], byType = [], monthlyTrend = [], diaryRatingDist = [] } = dashboard ?? {};
   const theme = useChartTheme();
+  const openGroup = (group: string) => ({
+    click: ({ name }: { name: string }) => setSelection({ group, name }),
+  });
+  const selectedMovies = selection ? library.filter(movie => {
+    const { group, name } = selection;
+    if (group === '类型') return movie.genre.includes(name);
+    if (group === '国家') return splitCountries(movie.country).includes(name);
+    if (group === '影视') return movie.mediaType === name;
+    const stars = diaryRatingDist.find(item => item.label === name)?.stars;
+    return data?.records.get(movie.id)?.some(record => ratingBucket(record.rating) === stars);
+  }) : [];
 
   const genreOption = useMemo(
     () => buildRankedBarOption(byGenre.map((g) => ({ label: g.genre, value: g.count })), theme),
@@ -390,8 +417,11 @@ export default function Stats() {
   }
 
   return (
-    <div>
-      <Header title="数据统计" subtitle="观影数据可视化" showAdd={false} />
+    <div data-page-ready>
+      <Header title="数据统计" subtitle="按入库时间筛选影视，点击分类图表可查看片单" showAdd={false}>
+        <CustomSelect className="list-order" ariaLabel="入库时间" value={range} onChange={setRange}
+          options={[{label: '全部时间', value: ''}, {label: '今年入库', value: month.slice(0, 4)}, {label: '本月入库', value: month}]} />
+      </Header>
 
       {/* 概览卡片（方案 D：数值 + 变化量 + 上下文）。
           卡片内的图标尺寸由 .stat-card-icon 的 font-size 统一控制，
@@ -416,14 +446,14 @@ export default function Stats() {
         <Panel className="stat-card">
           <div className="stat-card-top">
             <span className="stat-card-icon"><AppIcon name="clock" /></span>
-            <span className="stat-card-label">观影时长</span>
+            <span className="stat-card-label">估算时长</span>
             <span className="stat-card-badge">{formatMonthHours(overview?.hoursThisMonth ?? 0)}</span>
           </div>
           <div className="stat-value">{overview?.totalHours ?? 0}<span className="stat-unit">h</span></div>
           <div className="stat-spark"><Sparkline values={trend.hours} /></div>
           {/* 本月时长已经在右上角徽标里，脚注只留总量换算，避免同一数字出现两次 */}
           <div className="stat-foot stat-foot-single">
-            <span>约 {formatDays(overview?.totalHours ?? 0)} 天</span>
+            <span>仅计已看完 · 约 {formatDays(overview?.totalHours ?? 0)} 天</span>
           </div>
         </Panel>
 
@@ -431,7 +461,7 @@ export default function Stats() {
           <div className="stat-card-top">
             <span className="stat-card-icon"><AppIcon name="star" /></span>
             <span className="stat-card-label">平均评分</span>
-            <span className="stat-card-badge">已评分 {overview?.ratedCount ?? 0} 部</span>
+            <span className="stat-card-badge">{overview?.ratedMovies ?? 0} 部 · {overview?.ratedCount ?? 0} 次</span>
           </div>
           <div className="stat-value">
             {overview?.avgPersonalRating != null
@@ -447,14 +477,14 @@ export default function Stats() {
             {overview?.avgPersonalRating != null
               ? <RatingStars rating={overview.avgPersonalRating} />
               : <span>评分后显示</span>}
-            <span>{overview?.topRating ? `最多 ${overview.topRating} 分` : '满分 10'}</span>
+            <span>{overview?.topRating ? `最常评 ${overview.topRating} 分` : '满分 10'}</span>
           </div>
         </Panel>
 
         <Panel className="stat-card">
           <div className="stat-card-top">
             <span className="stat-card-icon"><AppIcon name="diary" /></span>
-            <span className="stat-card-label">最爱类型</span>
+            <span className="stat-card-label">片库偏好</span>
             <span className="stat-card-badge">{formatShare(overview?.topGenreCount ?? 0, overview?.totalMovies ?? 0)}</span>
           </div>
           <div className="stat-value stat-value-text">{overview?.mostWatchedGenre?.slice(0, 2).join(' / ') || '—'}</div>
@@ -478,20 +508,20 @@ export default function Stats() {
         <Panel className="stat-card-contained">
           <h3 className="section-title">类型分布</h3>
           {byGenre.length === 0 ? <EmptyHint /> : (
-            <ReactECharts echarts={echarts} option={genreOption} notMerge={true} style={{ height: Math.max(byGenre.length * 42, 280) }} />
+            <ReactECharts echarts={echarts} option={genreOption} onEvents={openGroup('类型')} notMerge={true} style={{ height: Math.max(byGenre.length * 42, 128) }} />
           )}
         </Panel>
         <Panel className="stat-card-contained">
-          <h3 className="section-title">影视国家</h3>
+          <h3 className="section-title">国家与地区</h3>
           {byCountry.length === 0 ? <EmptyHint /> : (
-            <ReactECharts echarts={echarts} option={countryOption} notMerge={true} style={{ height: Math.max(byCountry.length * 42, 280) }} />
+            <ReactECharts echarts={echarts} option={countryOption} onEvents={openGroup('国家')} notMerge={true} style={{ height: Math.max(byCountry.length * 42, 128) }} />
           )}
         </Panel>
       </div>
 
       {/* 观影趋势（全宽折线） */}
       <Panel className="stat-card-contained mb-4">
-        <h3 className="section-title">观影趋势</h3>
+        <h3 className="section-title">观影趋势 · 近 12 个月</h3>
         {/* monthlyTrend 现在是定长 12 格（缺月补 0），不能再用 length 判断"有没有数据"，
             否则新用户会看到一张全 0 的折线，而不是这句引导文案。 */}
         {trend.counts.every((value) => value === 0) ? (
@@ -504,21 +534,30 @@ export default function Stats() {
       {/* 评分分布 + 影视类型（双饼图） */}
       <div className="grid grid-cols-2 gap-4 mb-4">
         <Panel className="stat-card-contained">
-          <h3 className="section-title">评分分布</h3>
+          <h3 className="section-title">评分分布 · 按记录次数</h3>
           {ratingPieData.length === 0 ? (
             <p className="text-text-muted text-xs py-10 text-center">添加评分后显示</p>
           ) : (
-            <ReactECharts echarts={echarts} option={ratingPieOption} notMerge={true} style={{ height: 250 }} />
+            <ReactECharts echarts={echarts} option={ratingPieOption} onEvents={openGroup('评分')} notMerge={true} style={{ height: 250 }} />
           )}
         </Panel>
         <Panel className="stat-card-contained">
           <h3 className="section-title">影视类型</h3>
           {typePieData.length === 0 ? <EmptyHint /> : (
-            <ReactECharts echarts={echarts} option={typePieOption} notMerge={true} style={{ height: 250 }} />
+            <ReactECharts echarts={echarts} option={typePieOption} onEvents={openGroup('影视')} notMerge={true} style={{ height: 250 }} />
           )}
         </Panel>
       </div>
 
+      <p className="text-xs text-text-muted">时长按已看完影视的片长估算，多集影视按单集片长乘总集数计算。月度时长归入最后一次记录所在月，评分按每次有效评分计算。</p>
+      <Modal open={!!selection} title={selection?.name} onClose={() => setSelection(null)}>
+        <div className="stats-film-list">
+          {selectedMovies.map(movie => <button key={movie.id} onClick={() => navigate('/movie/' + movie.id, {state: {from: '/stats'}})}>
+            <strong>{movie.title}</strong><span>{movie.releaseDate.slice(0, 4)} · {movie.mediaType}</span>
+          </button>)}
+        </div>
+        <button className="inline-action" onClick={() => setSelection(null)}>关闭</button>
+      </Modal>
     </div>
   );
 }

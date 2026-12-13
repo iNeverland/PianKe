@@ -1,7 +1,9 @@
 import ActionButton from '@/components/common/ActionButton';
 import Panel from '@/components/common/Panel';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { useLocation } from 'react-router-dom';
+import LibrarySearch from '@/components/common/LibrarySearch';
+import { usePageState } from '@/hooks/usePageState';
+import { Link, useLocation } from 'react-router-dom';
 import { cloudApi, getCloudScreenshotsByMovie, listCloudMediaMovies } from '@/lib/cloudApi';
 import Header from '@/components/layout/Header';
 import ErrorState from '@/components/common/ErrorState';
@@ -121,7 +123,7 @@ function PhotoTile({ movieId, movieTitle, media, onPreview }: { movieId: string;
 }
 
 function PhotoWallGroup({ movie, initial, wallWidth, onPreview }: { movie: WallMovie; initial: string; wallWidth: number; onPreview: (index: number) => void }) {
-  const [expanded, setExpanded] = useState(false);
+  const [expanded, setExpanded] = usePageState('expanded:' + movie.id, false);
   const visibleLimit = useMemo(() => {
     if (!wallWidth) return 8;
 
@@ -150,7 +152,11 @@ function PhotoWallGroup({ movie, initial, wallWidth, onPreview }: { movie: WallM
   return (
     <Panel role="region" aria-label={movie.title} className="photo-wall-group" data-photo-wall-initial={initial}>
       <div className="photo-wall-group-heading">
-        <h3 className="photo-wall-movie-title">{movie.title}</h3>
+        <h3 className="photo-wall-movie-title" title={movie.title}>
+          {movie.id.startsWith('preview-') ? movie.title : (
+            <Link to={'/movie/' + movie.id} state={{ from: '/photos' }}>{movie.title}</Link>
+          )}
+        </h3>
         <div className="photo-wall-divider" />
         {movie.screenshotCount > 0 && <span>{movie.screenshotCount} 张截图</span>}
       </div>
@@ -177,7 +183,8 @@ function PhotoLightbox({ movieId, movieTitle, media, onClose, onPrevious, onNext
   hasPrevious: boolean;
   hasNext: boolean;
 }) {
-  const [imageUrl, setImageUrl] = useState<string | null>(media.filename ? null : media.src || null);
+  const [retry, setRetry] = useState(0);
+  const [imageUrl, setImageUrl] = useState<string | null | undefined>(media.src);
   const containerRef = useRef<HTMLDivElement>(null);
   const closeRef = useRef<HTMLButtonElement>(null);
   const returnFocusRef = useRef<HTMLElement | null>(document.activeElement instanceof HTMLElement ? document.activeElement : null);
@@ -216,20 +223,25 @@ function PhotoLightbox({ movieId, movieTitle, media, onClose, onPrevious, onNext
 
   useEffect(() => {
     let active = true;
-    setImageUrl(media.filename ? null : media.src || null);
-    if (!media.filename && media.src) return;
-
-    if (media.kind === 'poster') {
-      // 海报分两阶段：先用缩略图（本地缓存秒开），原图就绪后再替换为高清图。
-      cloudApi.movie.getPosterUrl(movieId, true).then((url) => { if (active && url) setImageUrl(url); }).catch(() => {});
-      cloudApi.movie.getPosterUrl(movieId).then((url) => { if (active && url) setImageUrl(url); }).catch(() => { if (active) setImageUrl(null); });
-    } else {
-      cloudApi.movie.getScreenshot(media.filename!)
-        .then((url) => { if (active) setImageUrl(url); })
-        .catch(() => { if (active) setImageUrl(null); });
+    setImageUrl(media.src);
+    if (media.src) return;
+    async function load() {
+      if (media.kind === 'poster') {
+        let fullReady = false;
+        const thumb = cloudApi.movie.getPosterUrl(movieId, true).catch(() => null);
+        void thumb.then(url => { if (active && url && !fullReady) setImageUrl(url); });
+        const full = await cloudApi.movie.getPosterUrl(movieId).catch(() => null);
+        fullReady = !!full;
+        const url = full || await thumb;
+        if (active) setImageUrl(url || null);
+      } else {
+        const url = await cloudApi.movie.getScreenshot(media.filename!).catch(() => null);
+        if (active) setImageUrl(url || null);
+      }
     }
+    void load();
     return () => { active = false; };
-  }, [media, movieId]);
+  }, [media, movieId, retry]);
 
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
@@ -254,7 +266,9 @@ function PhotoLightbox({ movieId, movieTitle, media, onClose, onPrevious, onNext
           <div className="photo-wall-lightbox-canvas">
             <ZoomableImage src={imageUrl} alt={`${movieTitle}${media.kind === 'poster' ? '海报' : '截图'}`} />
           </div>
-        ) : <span>{media.kind === 'poster' ? '请上传海报' : '图片加载失败'}</span>}
+        ) : <div className="preview-feedback" role="status">{imageUrl === undefined ? '正在加载图片…' : <>
+          图片加载失败 <button onClick={() => setRetry(n => n + 1)}>重试</button>
+        </>}</div>}
         {media.kind === 'screenshot' && <p>{getScreenshotCaption(media)}</p>}
       </div>
       <button className="photo-wall-lightbox-nav next" onClick={(event) => { event.stopPropagation(); onNext(); }} disabled={!hasNext} aria-label="下一张">
@@ -266,6 +280,7 @@ function PhotoLightbox({ movieId, movieTitle, media, onClose, onPrevious, onNext
 
 export default function PhotoWall() {
   const location = useLocation();
+  const [query, setQuery] = usePageState('query', '');
   const previewMode = import.meta.env.DEV && new URLSearchParams(location.search).get('preview') === '1';
   const [movies, setMovies] = useState<WallMovie[]>(() => previewMode ? createPreviewWall() : []);
   const [loading, setLoading] = useState(!previewMode);
@@ -295,7 +310,7 @@ export default function PhotoWall() {
             title: movie.title,
             screenshotCount: screenshots.length,
             media: [
-              { key: 'poster', kind: 'poster' as const, hasPoster: Boolean(movie.posterThumbPath) },
+              ...(movie.posterThumbPath ? [{ key: 'poster', kind: 'poster' as const, hasPoster: true }] : []),
               ...screenshots.map((shot) => ({
                 key: shot.filename,
                 kind: 'screenshot' as const,
@@ -308,7 +323,7 @@ export default function PhotoWall() {
             ],
           };
         });
-        if (active) setMovies(groups.filter((movie) => movie.media.some((media) => media.kind === 'screenshot' || media.hasPoster)));
+        if (active) setMovies(groups.filter((movie) => movie.media.length > 0));
       } catch (error) {
         console.error('加载照片墙失败', error);
         if (active) setLoadError(true);
@@ -342,10 +357,13 @@ export default function PhotoWall() {
     updateWidth();
     window.addEventListener('resize', updateWidth);
     return () => window.removeEventListener('resize', updateWidth);
-  }, [loading, movies.length]);
+  }, [loading, movies.length, query]);
 
-  const screenshotCount = useMemo(() => movies.reduce((total, movie) => total + movie.screenshotCount, 0), [movies]);
-  const sortedMovies = useMemo(() => [...movies].sort(compareMoviesByPinyin), [movies]);
+  const sortedMovies = useMemo(() => {
+    const term = query.trim().toLowerCase();
+    return movies.filter(movie => movie.title.toLowerCase().includes(term)).sort(compareMoviesByPinyin);
+  }, [movies, query]);
+  const screenshotCount = sortedMovies.reduce((total, movie) => total + movie.screenshotCount, 0);
   const availableInitials = useMemo(() => new Set(sortedMovies.map((movie) => getTitleInitial(movie.title))), [sortedMovies]);
 
   function scrollToInitial(initial: string) {
@@ -386,10 +404,12 @@ export default function PhotoWall() {
   }
 
   return (
-    <div className="photo-wall-page">
-      <Header title="照片墙" subtitle={previewMode ? '本地预览数据' : `${sortedMovies.length} 部影视 · ${screenshotCount} 张截图`} showAdd={false} />
+    <div className="photo-wall-page" data-page-ready>
+      <Header title="照片墙" subtitle={previewMode ? '本地预览数据' : `${sortedMovies.length} 部影视 · ${screenshotCount} 张截图`} showAdd={false}>
+        <LibrarySearch value={query} onChange={value => { setQuery(value); setActiveInitial(null); }} label="搜索照片墙片名" />
+      </Header>
       {sortedMovies.length === 0 ? (
-        <Panel className="photo-wall-empty">添加影视海报或截图后，它们会在这里按影片汇集展示。</Panel>
+        <Panel className="photo-wall-empty">{query.trim() ? '没有匹配的图片，请调整片名或清空搜索' : '添加影视海报或截图后，它们会在这里按影片汇集展示。'}</Panel>
       ) : (
         <div className="photo-wall-layout">
           <div ref={wallListRef} className="photo-wall-list">

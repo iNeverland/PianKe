@@ -3,7 +3,7 @@ import ActionButton from '@/components/common/ActionButton';
 import Panel from '@/components/common/Panel';
 import { Input } from '@arco-design/web-react';
 import { useState, useEffect, useMemo, useRef, useCallback } from 'react';
-import { useParams, useNavigate } from 'react-router-dom';
+import { useParams, useNavigate, useLocation } from 'react-router-dom';
 import { platform } from '@/platform';
 import { getPeriodInputWidth, getSegmentInputWidth } from '@/lib/segmentInput';
 import { countWatched, groupSegments, nextPeriodSegment, parseSegmentText, renamePeriod, type SegmentGroup } from '@/lib/segmentGroups';
@@ -15,7 +15,7 @@ import Modal from '@/components/common/Modal';
 import { showErrorToast, showToast, showToastWithAction } from '@/components/common/Toast';
 import LoadingSkeleton from '@/components/common/LoadingSkeleton';
 import ErrorState from '@/components/common/ErrorState';
-import Header from '@/components/layout/Header';
+import Header, { BackButton } from '@/components/layout/Header';
 import ScreenshotImage from '@/components/common/ScreenshotImage';
 import ScreenshotThumbnail from '@/components/common/ScreenshotThumbnail';
 import FinishWatchingModal, { type FinishWatchingData } from '@/components/movie/FinishWatchingModal';
@@ -33,6 +33,7 @@ function sortByWatchMomentDesc(list: WatchRecord[]): WatchRecord[] {
 export default function MovieDetail() {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
+  const location = useLocation();
   const [movie, setMovie] = useState<MovieMetadata | null>(null);
   const [loadError, setLoadError] = useState(false);
   const [entries, setEntries] = useState<WatchRecord[]>([]);
@@ -353,7 +354,7 @@ export default function MovieDetail() {
     const previousMovie = movie;
     const previousEpisode = movie.progress.episode;
     const totalEpisodes = movie.progress.totalEpisodes;
-    const clampedEpisode = Math.max(0, Math.min(progressForm.episode, totalEpisodes));
+    const clampedEpisode = Math.max(0, Math.min(Math.floor(progressForm.episode), totalEpisodes));
     const reachingLast = clampedEpisode >= totalEpisodes;
     const targetEpisode = reachingLast ? totalEpisodes : clampedEpisode;
 
@@ -410,24 +411,18 @@ export default function MovieDetail() {
 
   async function handleFinishWatching(data: FinishWatchingData) {
     if (!id) return;
-    try {
-      await cloudApi.watchlist.markAsWatched(id, {
-        watchDate: getLocalDateStr(),
-        rating: data.rating,
-        review: data.review,
-        saveRecord: data.saveRecord,
-        recordId: data.recordId,
-      });
-      setShowFinishWatching(false);
-      await loadMovie();
-      showToast(data.saveRecord ? '追剧记录已保存' : '已标记为已看完');
-    } catch (err: any) {
-      showErrorToast(err.message || '操作失败');
-    }
+    await cloudApi.watchlist.markAsWatched(id, data);
+    setShowFinishWatching(false);
+    await loadMovie();
+    showToast(data.saveRecord ? '追剧记录已保存' : '已标记为已看完');
   }
 
   async function handleStatusChange(status: '在看' | '已看完' | '想看') {
-    if (!id || !movie) return;
+    if (!id || !movie || status === movie.status) return;
+    if (status === '已看完') {
+      setShowFinishWatching(true);
+      return;
+    }
     try {
       // 只发送 status：进度补全与状态日记统一由 cloudApi.movie.update 处理，
       // 避免把整份 movie 快照回写造成其它并发修改丢失。
@@ -591,15 +586,11 @@ export default function MovieDetail() {
    */
 
   return (
-    <div>
-      {/* Back button */}
-      <ActionButton
-        onClick={() => navigate(-1)}
-        className="section-link detail-back-link mb-6"
-      >
-        <AppIcon name="chevronLeft" className="w-3.5 h-3.5" />
-        返回
-      </ActionButton>
+    <div data-page-ready>
+      <BackButton
+        onClick={() => window.history.state?.idx > 0 ? navigate(-1) : navigate('/', { replace: true })}
+        className="mb-6"
+      />
 
       {/* Hero section */}
       <Panel className="detail-hero">
@@ -618,9 +609,9 @@ export default function MovieDetail() {
         <div className="detail-info">
           {/* Title + actions */}
           <div className="flex items-baseline gap-3 mb-6">
-            <p className="detail-original-title !mb-0">{movie.title}</p>
-            <button onClick={() => navigate(`/movie/${id}/edit`)} className="text-text-muted hover:text-text-primary transition-colors bg-transparent border-none cursor-pointer p-1" title="编辑" aria-label="编辑">
-              <AppIcon name="edit" className="w-4 h-4" />
+            <h1 className="detail-original-title !mb-0">{movie.title}</h1>
+            <button onClick={() => navigate(`/movie/${id}/edit`, { state: location.state })} className="edit-movie" title="编辑" aria-label="编辑">
+              <AppIcon name="edit" className="w-4 h-4" />编辑
             </button>
           </div>
           {movie.titleOriginal && (
@@ -640,12 +631,15 @@ export default function MovieDetail() {
                 {statusConfig[s].label}
               </ActionButton>
             ))}
+            {movie.status === '在看' && !!movie.progress?.totalEpisodes && (
+              <span className="text-xs text-text-secondary">已看 {movie.progress.episode} / {movie.progress.totalEpisodes} 集</span>
+            )}
           </div>
 
           {/* Rating row */}
           <div className="detail-rating-row">
             <div className="detail-public-rating">
-              <span className="rating-num">{movie.rating.toFixed(1)}</span>
+              <span className="rating-num">{movie.rating ? movie.rating.toFixed(1) : '—'}</span>
               <span className="rating-label">公众评分</span>
             </div>
             {avgPersonalRating && (
@@ -675,7 +669,7 @@ export default function MovieDetail() {
                   {movie.cast.length > 2 && (
                     <button
                       type="button"
-                      className="inline-flex items-center cursor-pointer text-text-muted hover:text-text-secondary ml-1 gap-0.5 bg-transparent border-none p-0"
+                      className="text-action inline-flex items-center cursor-pointer text-text-muted ml-1 gap-0.5 bg-transparent border-none"
                       onClick={() => setCastOpen(!castOpen)}
                       aria-expanded={castOpen}
                     >
@@ -718,11 +712,11 @@ export default function MovieDetail() {
                 <span className="meta-value">{movie.country}</span>
               </div>
             )}
-            {[...movie.genre, ...movie.tags].length > 0 && (
+            {[...movie.genre, ...movie.tags.filter(tag => tag !== '置顶')].length > 0 && (
               <div className="meta-item">
                 <span className="meta-label">类型</span>
                 <span className="meta-value">
-                  {[...movie.genre, ...movie.tags].join(' / ')}
+                  {[...movie.genre, ...movie.tags.filter(tag => tag !== '置顶')].join(' / ')}
                 </span>
               </div>
             )}
@@ -755,7 +749,7 @@ export default function MovieDetail() {
             <button
               onClick={() => scrollScreenshots('left')}
               aria-label="向左滚动"
-              className="absolute -left-3 top-[45%] -translate-y-1/2 z-20 w-8 h-8 rounded-full bg-bg-card border border-border text-text-secondary flex items-center justify-center shadow-md hover:bg-bg-elevated hover:text-text-primary transition-colors cursor-pointer"
+              className="absolute -left-3 top-[45%] -translate-y-1/2 z-20 w-8 h-8 rounded-md bg-bg-card border border-border text-text-secondary flex items-center justify-center shadow-md hover:bg-bg-elevated hover:text-text-primary transition-colors cursor-pointer"
             >
               <AppIcon name="chevronLeft" className="w-4 h-4" />
             </button>
@@ -884,7 +878,7 @@ export default function MovieDetail() {
             <button
               onClick={() => scrollScreenshots('right')}
               aria-label="向右滚动"
-              className="absolute -right-3 top-[45%] -translate-y-1/2 z-20 w-8 h-8 rounded-full bg-bg-card border border-border text-text-secondary flex items-center justify-center shadow-md hover:bg-bg-elevated hover:text-text-primary transition-colors cursor-pointer"
+              className="absolute -right-3 top-[45%] -translate-y-1/2 z-20 w-8 h-8 rounded-md bg-bg-card border border-border text-text-secondary flex items-center justify-center shadow-md hover:bg-bg-elevated hover:text-text-primary transition-colors cursor-pointer"
             >
               <AppIcon name="chevronRight" className="w-4 h-4" />
             </button>
@@ -902,7 +896,7 @@ export default function MovieDetail() {
           <button
             onClick={() => setLightboxIndex(null)}
             aria-label="关闭灯箱"
-            className="absolute top-5 right-5 w-11 h-11 rounded-full bg-white/10 text-white flex items-center justify-center border-none cursor-pointer hover:bg-white/20 transition-colors z-10"
+            className="absolute top-5 right-5 preview-control w-11 h-11 rounded-full bg-white/10 text-white flex items-center justify-center border-none cursor-pointer hover:bg-white/20 transition-colors z-10"
           >
             <AppIcon name="close" className="w-5 h-5" />
           </button>
@@ -910,7 +904,7 @@ export default function MovieDetail() {
           {/* 删除按钮 */}
           <button
             onClick={(e) => { e.stopPropagation(); setDeletingScreenshotFile(screenshots[lightboxIndex].filename); }}
-            className="absolute top-5 right-[4.5rem] w-11 h-11 rounded-full bg-white/10 text-white flex items-center justify-center border-none cursor-pointer hover:bg-white/20 transition-colors z-10"
+            className="absolute top-5 right-[4.5rem] preview-control w-11 h-11 rounded-full bg-white/10 text-white flex items-center justify-center border-none cursor-pointer hover:bg-white/20 transition-colors z-10"
             title="删除" aria-label="删除当前截图"
           >
             <AppIcon name="trash" className="w-4 h-4" />
@@ -921,7 +915,7 @@ export default function MovieDetail() {
             <button
               onClick={(e) => { e.stopPropagation(); setLightboxIndex(lightboxIndex - 1); }}
               aria-label="上一张"
-              className="absolute left-5 top-1/2 -translate-y-1/2 w-11 h-11 rounded-full bg-white/10 text-white flex items-center justify-center border-none cursor-pointer hover:bg-white/20 transition-colors z-10"
+              className="absolute left-5 top-1/2 -translate-y-1/2 preview-control w-11 h-11 rounded-full bg-white/10 text-white flex items-center justify-center border-none cursor-pointer hover:bg-white/20 transition-colors z-10"
             >
               <AppIcon name="chevronLeft" className="w-5 h-5" />
             </button>
@@ -932,7 +926,7 @@ export default function MovieDetail() {
             <button
               onClick={(e) => { e.stopPropagation(); setLightboxIndex(lightboxIndex + 1); }}
               aria-label="下一张"
-              className="absolute right-5 top-1/2 -translate-y-1/2 w-11 h-11 rounded-full bg-white/10 text-white flex items-center justify-center border-none cursor-pointer hover:bg-white/20 transition-colors z-10"
+              className="absolute right-5 top-1/2 -translate-y-1/2 preview-control w-11 h-11 rounded-full bg-white/10 text-white flex items-center justify-center border-none cursor-pointer hover:bg-white/20 transition-colors z-10"
             >
               <AppIcon name="chevronRight" className="w-5 h-5" />
             </button>
@@ -1262,14 +1256,14 @@ export default function MovieDetail() {
                             });
                             setShowAddDiary(true);
                           }}
-                          className="text-text-muted hover:text-text-primary transition-colors bg-transparent border-none cursor-pointer p-1.5"
+                          className="icon-action"
                           title="编辑此追剧记录" aria-label="编辑此追剧记录"
                         >
                           <AppIcon name="edit" className="w-3.5 h-3.5" />
                         </button>
                         <button
                           onClick={() => setDeletingEntryId(entry.id)}
-                          className="text-text-muted hover:text-text-primary transition-colors bg-transparent border-none cursor-pointer p-1.5"
+                          className="icon-action"
                           title="删除此追剧记录" aria-label="删除此追剧记录"
                         >
                           <AppIcon name="close" className="w-4 h-4" />
@@ -1323,7 +1317,7 @@ export default function MovieDetail() {
                       </span>
                       <button
                         onClick={() => setDeletingDiaryEntryId(entry.id)}
-                        className="text-text-muted hover:text-text-primary transition-colors bg-transparent border-none cursor-pointer p-1.5"
+                        className="icon-action"
                         title="删除此观影日记" aria-label="删除此观影日记"
                       >
                         <AppIcon name="close" className="w-4 h-4" />
@@ -1356,7 +1350,7 @@ export default function MovieDetail() {
             <p className="text-sm text-text-primary mt-0.5">{diaryForm.watchDate} {diaryForm.watchTime || ''}</p>
           </div>
           <div>
-            <label className="form-label">个人评分 (0-10)</label>
+            <label className="form-label">个人评分（选填）</label>
             <StarRating value={diaryForm.rating} onChange={(v) => setDiaryForm({ ...diaryForm, rating: v })} size={28} />
           </div>
           <div>

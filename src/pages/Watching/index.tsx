@@ -6,7 +6,6 @@ import { Input } from '@arco-design/web-react';
 import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import type { MovieSummary } from '@shared/types/index';
-import { getLocalDateStr } from '@shared/utils/date';
 import EmptyState from '@/components/common/EmptyState';
 import ErrorState from '@/components/common/ErrorState';
 import PosterThumb from '@/components/common/PosterThumb';
@@ -18,8 +17,8 @@ import Modal from '@/components/common/Modal';
 import FinishWatchingModal, { type FinishWatchingData } from '@/components/movie/FinishWatchingModal';
 
 export default function Watching() {
-  const navigate = useNavigate();
   const [movies, setMovies] = useState<MovieSummary[]>([]);
+  const navigate = useNavigate();
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState(false);
   const [jumpMovie, setJumpMovie] = useState<MovieSummary | null>(null);
@@ -37,7 +36,7 @@ export default function Watching() {
     setLoadError(false);
     try {
       const data = await cloudApi.movie.list({ status: '在看' });
-      setMovies(data);
+      setMovies([...data].sort((a, b) => (b.updatedAt || b.createdAt || '').localeCompare(a.updatedAt || a.createdAt || '')));
     } catch (err) {
       console.error(err);
       setLoadError(true);
@@ -105,20 +104,10 @@ export default function Watching() {
 
   async function handleFinishWatching(data: FinishWatchingData) {
     if (!finishingMovie) return;
-    try {
-      await cloudApi.watchlist.markAsWatched(finishingMovie.id, {
-        watchDate: getLocalDateStr(),
-        rating: data.rating,
-        review: data.review,
-        saveRecord: data.saveRecord,
-        recordId: data.recordId,
-      });
-      showToast(data.saveRecord ? `「${finishingMovie.title}」追剧记录已保存` : `「${finishingMovie.title}」已标记为已看完`);
-      setFinishingMovie(null);
-      await loadMovies();
-    } catch (err: any) {
-      showErrorToast(err.message || '操作失败');
-    }
+    await cloudApi.watchlist.markAsWatched(finishingMovie.id, data);
+    showToast(data.saveRecord ? `「${finishingMovie.title}」追剧记录已保存` : `「${finishingMovie.title}」已标记为已看完`);
+    setFinishingMovie(null);
+    await loadMovies();
   }
 
   if (loading) return (
@@ -139,7 +128,7 @@ export default function Watching() {
   );
 
   return (
-    <div>
+    <div data-page-ready>
       <Header title="追剧中" subtitle={`${movies.length} 部正在追`} showAdd={false} />
 
       {movies.length === 0 ? (
@@ -156,7 +145,7 @@ export default function Watching() {
               <Panel key={movie.id} className="row-item">
                 <button
                   type="button"
-                  onClick={() => navigate(`/movie/${movie.id}`)}
+                  onClick={() => navigate(`/movie/${movie.id}`, { state: { from: '/watching' } })}
                   className="row-item-main"
                 >
                   <div className="row-item-poster">
@@ -169,15 +158,15 @@ export default function Watching() {
                   </div>
 
                   <div className="row-item-info">
-                    <div className="row-item-title">{movie.title}</div>
+                    <div className="row-item-title" title={movie.title}>{movie.title}</div>
                     <div className="row-item-meta">
                       {movie.releaseDate?.substring(0, 4)} · {movie.mediaType}{movie.genre.length > 0 ? ` · ${movie.genre.slice(0, 2).join('/')}` : ''}
                     </div>
-                    {p && p.totalEpisodes && (
+                    {p && p.totalEpisodes > 0 && (
                       <div className="mt-1.5">
                         <div className="flex items-center gap-2 mb-0.5">
-                          <span className="text-[0.65rem] text-text-muted">
-                            第{p.episode}集 / 共{totalEps}集
+                          <span className="text-xs text-text-muted">
+                            {p.episode ? '第' + p.episode + '集' : '尚未开始'} / 共{totalEps}集
                           </span>
                         </div>
                         <ProgressBar label="总进度" percent={totalPercent} />
@@ -186,34 +175,41 @@ export default function Watching() {
                   </div>
                 </button>
 
-                <div className="row-item-rating">
-                  <AppIcon name="starFill" /> {movie.rating.toFixed(1)}
+                <div className="row-item-rating" title="公众评分">
+                  <AppIcon name="starFill" /> {movie.rating ? movie.rating.toFixed(1) : '—'}
                 </div>
 
                 <div className="quick-actions">
-                  <ActionButton
-                    onClick={() => handleQuickProgress(movie)}
-                    className="quick-action-btn"
-                    title="下一集"
-                    disabled={updatingMovieIds.has(movie.id)}
-                  >
-                    +1集
-                  </ActionButton>
-                  <ActionButton
-                    onClick={() => openJumpModal(movie)}
-                    className="quick-action-btn"
-                    title="跳转到指定集数"
-                    disabled={updatingMovieIds.has(movie.id)}
-                  >
-                    跳集
-                  </ActionButton>
+                  {totalEps > 0 ? <>
+                    <ActionButton
+                      onClick={() => handleQuickProgress(movie)}
+                      className="quick-action-btn primary"
+                      title="下一集"
+                      disabled={updatingMovieIds.has(movie.id)}
+                    >
+                      +1集
+                    </ActionButton>
+                    <ActionButton
+                      onClick={() => openJumpModal(movie)}
+                      className="quick-action-btn"
+                      title="跳转到指定集数"
+                      disabled={updatingMovieIds.has(movie.id)}
+                    >
+                      跳集
+                    </ActionButton>
+                  </> : movie.mediaType !== '电影' && (
+                    <ActionButton className="quick-action-btn"
+                      onClick={() => navigate('/movie/' + movie.id + '/edit', { state: { from: '/watching', setupProgress: true } })}>
+                      设置集数
+                    </ActionButton>
+                  )}
                   <ActionButton
                     onClick={() => setFinishingMovie(movie)}
-                    className="quick-action-btn primary"
+                    className="quick-action-btn"
                     title="标记已看完"
                     disabled={updatingMovieIds.has(movie.id)}
                   >
-                    看完
+                    标记看完
                   </ActionButton>
                 </div>
               </Panel>
@@ -231,7 +227,7 @@ export default function Watching() {
               min={1}
               max={jumpMovie?.progress?.totalEpisodes || 1}
               value={String(jumpEpisode)}
-              onChange={value => setJumpEpisode(Math.min(jumpMovie?.progress?.totalEpisodes || 1, Math.max(1, Number(value) || 1)))}
+              onChange={value => setJumpEpisode(Math.min(jumpMovie?.progress?.totalEpisodes || 1, Math.max(1, Math.floor(Number(value)) || 1)))}
               className="form-input"
               autoFocus
             />

@@ -9,11 +9,11 @@ function monthLabel(date: Date): string {
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}`;
 }
 
-function splitCountries(country: string): string[] {
+export function splitCountries(country: string): string[] {
   return [...new Set(country.split(/[、，,／/]/).map((item) => item.trim()).filter(Boolean))];
 }
 
-function ratingBucket(rating: number): number | null {
+export function ratingBucket(rating: number): number | null {
   if (rating <= 0) return null;
   return Math.max(2, Math.min(10, Math.round(rating / 2) * 2));
 }
@@ -53,12 +53,15 @@ export function buildDashboard(
   let totalMinutes = 0;
   let personalTotal = 0;
   let personalCount = 0;
+  let ratedMovies = 0;
   for (const movie of movies) {
     typeCount[movie.mediaType] = (typeCount[movie.mediaType] || 0) + 1;
     statusCounts[movie.status] = (statusCounts[movie.status] || 0) + 1;
     movie.genre.forEach((genre) => { genreCount[genre] = (genreCount[genre] || 0) + 1; });
     splitCountries(movie.country).forEach((country) => { countryCount[country] = (countryCount[country] || 0) + 1; });
-    for (const record of recordsByMovie.get(movie.id) || []) {
+    const records = recordsByMovie.get(movie.id) || [];
+    if (records.some(record => record.rating > 0)) ratedMovies++;
+    for (const record of records) {
       if (record.rating > 0) {
         personalTotal += record.rating;
         personalCount++;
@@ -110,6 +113,7 @@ export function buildDashboard(
       hoursThisMonth: round(hoursByMonth[currentMonth] || 0),
       hoursLastMonth: round(hoursByMonth[previousMonth] || 0),
       ratedCount: personalCount,
+      ratedMovies,
       topRating: topRatingEntry ? Number(topRatingEntry[0]) : null,
       topGenre: rankedGenres[0]?.[0] ?? null,
       topGenreCount: rankedGenres[0]?.[1] ?? 0,

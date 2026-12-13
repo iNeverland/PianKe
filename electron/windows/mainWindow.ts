@@ -1,4 +1,4 @@
-import { BrowserWindow, nativeTheme, shell } from 'electron';
+import { BrowserWindow, dialog, nativeTheme, shell } from 'electron';
 import path from 'path';
 import { pinMainFrameDocument } from '../utils/senderGuard.js';
 
@@ -97,6 +97,19 @@ export function createMainWindow(options: CreateMainWindowOptions): BrowserWindo
       info.preventDefault?.();
       console.warn('[security] 已拦截子框架导航:', info.url);
     }
+  });
+
+  // Electron 默认会直接取消触发 beforeunload 的关闭操作，用户需要明确的取舍入口。
+  mainWindow.webContents.on('will-prevent-unload', (event) => {
+    const choice = dialog.showMessageBoxSync(mainWindow, {
+      type: 'warning',
+      title: 'PianKe',
+      message: '有未保存的修改，确定要离开吗？',
+      buttons: ['继续编辑', '放弃修改'],
+      defaultId: 0,
+      cancelId: 0,
+    });
+    if (choice === 1) event.preventDefault();
   });
 
   mainWindow.on('maximize', () => {

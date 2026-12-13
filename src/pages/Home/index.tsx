@@ -1,3 +1,4 @@
+import { usePageState } from '@/hooks/usePageState';
 import { cloudApi } from '@/lib/cloudApi';
 import { getHomePosterCorners } from '@/lib/homePosterCorners';
 import { useState, useEffect, useLayoutEffect, useMemo, useRef, useSyncExternalStore, type ComponentRef, type CSSProperties } from 'react';
@@ -32,7 +33,7 @@ const STATUS_OPTIONS: { label: string; value: WatchStatus | '' }[] = [
 const SORT_OPTIONS = [
   { label: '最近修改', value: 'updated' },
   { label: '最近观看', value: 'recent' },
-  { label: '评分最高', value: 'rating' },
+  { label: '公众评分最高', value: 'rating' },
   { label: '最新上映', value: 'year' },
   { label: '添加时间', value: 'added' },
   { label: '标题', value: 'title' },
@@ -155,19 +156,19 @@ export default function Home() {
   } as CSSProperties;
   const [recentMovies, setRecentMovies] = useState<MovieSummary[]>([]);
   const [allMovies, setAllMovies] = useState<MovieSummary[]>([]);
-  const [search, setSearch] = useState('');
-  const [searchOpen, setSearchOpen] = useState(false);
+  const [search, setSearch] = usePageState('search', '');
+  const [searchOpen, setSearchOpen] = useState(Boolean(search));
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState(false);
   const [reloadKey, setReloadKey] = useState(0);
 
-  const [filterType, setFilterType] = useState<MediaType | ''>('');
-  const [filterStatus, setFilterStatus] = useState<WatchStatus | ''>('');
-  const [filterRating, setFilterRating] = useState('');
+  const [filterType, setFilterType] = usePageState<MediaType | ''>('filterType', '');
+  const [filterStatus, setFilterStatus] = usePageState<WatchStatus | ''>('filterStatus', '');
+  const [filterRating, setFilterRating] = usePageState('filterRating', '');
   const [menu, setMenu] = useState<'filter' | 'sort' | null>(null);
   const filterOpen = menu === 'filter';
   const sortOpen = menu === 'sort';
-  const [sortBy, setSortBy] = useState<MovieSort>('updated');
+  const [sortBy, setSortBy] = usePageState<MovieSort>('sortBy', 'updated');
   const sortMenuRef = useRef<HTMLDivElement>(null);
   const filterMenuRef = useRef<HTMLDivElement>(null);
   const showSort = usePresence(sortOpen, sortMenuRef);
@@ -176,7 +177,7 @@ export default function Home() {
   const sortRef = useRef<HTMLDivElement>(null);
   const filterRef = useRef<HTMLDivElement>(null);
   const searchInputRef = useRef<ComponentRef<typeof Input>>(null);
-  const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
+  const [visibleCount, setVisibleCount] = usePageState('visibleCount', PAGE_SIZE);
 
   function openSearch() {
     setMenu(null);
@@ -191,13 +192,8 @@ export default function Home() {
   }
 
   useLayoutEffect(() => {
-    if (searchOpen && !loading) searchInputRef.current?.focus();
+    if (searchOpen && !loading) searchRef.current?.querySelector('input')?.focus({ preventScroll: true });
   }, [searchOpen, loading]);
-
-  useEffect(() => {
-    window.addEventListener('focus-home-search', openSearch);
-    return () => window.removeEventListener('focus-home-search', openSearch);
-  }, []);
 
   useLayoutEffect(() => {
     if (!menu) return;
@@ -367,7 +363,7 @@ export default function Home() {
   }
 
   return (
-    <div style={gridStyle}>
+    <div style={gridStyle} data-page-ready={!search.trim() || searchResults ? true : undefined}>
       <Header title="我的影院" subtitle={`${allMovies.length} 部影视 · 记录每一次观影`}>
         {/* 搜索 */}
         <div
@@ -396,7 +392,7 @@ export default function Home() {
               event.preventDefault();
               closeSearch();
             }}
-            placeholder="搜索..."
+            placeholder="片名、年份、标签"
             aria-label="搜索影视"
           />
         </div>
@@ -499,17 +495,28 @@ export default function Home() {
           <div className="section-header">
             <h2 className="section-title">最近观看</h2>
             <ActionButton className="section-link" onClick={() => navigate('/diary')}>
-              全部
+              查看日记
               <AppIcon name="chevronRight" className="w-3 h-3" />
             </ActionButton>
           </div>
-          <MovieGrid movies={recentMovies.slice(0, columns)} onStatusChange={handleStatusChange} onDelete={handleMovieDelete} />
+          <MovieGrid recent movies={recentMovies.slice(0, columns)} onStatusChange={handleStatusChange} onDelete={handleMovieDelete} />
         </section>
       )}
 
+      {(filterType || filterStatus || filterRating || sortBy !== 'updated') && (
+        <div className="filter-summary">
+          {filterType && <button onClick={() => setFilterType('')}>{filterType} ×</button>}
+          {filterStatus && <button onClick={() => setFilterStatus('')}>{filterStatus} ×</button>}
+          {filterRating && <button onClick={() => setFilterRating('')}>我的评分 · {filterRating === 'none' ? '未评分' : filterRating + ' 分'} ×</button>}
+          {sortBy !== 'updated' && <button onClick={() => setSortBy('updated')}>{SORT_OPTIONS.find(item => item.value === sortBy)?.label} ×</button>}
+          <button className="inline-action" onClick={() => {
+            setFilterType(''); setFilterStatus(''); setFilterRating(''); setSortBy('updated'); setVisibleCount(PAGE_SIZE);
+          }}>重置筛选和排序</button>
+        </div>
+      )}
       {/* 全部影视 */}
       <div className="section-header">
-        <h2 className="section-title">全部影视</h2>
+        <h2 className="section-title">{search.trim() || filterType || filterStatus || filterRating ? '匹配影视' : '全部影视'}</h2>
         <span className="section-count">{filteredMovies.length}</span>
       </div>
 

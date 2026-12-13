@@ -75,7 +75,7 @@ export default function Settings() {
       const accel = toAccelerator(newConfig);
 
       // 检查与现有快捷键冲突
-      if (accel === 'Ctrl+K' || accel === 'Ctrl+N') {
+      if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && key === 'n') {
         showToast('与现有快捷键冲突，请更换');
         return;
       }
@@ -187,7 +187,7 @@ export default function Settings() {
   }
 
   return (
-    <div>
+    <div data-page-ready>
       <Header title="设置" subtitle="管理你的影片库和偏好" showAdd={false} />
 
       {/* 外观 */}
@@ -258,6 +258,10 @@ export default function Settings() {
       {/* 快捷键 */}
       <Panel className="settings-section">
         <div className="settings-section-title">快捷键</div>
+        <div className="settings-row">
+          <div className="settings-row-label">添加影视</div>
+          <span className="shortcut-hint">{platform.platform === 'darwin' ? '⌘ N' : 'Ctrl + N'}</span>
+        </div>
         <div className="settings-row">
           <div>
             <div className="settings-row-label">截图快捷键</div>
