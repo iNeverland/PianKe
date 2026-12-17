@@ -689,7 +689,7 @@ export default function MovieForm() {
                                 updateSegs(next);
                               }}
                               onBlur={() => setSegmentDraft(null)}
-                              className={`min-w-[48px] px-3.5 h-8 text-center text-xs rounded border outline-none focus-visible:outline-none focus-visible:rounded ${seg.label.trim() ? 'bg-accent border-accent text-on-accent' : 'bg-bg-elevated border-border'}`}
+                              className="min-w-[48px] pl-2 pr-6 h-8 text-center text-xs text-text-primary"
                               style={{ width: getSegmentInputWidth(segmentDraft?.index === i ? segmentDraft.text : segmentText(seg)) }}
                               placeholder={`#${i + 1}`}
                             />
@@ -697,7 +697,7 @@ export default function MovieForm() {
                               type="button"
                               onClick={() => removeSeg(i)}
                               aria-label={`删除第 ${i + 1} 个分段`}
-                              className={`hover-reveal absolute top-0 right-0.5 grid size-5 place-items-center rounded-md text-xs border-none cursor-pointer bg-transparent leading-none ${seg.label.trim() ? 'text-on-accent' : 'text-red'}`}
+                              className="hover-reveal absolute top-1.5 right-0.5 grid size-5 place-items-center rounded-md text-xs border-none cursor-pointer bg-transparent leading-none text-red"
                             >
                               <AppIcon name="close" />
                             </button>

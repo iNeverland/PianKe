@@ -30,7 +30,8 @@ routerAdd('POST', '/api/pianke/movies/{id}/finish', (e) => {
 
       const [latest] = app.findRecordsByFilter('diary_entries', 'owner = {:owner} && movie = {:movieId} && kind = "status"', '-watchDate,-watchTime', 1, 0, { owner, movieId });
       const elapsed = latest ? activityMoment - moment(latest.getString('watchDate'), latest.getString('watchTime')) : NaN;
-      diary = elapsed >= 0 && elapsed <= 4 * 60 * 60 * 1000 ? latest : new Record(app.findCollectionByNameOrId('diary_entries'));
+      const sameMonth = latest && latest.getString('watchDate').slice(0, 7) === activityDate.slice(0, 7);
+      diary = sameMonth && elapsed >= 0 && elapsed <= 4 * 60 * 60 * 1000 ? latest : new Record(app.findCollectionByNameOrId('diary_entries'));
       diary.set('owner', owner);
       diary.set('movie', movieId);
       diary.set('kind', 'status');

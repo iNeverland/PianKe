@@ -114,6 +114,18 @@ try {
   assert.equal((await app.collection('watch_records').getOne(completed.watch.id)).review, '只写短评');
   assert.equal((await finish(0)).watch.id, completed.watch.id);
   assert.equal((await app.collection('watch_records').getList(1, 1)).totalItems, 1);
+  // 即使两次操作只相隔几分钟，也不能把上月的看完记录挪到下月。
+  const finishOn = async (activityDate, activityTime) => {
+    await app.collection('movies').update(film.id, { status: '在看' });
+    return app.send(`/api/pianke/movies/${film.id}/finish`, {
+      method: 'POST', body: { saveRecord: false, activityDate, activityTime },
+    });
+  };
+  const december = await finishOn('2026-12-31', '23:55:00');
+  const january = await finishOn('2027-01-01', '00:05:00');
+  assert.notEqual(december.diary.id, january.diary.id);
+  assert.equal((await app.collection('diary_entries').getOne(december.diary.id)).watchDate, '2026-12-31');
+  assert.equal((await finishOn('2027-01-01', '00:10:00')).diary.id, january.diary.id);
   console.log('PocketBase smoke check passed: migrations, registration, password changes, password reset and transactional viewing records.');
 } catch (error) {
   if (serverOutput) console.error(serverOutput);

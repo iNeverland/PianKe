@@ -1,18 +1,18 @@
 import type { RecordModel } from 'pocketbase';
 import type {
-  DiaryEntry, DiaryTimelineMonth, MovieMetadata, MovieSummary, Progress, ProgressSegment,
+  DiaryEntry, DiaryTimelineMonth, MovieMetadata, MovieSummary, Progress,
   ScreenshotInfo, WatchRecord, WatchStatus,
 } from '@shared/types/index';
 import { getLocalDateStr, getLocalTimeStr } from '@shared/utils/date';
 import {
   buildDiaryTimeline, dedupeDiaryByWindow, DIARY_MERGE_WINDOW_MS, formatDiaryReviews,
-  parseDiaryTimestamp, sortByMomentDesc,
+  FINISHED_REVIEW, parseDiaryTimestamp, progressReview, sortByMomentDesc,
 } from './diary';
 import { buildDashboard } from './dashboard';
 import { exportExcel } from './exportExcel';
 import { prepareScreenshot, resizeImageSourceToJpeg } from './imageUpload';
 import { assertCloudSession, getCloudSession, getCloudUser, isInvalidCloudSessionAfterWriteFailure, pocketbase } from './pocketbase';
-import { normalizeStoredSegments, segmentText } from './segmentGroups';
+import { normalizeStoredSegments } from './segmentGroups';
 import { getOfflineMedia, getOfflineSnapshot, requestPersistentOfflineStorage, saveOfflineMedia, saveOfflineSnapshot } from './offlineCache';
 
 type CloudRecord = RecordModel & Record<string, unknown>;
@@ -614,13 +614,9 @@ async function createSystemDiary(movieId: string, kind: 'progress' | 'status', r
   }));
 }
 
-/**
- * 写入或合并系统自动日记：同一部影视剧 4 小时内的更新只保留最新一条，
- * 超过 4 小时才新增一条记录。
- */
-async function upsertSystemDiary(movieId: string, kind: 'progress' | 'status', review: string, watchDate = getLocalDateStr()): Promise<void> {
+/** 同月同类日记才合并，避免跨月更新或切换状态覆盖已发生的观看。 */
+async function upsertSystemDiary(movieId: string, kind: DiaryEntry['kind'], review: string, watchDate: string, watchTime: string): Promise<void> {
   const session = getCloudSession();
-  const watchTime = getLocalTimeStr();
   const nowTs = parseDiaryTimestamp(watchDate, watchTime);
   const existing = await getMovieHistory(movieId, 'diary_entries').catch(() => []);
   assertCloudSession(session);
@@ -630,7 +626,9 @@ async function upsertSystemDiary(movieId: string, kind: 'progress' | 'status', r
     ),
   )[0];
 
-  if (latest && nowTs !== null) {
+  if (latest && nowTs !== null && latest.kind === kind &&
+      stringField(latest, 'watchDate').slice(0, 7) === watchDate.slice(0, 7) &&
+      (kind === 'progress' || latest.review === review)) {
     const lastTs = parseDiaryTimestamp(stringField(latest, 'watchDate'), stringField(latest, 'watchTime'));
     if (lastTs !== null && nowTs - lastTs >= 0 && nowTs - lastTs <= DIARY_MERGE_WINDOW_MS) {
       const updated = await cloudWrite(() =>
@@ -655,35 +653,21 @@ async function upsertSystemDiary(movieId: string, kind: 'progress' | 'status', r
 }
 
 /**
- * 综艺 segments 变更 → 记录/合并 progress 日记（与普通进度共用 4 小时合并窗口）。
- *
- * 只把「本次最新添加」的分段写进 review，避免期数很多时日记把整个历史分段列表
- * 累积显示出来（只显示最新添加的分段）。
- *
- * 写入的是「期号 + 分段名」的完整文本（如「第 3 期加更上」），所以新日记本身
- * 就自带期号；`qualifyVarietySegments` 只用于补齐更早写入的、只带分段名的旧日记。
- */
-async function upsertVarietyProgressDiary(movieId: string, segments: ProgressSegment[], previousSegments?: ProgressSegment[]): Promise<void> {
-  const previous = new Set((previousSegments ?? []).map(segmentText).filter(Boolean));
-  const filled = segments.map(segmentText).filter(Boolean);
-  const added = filled.filter((text) => !previous.has(text));
-  const review = added.length > 0 ? added.join(' · ') : (filled.length > 0 ? filled.join(' · ') : '未标注观看进度');
-  await upsertSystemDiary(movieId, 'progress', review);
-}
-
-/**
  * 将系统自动日记的写入放到后台按影片串行排队：
  * - 不阻塞主操作（如更新集数、切换状态）的返回，把 2 次跨境串行请求降为 1 次；
  * - 同部影片连续快速更新时按顺序执行，避免并发写入产生重复日记；
  * - 详情页随后调用 `diary.getByMovie` 时会等待该队列完成，确保日记列表能及时刷新。
  */
-function enqueueSystemDiary(movieId: string, label: string, task: () => Promise<void>): void {
+function enqueueSystemDiary(movieId: string, kind: DiaryEntry['kind'], review: string): void {
   const session = getCloudSession();
+  // 用操作时间，排队时即使跨过月末也不会错记到下个月。
+  const date = getLocalDateStr();
+  const time = getLocalTimeStr();
   const previous = pendingSystemDiaries.get(movieId) ?? Promise.resolve();
   const next = previous
-    .then(() => getCloudSession() === session ? task() : undefined)
+    .then(() => getCloudSession() === session ? upsertSystemDiary(movieId, kind, review, date, time) : undefined)
     .catch((error) => {
-      console.warn(`[cloud] Failed to ${label} after updating movie`, error);
+      console.warn(`[cloud] Failed to write ${kind} diary after updating movie`, error);
     })
     .finally(() => {
       if (pendingSystemDiaries.get(movieId) === next) {
@@ -1235,6 +1219,12 @@ async function exportCloudMoviesToExcel() {
 }
 
 async function getStatsSource(refresh = false) {
+  // 本地快照先显示，后台刷新时等刚刚提交的进度日记写完。
+  if (refresh && pendingSystemDiaries.size) {
+    const session = getCloudSession();
+    await Promise.all(pendingSystemDiaries.values());
+    assertCloudSession(session);
+  }
   const { movies, diaries, watchRecords } = await loadSnapshot(refresh);
   return { movies: movies.map(toMetadata), diaries: groupByMovie(diaries, toDiary), records: groupByMovie(watchRecords, toWatchRecord) };
 }
@@ -1302,20 +1292,14 @@ export const cloudApi = {
       // 影片记录已经成功写入后，不应因可选的自动日记失败而向界面返回失败。
       persistMovieUpdate(updated);
       if (poster) cacheUploadedMedia(updated, 'poster', poster);
-      if (previous.status !== next.status && (next.status === '在看' || next.status === '已看完')) {
-        enqueueSystemDiary(id, 'create status diary', () =>
-          upsertSystemDiary(id, 'status', `状态变更为「${next.status}」`),
-        );
-      }
-      // 综艺 segments 变更 → 记录/合并 progress 日记（与本地行为一致）
-      if (
-        next.mediaType === '综艺' &&
-        next.progress?.segments &&
-        JSON.stringify(previous.progress?.segments) !== JSON.stringify(next.progress.segments)
-      ) {
-        enqueueSystemDiary(id, 'create variety progress diary', () =>
-          upsertVarietyProgressDiary(id, next.progress!.segments!, previous.progress?.segments),
-        );
+      if (previous.status !== next.status && next.status === '已看完') {
+        enqueueSystemDiary(id, 'status', FINISHED_REVIEW);
+      } else {
+        if (previous.status !== next.status && next.status === '在看') {
+          enqueueSystemDiary(id, 'status', '状态变更为「在看」');
+        }
+        const review = payload.progress ? progressReview(previous, next) : null;
+        if (review) enqueueSystemDiary(id, 'progress', review);
       }
       return next;
     },
@@ -1352,10 +1336,10 @@ export const cloudApi = {
       const updated = await cloudWrite(() => pocketbase.collection('movies').update<CloudRecord>(id, { progress: { ...previous.progress, episode: value } }), session);
       // 进度是主记录，自动日记是附属记录：主记录写入后立即返回，日记在后台按影片串行排队写入。
       persistMovieUpdate(updated);
-      enqueueSystemDiary(id, 'create progress diary', () =>
-        upsertSystemDiary(id, 'progress', `第${value}集 · 进度 ${Math.round(value / previous.progress!.totalEpisodes * 100)}%`),
-      );
-      return toMetadata(updated);
+      const next = toMetadata(updated);
+      const review = progressReview(previous, next);
+      if (review) enqueueSystemDiary(id, 'progress', review);
+      return next;
     },
     addTag: async (id: string, tag: string): Promise<MovieMetadata> => { const movie = await cloudApi.movie.getById(id); return cloudApi.movie.update(id, { tags: [...new Set([...movie.tags, tag])] }); },
     removeTag: async (id: string, tag: string): Promise<MovieMetadata> => { const movie = await cloudApi.movie.getById(id); return cloudApi.movie.update(id, { tags: movie.tags.filter((item) => item !== tag) }); },

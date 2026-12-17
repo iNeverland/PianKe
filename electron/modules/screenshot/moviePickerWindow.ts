@@ -39,9 +39,10 @@ function getPickerHtml(): string {
     .tools{display:flex;align-items:center;gap:8px;flex:0 0 auto}
     .title{font-size:15px;font-weight:700;letter-spacing:.02em}
     .hint{font-size:12px;color:rgba(255,255,255,.56)}
-    .search{width:220px;height:30px;border:1px solid rgba(255,255,255,.14);border-radius:8px;background:rgba(255,255,255,.08);color:#fff;padding:0 10px;font-size:12px;outline:none}
-    .search::placeholder{color:rgba(255,255,255,.38)}
-    .search:focus{border-color:#ff8000;box-shadow:0 0 0 2px rgba(255,128,0,.18)}
+    .search{width:220px;height:30px;border:0;border-bottom:1px solid rgba(255,255,255,.5);border-radius:0;background:transparent;color:#fff;padding:0;font-size:12px;outline:none}
+    .search::placeholder{color:rgba(255,255,255,.56)}
+    .search:placeholder-shown:not(:focus){border-bottom-color:rgba(255,255,255,.3)}
+    .search:focus{border-bottom-color:#ff8000}
     .cancel{border:0;background:transparent;color:rgba(255,255,255,.68);font-size:12px;padding:6px 8px;border-radius:6px;cursor:pointer}
     .cancel:hover{background:rgba(255,255,255,.08);color:#fff}
     .strip{position:relative;height:154px;padding:0 38px}

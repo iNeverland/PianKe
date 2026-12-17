@@ -1,5 +1,5 @@
 import { useNavigate } from 'react-router-dom';
-import { buildDashboard, splitCountries, ratingBucket } from '@/lib/dashboard';
+import { buildDashboard, filterLibrary, movieGenres, splitCountries, ratingBucket, type LibraryRange } from '@/lib/dashboard';
 import { usePageState } from '@/hooks/usePageState';
 import Modal from '@/components/common/Modal';
 import CustomSelect from '@/components/common/CustomSelect';
@@ -170,7 +170,6 @@ function useChartTheme(): ChartTheme {
  * reverse/inverse 视觉方向。items 由 API 按数量降序给出，故名次 = 原始下标。
  */
 function buildRankedBarOption(items: { label: string; value: number }[], theme: ChartTheme) {
-  const ranked = [...items].reverse();
   return {
     animation: theme.animation,
     animationDuration: 360,
@@ -182,7 +181,7 @@ function buildRankedBarOption(items: { label: string; value: number }[], theme: 
     grid: { left: 0, right: 40, top: 4, bottom: 0, containLabel: true },
     yAxis: {
       type: 'category' as const,
-      data: ranked.map((item) => item.label),
+      data: items.map((item) => item.label),
       axisLine: { show: false },
       axisTick: { show: false },
       axisLabel: { color: theme.text, fontSize: 12, fontWeight: 500 },
@@ -190,11 +189,10 @@ function buildRankedBarOption(items: { label: string; value: number }[], theme: 
     },
     series: [{
       type: 'bar',
-      data: ranked.map((item, i) => ({
+      data: items.map((item, i) => ({
         value: item.value,
         itemStyle: {
-          // items.length - 1 - i 即该条目在「按数量降序」原数组中的下标 = 名次
-          color: seriesColorByIndex(theme.palette.cat, items.length - 1 - i),
+          color: seriesColorByIndex(theme.palette.cat, i),
           borderRadius: [0, 3, 3, 0],
         },
       })),
@@ -217,7 +215,7 @@ function pieSlice(name: string, value: number, color: string) {
   return { name, value, itemStyle: { color }, label: { color: onColor(color) } };
 }
 
-function buildPieOption(data: ReturnType<typeof pieSlice>[], theme: ChartTheme) {
+function buildPieOption(data: ReturnType<typeof pieSlice>[], theme: ChartTheme, unit: '次' | '部') {
   return {
     animation: theme.animation,
     animationDuration: 360,
@@ -229,7 +227,7 @@ function buildPieOption(data: ReturnType<typeof pieSlice>[], theme: ChartTheme) 
       backgroundColor: theme.elevated,
       borderColor: theme.border,
       textStyle: { color: theme.text, fontSize: 12 },
-      formatter: '{b}: {c} 部 ({d}%)',
+      formatter: `{b} · {c} ${unit} ({d}%)`,
     },
     legend: {
       bottom: 0,
@@ -257,32 +255,60 @@ function buildPieOption(data: ReturnType<typeof pieSlice>[], theme: ChartTheme) 
   };
 }
 
+// 恢复窗口或跨过月末时，筛选与图表一起切到新的本地月份。
+function useCurrentMonth() {
+  const [month, setMonth] = useState(() => new Date());
+  useEffect(() => {
+    let timer: number;
+    const check = () => {
+      const now = new Date();
+      setMonth(prev => prev.getFullYear() === now.getFullYear() && prev.getMonth() === now.getMonth() ? prev : now);
+      const midnight = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
+      window.clearTimeout(timer);
+      timer = window.setTimeout(check, midnight.getTime() - now.getTime());
+    };
+    check();
+    window.addEventListener('focus', check);
+    document.addEventListener('visibilitychange', check);
+    return () => {
+      window.clearTimeout(timer);
+      window.removeEventListener('focus', check);
+      document.removeEventListener('visibilitychange', check);
+    };
+  }, []);
+  return month;
+}
+
+type Group = '类型' | '国家' | '影视' | '评分' | '月份' | '日期未知';
+
 export default function Stats() {
   const { data, loading, loadError, reload } = useCloudSnapshot(cloudApi.stats.source);
   const navigate = useNavigate();
-  const [range, setRange] = usePageState('range', '');
-  const [selection, setSelection] = usePageState<{ group: string; name: string } | null>('selection', null);
-  const now = new Date();
-  const month = now.getFullYear() + '-' + String(now.getMonth() + 1).padStart(2, '0');
-  const library = useMemo(() => data?.movies.filter(movie => {
-    if (!range) return true;
-    const date = new Date(movie.createdAt);
-    return (date.getFullYear() + '-' + String(date.getMonth() + 1).padStart(2, '0')).startsWith(range);
-  }) ?? [], [data, range]);
-  const dashboard = useMemo(() => data && buildDashboard(library, data.diaries, data.records), [library, data]);
+  const [range, setRange] = usePageState<LibraryRange>('range', 'all');
+  const [selection, setSelection] = usePageState<{ group: Group; name: string } | null>('selection', null);
+  const month = useCurrentMonth();
+  const library = useMemo(() => filterLibrary(data?.movies ?? [], range, month), [data, range, month]);
+  const dashboard = useMemo(() => data && buildDashboard(library, data.diaries, data.records, month), [library, data, month]);
   const { overview, byGenre = [], byCountry = [], byType = [], monthlyTrend = [], diaryRatingDist = [] } = dashboard ?? {};
   const theme = useChartTheme();
-  const openGroup = (group: string) => ({
+  const openGroup = (group: Group) => ({
     click: ({ name }: { name: string }) => setSelection({ group, name }),
   });
-  const selectedMovies = selection ? library.filter(movie => {
+  const selectedMovies = useMemo(() => {
+    if (!selection) return [];
     const { group, name } = selection;
-    if (group === '类型') return movie.genre.includes(name);
-    if (group === '国家') return splitCountries(movie.country).includes(name);
-    if (group === '影视') return movie.mediaType === name;
+    if (group === '月份' || group === '日期未知') {
+      const ids = new Set(group === '月份'
+        ? monthlyTrend.find(item => item.month === name)?.movieIds
+        : overview?.undatedMovieIds);
+      return library.filter(movie => ids.has(movie.id));
+    }
+    if (group === '类型') return library.filter(movie => movieGenres(movie).has(name));
+    if (group === '国家') return library.filter(movie => splitCountries(movie.country).includes(name));
+    if (group === '影视') return library.filter(movie => movie.mediaType === name);
     const stars = diaryRatingDist.find(item => item.label === name)?.stars;
-    return data?.records.get(movie.id)?.some(record => ratingBucket(record.rating) === stars);
-  }) : [];
+    return library.filter(movie => data?.records.get(movie.id)?.some(record => ratingBucket(record.rating) === stars));
+  }, [selection, library, data, monthlyTrend, overview, diaryRatingDist]);
 
   const genreOption = useMemo(
     () => buildRankedBarOption(byGenre.map((g) => ({ label: g.genre, value: g.count })), theme),
@@ -297,6 +323,7 @@ export default function Stats() {
   // 主图和两张概览卡共享同一组按月补零的数据。
   const trend = useMemo(() => ({
     months: monthlyTrend.map((item) => item.month),
+    added: monthlyTrend.map((item) => item.added),
     counts: monthlyTrend.map((item) => item.count),
     hours: monthlyTrend.map((item) => item.hours),
   }), [monthlyTrend]);
@@ -337,7 +364,7 @@ export default function Stats() {
         color: theme.muted,
         fontSize: 11,
         fontWeight: 500,
-        formatter: (v: string) => v.substring(5).replace('-', '/'),
+        formatter: (v: string) => v.endsWith('-01') ? v.replace('-', '/') : v.slice(5),
       },
     },
     yAxis: {
@@ -353,7 +380,7 @@ export default function Stats() {
       data: trend.counts,
       smooth: false,
       symbol: 'circle',
-      symbolSize: 5,
+      symbolSize: 9,
       lineStyle: { color: theme.palette.line, width: 2.5 },
       itemStyle: {
         color: theme.palette.line,
@@ -377,14 +404,13 @@ export default function Stats() {
     }],
   }), [trend, theme]);
 
-  // 评分分布：颜色按设计方规范「按分值依次取 cat-1..cat-10」，
-  // 数据本身按分值升序（2/4/6/8/10），依下标顺序取色即得到 2分→cat-1 … 10分→cat-5。
+  // 按分值固定颜色，过滤空档后仍保持 2分→cat-1 … 10分→cat-5。
   const ratingPieData = useMemo(() => diaryRatingDist
     .filter((item) => item.count > 0)
-    .map((item, index) => pieSlice(item.label, item.count, seriesColorByIndex(theme.palette.cat, index))),
+    .map((item) => pieSlice(item.label, item.count, seriesColorByIndex(theme.palette.cat, item.stars / 2 - 1))),
   [diaryRatingDist, theme]);
 
-  const ratingPieOption = useMemo(() => buildPieOption(ratingPieData, theme), [ratingPieData, theme]);
+  const ratingPieOption = useMemo(() => buildPieOption(ratingPieData, theme, '次'), [ratingPieData, theme]);
 
   // 影视类型：媒体类型是并列类别（名义量），用分类色板；
   // 颜色按类型语义固定绑定，不随条数或排序漂移。
@@ -393,7 +419,7 @@ export default function Stats() {
     .map((item) => pieSlice(item.type, item.count, categoryColor(theme.palette.cat, item.type, theme.muted))),
   [byType, theme]);
 
-  const typePieOption = useMemo(() => buildPieOption(typePieData, theme), [typePieData, theme]);
+  const typePieOption = useMemo(() => buildPieOption(typePieData, theme, '部'), [typePieData, theme]);
 
   if (loading) {
     return (
@@ -419,8 +445,8 @@ export default function Stats() {
   return (
     <div data-page-ready>
       <Header title="数据统计" subtitle="按入库时间筛选影视，点击分类图表可查看片单" showAdd={false}>
-        <CustomSelect className="list-order" ariaLabel="入库时间" value={range} onChange={setRange}
-          options={[{label: '全部时间', value: ''}, {label: '今年入库', value: month.slice(0, 4)}, {label: '本月入库', value: month}]} />
+        <CustomSelect className="list-order" ariaLabel="入库时间" value={range} onChange={value => setRange(value as LibraryRange)}
+          options={[{label: '全部时间', value: 'all'}, {label: '今年入库', value: 'year'}, {label: '本月入库', value: 'month'}]} />
       </Header>
 
       {/* 概览卡片（方案 D：数值 + 变化量 + 上下文）。
@@ -435,7 +461,7 @@ export default function Stats() {
             <span className="stat-card-badge">{formatMonthCount(overview?.addedThisMonth ?? 0)}</span>
           </div>
           <div className="stat-value">{overview?.totalMovies ?? 0}</div>
-          <div className="stat-spark"><Sparkline values={trend.counts} /></div>
+          <div className="stat-spark" title="近 12 个月每月入库部数"><Sparkline values={trend.added} /></div>
           {/* 脚注只留一行状态分布：原来左侧的「近 12 个月新增 N 部」在窄卡片里会折行，
               而趋势已经由上面的迷你折线表达，重复信息删掉更清晰。 */}
           <div className="stat-foot stat-foot-single">
@@ -525,9 +551,12 @@ export default function Stats() {
         {/* monthlyTrend 现在是定长 12 格（缺月补 0），不能再用 length 判断"有没有数据"，
             否则新用户会看到一张全 0 的折线，而不是这句引导文案。 */}
         {trend.counts.every((value) => value === 0) ? (
-          <p className="text-text-muted text-xs py-10 text-center">添加观影记录后，每月趋势将在此展示</p>
+          <p className="text-text-muted text-xs py-10 text-center">近 12 个月没有更新观看进度或标记看完的影视</p>
         ) : (
-          <ReactECharts echarts={echarts} option={trendOption} notMerge={true} style={{ height: 280 }} />
+          <>
+            <p className="text-xs text-text-muted">进度增加或标记看完时计入，同一部影视每月只计一次。点击折线上的圆点查看当月片单。</p>
+            <ReactECharts echarts={echarts} option={trendOption} onEvents={openGroup('月份')} notMerge={true} style={{ height: 280 }} />
+          </>
         )}
       </Panel>
 
@@ -549,8 +578,17 @@ export default function Stats() {
         </Panel>
       </div>
 
-      <p className="text-xs text-text-muted">时长按已看完影视的片长估算，多集影视按单集片长乘总集数计算。月度时长归入最后一次记录所在月，评分按每次有效评分计算。</p>
-      <Modal open={!!selection} title={selection?.name} onClose={() => setSelection(null)}>
+      <p className="text-xs text-text-muted">时长仅计已看完的影视，多集影视按单集片长乘总集数估算，归入最后一次标记看完的月份。补评分或短评不影响观影趋势和时长。</p>
+      {overview && overview.undatedMovieIds.length > 0 && (
+        <button type="button" className="inline-action" onClick={() => setSelection({ group: '日期未知', name: '看完日期未知' })}>
+          {overview.undatedMovieIds.length} 部看完日期未知，约 {formatHours(overview.undatedHours)} 仅计入总时长 · 查看片单
+        </button>
+      )}
+      <Modal open={!!selection} title={selection ? `${selection.name} · ${selectedMovies.length} 部` : undefined} onClose={() => setSelection(null)}>
+        {selection?.group === '评分' && (
+          <p className="text-xs text-text-muted mb-2">共 {diaryRatingDist.find(item => item.label === selection.name)?.count ?? 0} 次评分，片单按影视去重。</p>
+        )}
+        {!selectedMovies.length && <EmptyHint />}
         <div className="stats-film-list">
           {selectedMovies.map(movie => <button key={movie.id} onClick={() => navigate('/movie/' + movie.id, {state: {from: '/stats'}})}>
             <strong>{movie.title}</strong><span>{movie.releaseDate.slice(0, 4)} · {movie.mediaType}</span>

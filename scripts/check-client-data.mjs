@@ -33,13 +33,15 @@ const helpers = {
 };
 const imageUrl = await sourceModule('src/lib/imageUpload.ts');
 const diaryUrl = await sourceModule('src/lib/diary.ts', helpers);
+const dashboardUrl = await sourceModule('src/lib/dashboard.ts', { './diary': diaryUrl });
+const { buildDashboard, filterLibrary } = await import(dashboardUrl);
 const excelUrl = await sourceModule('src/lib/exportExcel.ts', { ...helpers, './diary': diaryUrl });
 const apiUrl = await sourceModule('src/lib/cloudApi.ts', {
   ...helpers,
   './pocketbase': pbUrl,
   './offlineCache': cache,
   './diary': diaryUrl,
-  './dashboard': await sourceModule('src/lib/dashboard.ts'),
+  './dashboard': dashboardUrl,
   './exportExcel': excelUrl,
   './imageUpload': imageUrl,
 });
@@ -65,7 +67,6 @@ test('session changes discard queued responses and preserve the new session', as
 });
 
 test('ratings count repeat views separately from distinct films and exclude unrated entries', async () => {
-  const { buildDashboard } = await import(await sourceModule('src/lib/dashboard.ts'));
   const movie = id => ({ id, mediaType: '电影', status: '已看完', genre: [], country: '', runtime: 90 });
   const record = rating => ({ watchDate: '2026-12-03', rating });
   const data = buildDashboard([movie('a'), movie('b')], new Map(), new Map([
@@ -79,7 +80,78 @@ test('ratings count repeat views separately from distinct films and exclude unra
   assert.equal(data.diaryRatingDist.reduce((sum, entry) => sum + entry.count, 0), 2);
 });
 
-test('an online refresh updates cached statistics and counts a manual watch', async () => {
+test('one series counts once per active month and only the finish month gets its runtime', () => {
+  const series = { id: 'tv', mediaType: '剧集', status: '已看完', genre: [], country: '',
+    runtime: 45, progress: { totalEpisodes: 24 }, createdAt: '2026-10-10T12:00:00' };
+  const entries = Array.from({ length: 20 }, (_, i) => ({
+    watchDate: `2026-11-${String(i + 1).padStart(2, '0')}`, kind: 'progress', review: `第${i + 1}集 · 进度 50%`,
+  }));
+  entries.push(
+    { watchDate: '2026-12-01', kind: 'progress', review: '看到第24集 · 进度 100%' },
+    { watchDate: '2026-12-03', kind: 'status', review: '状态变更为「已看完」' },
+  );
+  const data = buildDashboard([series], new Map([['tv', entries.reverse()]]), new Map([['tv', [
+    { watchDate: '2027-01-02', rating: 8 }, { watchDate: '2027-01-03', rating: 0, review: '补短评' },
+  ]]]), new Date(2027, 0, 5));
+  assert.equal(data.monthlyTrend.length, 12);
+  assert.deepEqual(data.monthlyTrend.slice(-4), [
+    { month: '2026-10', added: 1, count: 0, movieIds: [], hours: 0 },
+    { month: '2026-11', added: 0, count: 1, movieIds: ['tv'], hours: 0 },
+    { month: '2026-12', added: 0, count: 1, movieIds: ['tv'], hours: 18 },
+    { month: '2027-01', added: 0, count: 0, movieIds: [], hours: 0 },
+  ]);
+  assert.equal(data.overview.totalHours, 18);
+  assert.equal(data.overview.hoursLastMonth, 18);
+  assert.equal(data.overview.hoursThisMonth, 0);
+  assert.equal(data.overview.ratedCount, 1);
+});
+
+test('missing completion dates, switching to watching, duplicate genres and invalid dates', () => {
+  const movie = { id: 'a', mediaType: '电影', status: '已看完', genre: ['剧情', ' 剧情 ', ''], country: '美国/美国',
+    runtime: 120, createdAt: '2026-12-30T12:00:00' };
+  const later = { ...movie, id: 'b', status: '在看', createdAt: '2027-01-01T00:00:00' };
+  const now = new Date(2027, 0, 3);
+  const movies = [movie, later];
+  const data = buildDashboard(movies, new Map([
+    ['a', [{ watchDate: '2026-11-31', kind: 'status', review: '状态变更为「已看完」' }]],
+    ['b', [{ watchDate: '2027-01-02', kind: 'status', review: '状态变更为「在看」' }]],
+  ]), new Map(), now);
+  assert.ok(data.monthlyTrend.every(item => !item.count && !item.hours));
+  assert.equal(data.overview.totalHours, 2);
+  assert.equal(data.overview.undatedHours, 2);
+  assert.deepEqual(data.overview.undatedMovieIds, ['a']);
+  assert.equal(data.overview.addedThisMonth, 1);
+  assert.equal(data.overview.addedLastMonth, 1);
+  assert.deepEqual(data.byGenre, [{ genre: '剧情', count: 2 }]);
+  assert.deepEqual(data.byCountry, [{ country: '美国', count: 2 }]);
+  assert.deepEqual(filterLibrary(movies, 'month', new Date(2026, 11, 31)), [movie]);
+  assert.deepEqual(filterLibrary(movies, 'month', now), [later]);
+  assert.deepEqual(filterLibrary(movies, 'year', now), [later]);
+  assert.deepEqual(filterLibrary(movies, 'all', now), movies);
+});
+
+test('progress requires an advance and a four-hour window cannot erase the previous month', async () => {
+  const { progressReview, viewingMonths, dedupeDiaryByWindow } = await import(diaryUrl);
+  const series = episode => ({ mediaType: '剧集', progress: { episode, totalEpisodes: 10 } });
+  assert.equal(progressReview(series(4), series(4)), null);
+  assert.equal(progressReview(series(4), series(1)), null);
+  const variety = (...labels) => ({ mediaType: '综艺', progress: {
+    episode: labels.filter(Boolean).length, segments: labels.map(label => ({ period: '第1期', label })),
+  } });
+  assert.equal(progressReview(variety('上'), variety('特别篇')), null);
+  assert.equal(progressReview(variety('上'), variety('上', '')), null);
+  assert.equal(progressReview(variety('上', '下'), variety('上')), null);
+  assert.equal(progressReview(variety('上'), variety('上', '下')), '第1期下');
+  const entries = [
+    { watchDate: '2026-10-31', watchTime: '23:30', kind: 'progress', review: '第4集 · 进度 40%' },
+    { watchDate: '2026-11-01', watchTime: '00:15', kind: 'progress', review: '第3集 · 进度 30%' },
+    { watchDate: '2026-12-01', kind: 'progress', review: progressReview(series(1), series(2)) },
+  ];
+  assert.equal(dedupeDiaryByWindow(entries).length, 3);
+  assert.deepEqual([...viewingMonths(series(2), entries).months], ['2026-10', '2026-12']);
+});
+
+test('an online refresh counts manual ratings without inflating the viewing trend', async () => {
   loginFixture('stats');
   const now = new Date();
   const watchDate = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-01`;
@@ -103,12 +175,58 @@ test('an online refresh updates cached statistics and counts a manual watch', as
     assert.equal(cached.overview.totalMovies, 0);
     const fresh = await cloudApi.stats.dashboard(true);
     assert.equal(fresh.overview.totalMovies, 1);
-    assert.equal(fresh.monthlyTrend.at(-1).count, 1);
+    assert.equal(fresh.monthlyTrend.at(-1).count, 0);
+    assert.equal(fresh.overview.ratedCount, 1);
     const [movie] = await cloudApi.library.getSummary();
     assert.equal(movie.latestWatchDate, `${watchDate}T20:00:00`);
   } finally {
     globalThis.fetch = fetch;
     delete globalThis.piankeFixtureSnapshot;
+    pocketbase.authStore.clear();
+  }
+});
+
+test('refresh waits for progress writes and later edits do not move the finish record', async (t) => {
+  loginFixture('stats-progress');
+  const { cloudApi } = await import(apiUrl);
+  const film = { id: 'tv', mediaType: '剧集', status: '在看', runtime: 30, progress: { episode: 1, totalEpisodes: 12 } };
+  const rows = { movies: [film], diary_entries: [], watch_records: [], screenshots: [] };
+  const writes = [];
+  t.mock.method(pocketbase, 'collection', name => ({
+    getFullList: async () => structuredClone(rows[name]),
+    create: async data => {
+      await new Promise(resolve => setImmediate(resolve));
+      const row = { ...data, id: String(rows[name].length) };
+      rows[name].push(row);
+      writes.push(name);
+      return structuredClone(row);
+    },
+    update: async (id, data) => {
+      const row = rows[name].find(item => item.id === id);
+      Object.assign(row, data);
+      writes.push(name);
+      return structuredClone(row);
+    },
+  }));
+  try {
+    await cloudApi.stats.dashboard(true);
+    await cloudApi.movie.updateProgress('tv', 2);
+    const stats = await cloudApi.stats.dashboard(true);
+    assert.deepEqual(stats.monthlyTrend.at(-1).movieIds, ['tv']);
+    await cloudApi.movie.updateProgress('tv', 2);
+    await cloudApi.movie.updateProgress('tv', 1);
+    await cloudApi.movie.update('tv', { status: '已看完' });
+    const finished = await cloudApi.stats.dashboard(true);
+    assert.equal(finished.monthlyTrend.at(-1).count, 1);
+    assert.equal(finished.overview.hoursThisMonth, 6);
+    await cloudApi.movie.update('tv', { title: '更新片名' });
+    await cloudApi.movie.update('tv', { status: '在看' });
+    await cloudApi.stats.dashboard(true);
+    assert.equal(writes.filter(name => name === 'diary_entries').length, 3);
+    assert.deepEqual(rows.diary_entries.map(row => row.review), [
+      '看到第2集 · 进度 17%', '状态变更为「已看完」', '状态变更为「在看」',
+    ]);
+  } finally {
     pocketbase.authStore.clear();
   }
 });

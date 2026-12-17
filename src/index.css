@@ -343,15 +343,14 @@ textarea,
 
 /*
  * 自动填充：Chromium 在深色模式下仍会给出浅黄/浅蓝底 + 深色字，
- * 与主题表面冲突。统一改为主题表面色与前景色。
+ * 延迟背景变色，让单行输入框保留透明底，并使用主题前景色。
  */
 input:-webkit-autofill,
 input:-webkit-autofill:hover,
 input:-webkit-autofill:focus {
   -webkit-text-fill-color: var(--text-primary);
   caret-color: var(--text-primary);
-  box-shadow: 0 0 0 100px var(--bg-elevated) inset;
-  transition: background-color 9999s ease-out;
+  transition: background-color 9999s ease-out, border-color var(--transition);
 }
 
 /* ═══ Scrollbar — 极细半透明，hover 显色 ═══ */
@@ -398,17 +397,11 @@ input:-webkit-autofill:focus {
   outline-offset: 2px;
   border-radius: 2px;
 }
-/* 表单元素使用底部高亮代替外框 */
-input:focus-visible,
-textarea:focus-visible,
+/* 选择器使用底部高亮代替外框 */
 select:focus-visible,
 [contenteditable="true"]:focus-visible,
-.form-input:focus-visible,
-.review-textarea:focus-visible,
-.form-tag-input:focus-visible,
 .custom-select-trigger:focus-visible,
-.custom-datepicker-trigger:focus-visible,
-.search-bar.open input:focus-visible {
+.custom-datepicker-trigger:focus-visible {
   outline: none;
   border-bottom-color: var(--accent-text);
 }
@@ -1309,7 +1302,7 @@ select:focus-visible,
   color: var(--text-secondary);
   white-space: nowrap;
 }
-/* 期号完全自由可编辑：整个期号就是一个输入框（虚线底边是"可改"的提示），
+/* 期号完全自由可编辑：整个期号就是一个输入框，
    不再拆成「第」+ 数字 + 「期」三段——先导片、特别篇、SP1 都很常见。 */
 .segment-period-edit {
   display: inline-flex;
@@ -1319,9 +1312,6 @@ select:focus-visible,
 .segment-period-input {
   min-width: 1.2em;
   padding: 0 1px;
-  border: 0;
-  border-bottom: 1px dashed var(--border-control);
-  background: transparent;
   color: inherit;
   font: inherit;
   font-variant-numeric: tabular-nums;
@@ -1330,12 +1320,8 @@ select:focus-visible,
   cursor: text;
   transition: border-color 0.2s ease, color 0.2s ease;
 }
-.segment-period-input:hover {
-  border-bottom-color: var(--accent);
-  color: var(--accent-text);
-}
+.segment-period-input:hover,
 .segment-period-input:focus {
-  border-bottom: 1px solid var(--accent-text);
   color: var(--accent-text);
 }
 .segment-group-line {
@@ -1430,9 +1416,6 @@ select:focus-visible,
 .segment-edit-input {
   min-height: 28px;
   padding: 4px 10px;
-  border-radius: 4px;
-  border: 1px solid var(--accent);
-  background: var(--bg-elevated);
   color: var(--text-primary);
   font-size: 0.75rem;
   font-family: var(--font-body);
@@ -1830,17 +1813,13 @@ select:focus-visible,
 }
 .screenshot-timestamp-input {
   width: 28px; height: 20px; padding: 0;
-  border: 1px solid var(--border); border-radius: 3px;
-  background: var(--bg-primary); color: var(--text-primary);
+  color: var(--text-primary);
   font-size: 10px; text-align: center;
   -moz-appearance: textfield;
 }
 .screenshot-timestamp-input::-webkit-outer-spin-button,
 .screenshot-timestamp-input::-webkit-inner-spin-button {
   -webkit-appearance: none; margin: 0;
-}
-.screenshot-timestamp-input:focus {
-  outline: none; border-color: var(--accent-text);
 }
 
 
@@ -2373,17 +2352,20 @@ button.back-to-top:hover:not(:disabled) {
   display: block;
 }
 
-.form-input {
-  width: 100%; padding: 10px 14px;
-  border: none;
-  border-bottom: 1.5px solid var(--border);
-  background: transparent;
+.form-input,
+.form-tag-input,
+.review-textarea {
   color: var(--text-primary);
-  font-family: var(--font-body); font-size: 0.9rem;
-  transition: border-color var(--transition); outline: none;
+  font-family: var(--font-body);
+  font-size: 14px;
+  transition: border-color var(--transition);
 }
-.form-input:focus { border-bottom-color: var(--accent-text); }
-.form-input::placeholder { color: var(--text-muted); }
+.form-input {
+  width: 100%;
+  min-height: 32px;
+  padding: 5px 0;
+  line-height: var(--line-height-control);
+}
 
 input::placeholder,
 textarea::placeholder,
@@ -2444,19 +2426,7 @@ input[type="date"].form-input:focus::-webkit-calendar-picker-indicator {
 
 .review-textarea {
   width: 100%;
-  padding: 10px 14px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  background: var(--bg-elevated);
-  color: var(--text-primary);
-  font-family: var(--font-body);
-  font-size: 0.9rem;
-  outline: none;
-  transition: border-color var(--transition);
-}
-.review-textarea::placeholder { color: var(--text-muted); }
-.review-textarea:focus {
-  border-color: var(--accent-text);
+  line-height: var(--line-height-body);
 }
 
 select.form-input {
@@ -2491,18 +2461,9 @@ select.form-input {
 /* ═══ 自定义标签输入框 ═══ */
 .form-tag-input {
   flex: 1;
-  padding: 8px 12px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  background: var(--bg-elevated);
-  color: var(--text-primary);
-  font-family: var(--font-body);
-  font-size: 0.85rem;
-  outline: none;
-  transition: border-color var(--transition);
+  padding: 9px 0 7px;
+  line-height: 20px;
 }
-.form-tag-input::placeholder { color: var(--text-muted); }
-.form-tag-input:focus { border-color: var(--accent-text); }
 .form-tag-add-btn.btn-sm { height: 38px; min-height: 38px; }
 
 /* ═══ 照片墙 ═══ */
@@ -3100,22 +3061,20 @@ select.form-input {
 }
 .search-bar input {
   width: 200px;
+  min-height: 32px;
   padding: 6px 10px 6px 32px;
-  border: 1px solid var(--border);
-  background: var(--bg-card);
   color: var(--text-primary);
   font-size: 0.78rem;
   font-weight: 500;
   outline: none;
   font-family: inherit;
-  border-radius: var(--radius);
 }
 .home-search input {
   position: absolute;
   right: 0;
   height: 100%;
   padding: 6px 41px 6px 10px;
-  clip-path: inset(0 0 0 calc(100% - 35px) round 4px);
+  clip-path: inset(0 0 0 calc(100% - 35px));
   opacity: 0;
   visibility: hidden;
   pointer-events: none;
@@ -3125,13 +3084,10 @@ select.form-input {
   visibility: visible;
   pointer-events: auto;
   opacity: 1;
-  clip-path: inset(0 round 4px);
+  clip-path: inset(0);
   transition: clip-path var(--motion-enter), opacity 120ms, border-color 120ms;
 }
 .home-search.open .tool-icon { background: transparent; }
-.search-bar.open input:focus {
-  border-color: var(--accent-text);
-}
 
 @media (min-width: 800px) {
   .diary-search::before {
@@ -3148,7 +3104,6 @@ select.form-input {
   font-size: 0.9rem;
   font-weight: 400;
 }
-.search-bar.open.diary-search input:focus { border-bottom-color: var(--accent-text); }
 .diary-search input::-webkit-search-cancel-button { display: none; }
 
 /* 展开态输入框内放大镜图标 */
@@ -3643,7 +3598,6 @@ button.timeline-item:hover:not(:disabled) {
 .sort-item:hover { background: color-mix(in srgb, var(--accent) 10%, transparent); color: var(--accent-text); }
 .sort-item.active { background: var(--accent); color: var(--on-accent); }
 .sort-item.active:hover { background: var(--accent); color: var(--on-accent); }
-.search-bar.open input { min-height: 32px; border-radius: 4px; background: var(--bg-elevated); }
 .filter-chip { color: var(--text-secondary); }
 .filter-chip:hover { background: color-mix(in srgb, var(--accent) 10%, transparent); color: var(--accent-text); }
 .filter-chip.active { background: var(--accent); color: var(--on-accent); }
@@ -3761,17 +3715,8 @@ button.titlebar-btn-close:hover {
 .form-section-title { font-family: var(--font-ui); font-size: 18px; line-height: 28px; font-weight: 600; }
 .form-section-title::before { display: none; }
 .form-label { font-size: 12px; line-height: 16px; font-weight: 600; }
-.form-input,
-.review-textarea,
-.form-tag-input { border: 1px solid var(--border); border-radius: 4px; background: var(--bg-elevated); font-size: 14px; line-height: var(--line-height-control); }
-.form-input { min-height: 32px; padding: 5px 11px; }
 /* 单行输入框下方有 1px 描边，基线与相邻的日期、下拉选择文字对齐。 */
 .form-layout input.form-input { line-height: 20px; padding-block: 6px 4px; }
-.form-layout .form-tag-input { line-height: 20px; padding-block: 9px 7px; }
-.review-textarea { padding: 8px 11px; line-height: var(--line-height-body); }
-.form-input:focus,
-.review-textarea:focus,
-.form-tag-input:focus { border-color: var(--accent-text); box-shadow: none; }
 .form-layout .custom-select-trigger,
 .form-layout .custom-datepicker-trigger {
   min-height: 32px;
@@ -3877,8 +3822,7 @@ button.titlebar-btn-close:hover {
  * WCAG 1.4.11 只要求"识别组件与状态所必需的"视觉信息达到 3:1，因此边界按用途分两档：
  *
  *  --border-control（浅 #8F8878 = 对页面底 3.18:1 / 对白底 3.52:1；深 #6E6E62 = 3.02–3.79:1）
- *    只给"必须靠边界才能认出是什么"的输入类控件；并以**下划线形态**承载，
- *    避免四边深框造成的"满屏黑框"观感（同样满足 1.4.11）。
+ *    单行输入框用底线标识，多行文本用四边描边界定书写区域。
  *    注：输入框静止且为空时改用 --border-strong 的浅线，填入内容后才回到此色
  *    （见文件末尾「输入类控件：空态浅灰、有内容深色」段落）。
  *  --border-strong（浅 #C4BDAD / 深 #4F4F46，柔和发丝线）
@@ -3888,33 +3832,17 @@ button.titlebar-btn-close:hover {
  * 放在文件末尾以确保覆盖各处（含 Fluent 章节的 border 简写）。
  */
 
-/* ① 输入类：下划线形态 + 3:1 边界（原设计语言即下划线式） */
-.form-input,
-.review-textarea,
-.form-tag-input,
-.form-layout .form-input {
-  border: 0;
-  border-bottom: 1px solid var(--border-control);
-  border-radius: 0;
-  background: transparent;
-  padding-left: 0;
-  padding-right: 0;
-}
-
-/* 影片简介与追剧记录短评用四边描边标示多行输入区域。 */
-:is(#form-synopsis, #watch-record-review) {
+/* ① 多行文本使用矩形边框，单行文本与选择器只显示底线。 */
+textarea {
   border: 1px solid var(--border-control);
   border-radius: 4px;
   background: var(--bg-elevated);
   padding: 8px 11px;
 }
-:is(#form-synopsis, #watch-record-review):is(:focus, :focus-visible) {
-  outline: none;
-  border-color: var(--accent-text);
-  box-shadow: none;
-}
 
-.search-bar.open.diary-search input,
+input:is(:not([type]), [type="text"], [type="search"], [type="email"], [type="password"],
+         [type="number"], [type="tel"], [type="url"], [type="date"], [type="time"],
+         [type="datetime-local"], [type="month"], [type="week"]),
 .custom-select-trigger,
 .form-layout .custom-select-trigger,
 .custom-datepicker-trigger,
@@ -3925,8 +3853,12 @@ button.titlebar-btn-close:hover {
   background: transparent;
 }
 
-/* ② 需要靠边界识别的箱形控件（微输入框、开关轨道）：保留箱形，但用 3:1 边界 */
-.screenshot-timestamp-input,
+:is(input, textarea):focus {
+  outline: none;
+  border-color: var(--accent-text);
+}
+
+/* ② 开关轨道使用 3:1 边界。 */
 .toggle {
   border-color: var(--border-control);
 }
@@ -3937,9 +3869,7 @@ button.titlebar-btn-close:hover {
   border-color: var(--border-strong);
 }
 
-/* ④ 有文字标签的按钮/胶囊：边界为装饰，用浅线，消除"满屏黑框"
-   注：顶部搜索框由 .search-bar.open input 自己控制描边（静止用 --border，聚焦用 --accent-text 4.81:1），
-   它是展开式小字段、且有放大镜图标与占位文案共同标识，故不在此列。 */
+/* ④ 有文字标签的按钮/胶囊：边界为装饰，用浅线，消除"满屏黑框" */
 .form-poster-btn,
 .filter-chip:not(.active),
 .tag-selectable:not(.selected),
@@ -4067,7 +3997,7 @@ button.timeline-item {
    ══  输入类控件：空态浅灰、有内容深色      ══
    ╚══════════════════════════════════════════ */
 /*
- * 静止且为空的输入框只描一条浅发丝线（--border-strong），不再一上来就是 3:1 的深边界；
+ * 静止且为空的输入框使用浅灰描边（--border-strong）；
  * 填入内容后才回到 --border-control，形成「空 → 淡 / 有内容 → 实」的层级。
  * 用 :not(:focus) 把聚焦态让给 --accent-text，聚焦可见性不变（WCAG 2.4.7）。
  *
@@ -4077,20 +4007,11 @@ button.timeline-item {
  * - 空态线条低于 3:1 是「浅灰」这一视觉要求的必然结果；字段识别由标签与 placeholder 承担，
  *   有内容与聚焦时仍为 3:1 / 4.5:1，故不构成 WCAG 1.4.11 的控件识别问题。
  */
-.diary-search input:placeholder-shown:not(:focus),
-.form-input:placeholder-shown:not(:focus),
-.review-textarea:placeholder-shown:not(:focus),
-.form-tag-input:placeholder-shown:not(:focus),
-.form-layout .form-input:placeholder-shown:not(:focus),
+:is(input, textarea):placeholder-shown:not(:focus),
 .custom-select-trigger.is-empty:not(:focus),
 .form-layout .custom-select-trigger.is-empty:not(:focus),
 .custom-datepicker-trigger.is-empty:not(:focus),
 .form-layout .custom-datepicker-trigger.is-empty:not(:focus) {
-  border-bottom-color: var(--border-strong);
-}
-
-/* 空态下四边一起变浅。 */
-:is(#form-synopsis, #watch-record-review):placeholder-shown:not(:focus) {
   border-color: var(--border-strong);
 }
 

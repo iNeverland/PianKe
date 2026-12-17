@@ -100,6 +100,9 @@ export interface WatchRecord {
 interface StatsOverview {
   totalMovies: number;
   totalHours: number;
+  /** 已看完但没有可用的看完日期，保留在总时长中。 */
+  undatedHours: number;
+  undatedMovieIds: string[];
   /** 平均个人评分：无任何评分时返回 null，UI 显示为「—」而非「0/10」。 */
   avgPersonalRating: number | null;
   mostWatchedGenre: string[];
@@ -150,8 +153,11 @@ interface StatsByGenre {
 // 月度趋势
 interface StatsMonthlyTrend {
   month: string;
+  added: number;
+  /** 当月推进进度或标记看完的影片，每部只保留一次。 */
+  movieIds: string[];
   count: number;
-  /** 该月观影小时数（口径与 totalHours 一致：只计「已看完」，剧集/综艺按 片长 × 总集数）。 */
+  /** 已看完影视的时长只归入最后一次明确标记看完的月份。 */
   hours: number;
 }
 

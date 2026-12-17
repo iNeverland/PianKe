@@ -1,8 +1,59 @@
 import type { DiaryEntry, DiaryTimelineDay, DiaryTimelineMonth, MovieMetadata, ProgressSegment } from '@shared/types/index';
 import { parseLocalDate } from '@shared/utils/date';
-import { qualifyVarietySegments } from './segmentGroups';
+import { qualifyVarietySegments, segmentText } from './segmentGroups';
 
 export const DIARY_MERGE_WINDOW_MS = 4 * 60 * 60 * 1000;
+
+export const FINISHED_REVIEW = '状态变更为「已看完」';
+
+/** 只有实际推进才写进度日记。改名、删段、回退集数和调整总集数不代表观看。 */
+export function progressReview(before: MovieMetadata, after: MovieMetadata): string | null {
+  const progress = after.progress;
+  if (!progress || after.mediaType !== before.mediaType) return null;
+  if (after.mediaType === '综艺' && progress.segments &&
+      JSON.stringify(progress.segments) !== JSON.stringify(before.progress?.segments)) {
+    const watched = (segments: ProgressSegment[]) => segments.filter(s => s.label.trim()).map(segmentText);
+    const previous = watched(before.progress?.segments ?? []);
+    const current = watched(progress.segments);
+    if (current.length <= previous.length) return null;
+    const existing = new Set(previous);
+    const added = current.filter(name => !existing.has(name));
+    return (added.length ? added : current.slice(previous.length)).join(' · ');
+  }
+  if (progress.episode <= (before.progress?.episode ?? 0) || !progress.totalEpisodes) return null;
+  return `看到第${progress.episode}集 · 进度 ${Math.round(progress.episode / progress.totalEpisodes * 100)}%`;
+}
+
+/** 旧版每次修改集数都写日记，新版「看到第…集」已在写入时确认进度增加。 */
+export function viewingMonths(movie: MovieMetadata, entries: DiaryEntry[]) {
+  const months = new Set<string>();
+  let finishedMonth = '';
+  let previousEpisode = 0;
+  for (const entry of sortByMomentDesc(entries).reverse()) {
+    const date = parseLocalDate(entry.watchDate);
+    if (!date) continue;
+    const month = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}`;
+    const review = entry.review?.trim();
+    if (entry.kind === 'status') {
+      if (review !== FINISHED_REVIEW) continue;
+      finishedMonth = month;
+    } else {
+      if (!review || review === '未标注观看进度') continue;
+      const match = review.match(/^(看到)?第\s*(\d+)\s*集(?:\s*·\s*进度\s*\d+%)?$/);
+      if (match) {
+        const episode = Number(match[2]);
+        const advanced = episode > 0 && (match[1] === '看到' || episode > previousEpisode);
+        previousEpisode = episode;
+        if (!advanced) continue;
+      } else if (movie.mediaType !== '综艺') {
+        // 综艺的进度日记使用自由填写的分段名，旧数据无法区分改名和新增。
+        continue;
+      }
+    }
+    months.add(month);
+  }
+  return { months, finishedMonth };
+}
 
 export function parseDiaryTimestamp(watchDate: string, watchTime?: string): number | null {
   const date = parseLocalDate(watchDate);
@@ -16,7 +67,7 @@ export function parseDiaryTimestamp(watchDate: string, watchTime?: string): numb
 }
 
 /**
- * 同一部影视剧在 4 小时内连续产生多条自动日记时，只保留最新的一条；
+ * 同一部影视剧在同月 4 小时内连续产生多条自动日记时，只保留最新的一条；
  * 两条记录时间间隔超过 4 小时才作为新记录保留。返回按时间倒序排列。
  */
 export function dedupeDiaryByWindow(entries: DiaryEntry[]): DiaryEntry[] {
@@ -27,7 +78,8 @@ export function dedupeDiaryByWindow(entries: DiaryEntry[]): DiaryEntry[] {
   let lastTs: number | null = null;
   for (const entry of ordered) {
     const ts = parseDiaryTimestamp(entry.watchDate, entry.watchTime);
-    if (result.length > 0 && lastTs !== null && ts !== null && ts - lastTs <= DIARY_MERGE_WINDOW_MS) {
+    if (result.length > 0 && lastTs !== null && ts !== null && ts - lastTs <= DIARY_MERGE_WINDOW_MS &&
+        result[result.length - 1].watchDate.slice(0, 7) === entry.watchDate.slice(0, 7)) {
       result[result.length - 1] = entry;
     } else {
       result.push(entry);
