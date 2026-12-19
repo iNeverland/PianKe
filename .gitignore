@@ -46,3 +46,8 @@ design-preview/
 
 # Local tool caches
 .npm-cache/
+output/android-env/
+output/android-test/
+output/android-release/
+output/playwright/
+.playwright-cli/

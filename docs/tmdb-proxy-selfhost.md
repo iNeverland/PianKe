@@ -20,6 +20,16 @@
 | 证书 | Caddy 自动申请并续期 Let's Encrypt |
 | 同机其他服务 | PocketBase `127.0.0.1:8090`（站点 `pb.astara.space`）、`updates.astara.space` |
 
+## 安卓端登录与片源授权
+
+安卓端把账号令牌交给 PocketBase 的 `POST /api/pianke/tmdb/session`。已验证邮箱的账号可换取有效期 5 分钟的只读票据。客户端访问 TMDB 代理时发送 `X-Device-Id: pianke-account` 和 `Authorization: Bearer <票据>`，不能用它注册设备。原有桌面端设备凭据仍然有效。
+
+迁移服务器时需一并部署 `index.mjs`、`devices.mjs`、`cache.mjs`、`pb_hooks/tmdb_session.pb.js` 以及 `pb_migrations/1797600000_mobile_movie_fields.js`。先备份 PocketBase 数据。迁移为影视增加受保护的 TMDB 横图和自定义背景文件、备用剧照编号、片源类型和置顶状态。旧版客户端可以继续使用原字段。
+
+两个服务需能读取同一份独立的 32 字节随机密钥，保存为 64 位小写十六进制文本。默认路径为 `/etc/pianke/tmdb-session.key`，也可通过两个服务的 `PIANKE_TICKET_FILE` 指定。仅授权服务账号读取，不要把密钥写进客户端或仓库。使用 DynamicUser 时需给代理提供相应的只读凭据访问。轮换时同步替换并重启服务，旧票据将失效。
+
+检查 `/healthz` 返回的 `accountTickets`，并确认未登录请求被拒绝。再以独立测试账号验证搜索、详情、横图和受保护文件权限。不要在日志中记录请求头或票据。
+
 ## 架构
 
 ```
@@ -73,7 +83,7 @@ curl -s https://tmdb.astara.space/healthz
 
 ```powershell
 # 在开发机上
-scp -P <SSH 端口> server\index.mjs root@<主机>:/opt/pianke/server/
+scp -P <SSH 端口> server\index.mjs server\cache.mjs server\devices.mjs root@<主机>:/opt/pianke/server/
 ssh -p <SSH 端口> root@<主机> "systemctl restart pianke-tmdb && sleep 1 && curl -s http://127.0.0.1:8787/api/healthz"
 ```
 

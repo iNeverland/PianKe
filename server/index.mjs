@@ -33,6 +33,14 @@ function loadDotEnv() {
 loadDotEnv();
 
 const TMDB_TOKEN = process.env.TMDB_TOKEN || '';
+const ticketFile = process.env.PIANKE_TICKET_FILE || '/etc/pianke/tmdb-session.key';
+let ticketKey = '';
+try {
+  ticketKey = fs.readFileSync(ticketFile, 'utf8').trim();
+  if (!/^[a-f0-9]{64}$/.test(ticketKey)) throw new Error('无效的片源授权密钥');
+} catch (err) {
+  if (err.code !== 'ENOENT') throw err;
+}
 const PORT = Number(process.env.PORT || 8787);
 // 默认只监听回环地址：本服务不自己做 TLS，直接暴露到公网会绕过反代的
 // 鉴权与限流。如需直连（例如客户端与服务器同机）再显式设 HOST=0.0.0.0。
@@ -105,6 +113,17 @@ devices.load();
  */
 function authorize(req, pathname) {
   const isRegister = pathname === '/api/device/register';
+  // PocketBase issues a short-lived, read-only ticket. It cannot enroll a device.
+  if (req.headers['x-device-id'] === 'pianke-account') {
+    const match = /^Bearer (tmdb-v1\.([a-f0-9]{32})\.(\d{10}))\.([a-f0-9]{64})$/.exec(req.headers.authorization || '');
+    const now = Math.floor(Date.now() / 1000);
+    if (ticketKey && match && req.method === 'GET' && !isRegister &&
+        Number(match[3]) > now && Number(match[3]) <= now + 305 &&
+        safeEqual(crypto.createHmac('sha256', ticketKey).update(match[1]).digest('hex'), match[4])) {
+      return { ok: true, principal: 'account:' + match[2] };
+    }
+    return { ok: false, message: '片源授权已过期，请重新获取' };
+  }
   const matchedDevice = devices.match(req.headers);
   if (matchedDevice) {
     return { ok: true, principal: `dev:${matchedDevice.deviceId}`, deviceId: matchedDevice.deviceId };
@@ -269,6 +288,7 @@ function normalizeDetails(item, mediaType) {
     synopsis: item.overview || '',
     rating: item.vote_average ? Math.round(item.vote_average * 10) / 10 : 0,
     totalEpisodes: isTv ? item.number_of_episodes || 0 : null,
+    backdropPath: item.backdrop_path || null,
     posterPath: item.poster_path || null,
   };
 }
@@ -294,6 +314,7 @@ const server = http.createServer(async (req, res) => {
         tmdbToken: Boolean(TMDB_TOKEN),
         appTokenRequired: APP_TOKENS.length > 0,
         deviceEnrollment: DEVICE_ENROLLMENT,
+        accountTickets: Boolean(ticketKey),
         legacyTokenDataAccess: LEGACY_TOKEN_DATA_ACCESS,
         devices: devices.count(),
         cacheEntries: cache.size,
@@ -351,7 +372,7 @@ const server = http.createServer(async (req, res) => {
       const parts = pathname.split('/').filter(Boolean);
       const mediaType = parts[2];
       const id = parts[3];
-      if (!mediaType || !id) return sendJson(res, 400, { error: '参数不完整' });
+      if (!mediaType || !/^\d{1,12}$/.test(id || '') || parts.length !== 4) return sendJson(res, 400, { error: '无效的影视编号' });
       if (mediaType !== 'movie' && mediaType !== 'tv') {
         return sendJson(res, 400, { error: 'mediaType 仅支持 movie 或 tv' });
       }
@@ -370,7 +391,7 @@ const server = http.createServer(async (req, res) => {
       const imgPath = url.searchParams.get('path');
       const width = url.searchParams.get('width') || 'w500';
       if (!imgPath) return sendJson(res, 400, { error: '缺少 path 参数' });
-      if (!/^\/[A-Za-z0-9/_.-]+$/.test(imgPath) || !['w154', 'w342', 'w500', 'original'].includes(width)) {
+      if (!/^\/[A-Za-z0-9_-]+\.(?:jpg|png|webp)$/i.test(imgPath) || !['w154', 'w342', 'w500', 'w780', 'original'].includes(width)) {
         return sendJson(res, 400, { error: '海报参数无效' });
       }
       const cacheKey = 'poster:' + width + ':' + imgPath;

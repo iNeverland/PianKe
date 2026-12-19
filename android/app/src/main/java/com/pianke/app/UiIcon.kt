@@ -1,0 +1,50 @@
+package com.pianke.app
+
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.vectorResource
+
+// Lucide paths from the approved mobile prototype. See assets/lucide-LICENSE.txt.
+object UiIcon {
+    val ArrowRight @Composable get() = ImageVector.vectorResource(R.drawable.ic_arrowright)
+    val ArrowUpDown @Composable get() = ImageVector.vectorResource(R.drawable.ic_arrowupdown)
+    val ArrowUpRight @Composable get() = ImageVector.vectorResource(R.drawable.ic_arrowupright)
+    val BookOpen @Composable get() = ImageVector.vectorResource(R.drawable.ic_bookopen)
+    val Bookmark @Composable get() = ImageVector.vectorResource(R.drawable.ic_bookmark)
+    val CalendarDays @Composable get() = ImageVector.vectorResource(R.drawable.ic_calendardays)
+    val CalendarRange @Composable get() = ImageVector.vectorResource(R.drawable.ic_calendarrange)
+    val Check @Composable get() = ImageVector.vectorResource(R.drawable.ic_check)
+    val ChevronLeft @Composable get() = ImageVector.vectorResource(R.drawable.ic_chevronleft)
+    val ChevronRight @Composable get() = ImageVector.vectorResource(R.drawable.ic_chevronright)
+    val CircleCheck @Composable get() = ImageVector.vectorResource(R.drawable.ic_circlecheck)
+    val Clapperboard @Composable get() = ImageVector.vectorResource(R.drawable.ic_clapperboard)
+    val Clock @Composable get() = ImageVector.vectorResource(R.drawable.ic_clock)
+    val Ellipsis @Composable get() = ImageVector.vectorResource(R.drawable.ic_ellipsis)
+    val FileSpreadsheet @Composable get() = ImageVector.vectorResource(R.drawable.ic_filespreadsheet)
+    val Film @Composable get() = ImageVector.vectorResource(R.drawable.ic_film)
+    val Heart @Composable get() = ImageVector.vectorResource(R.drawable.ic_heart)
+    val History @Composable get() = ImageVector.vectorResource(R.drawable.ic_history)
+    val Image @Composable get() = ImageVector.vectorResource(R.drawable.ic_image)
+    val ImagePlus @Composable get() = ImageVector.vectorResource(R.drawable.ic_imageplus)
+    val Info @Composable get() = ImageVector.vectorResource(R.drawable.ic_info)
+    val LayoutGrid @Composable get() = ImageVector.vectorResource(R.drawable.ic_layoutgrid)
+    val LockKeyhole @Composable get() = ImageVector.vectorResource(R.drawable.ic_lockkeyhole)
+    val Minus @Composable get() = ImageVector.vectorResource(R.drawable.ic_minus)
+    val PenLine @Composable get() = ImageVector.vectorResource(R.drawable.ic_penline)
+    val Pencil @Composable get() = ImageVector.vectorResource(R.drawable.ic_pencil)
+    val Pin @Composable get() = ImageVector.vectorResource(R.drawable.ic_pin)
+    val PinOff @Composable get() = ImageVector.vectorResource(R.drawable.ic_pinoff)
+    val Plus @Composable get() = ImageVector.vectorResource(R.drawable.ic_plus)
+    val RefreshCw @Composable get() = ImageVector.vectorResource(R.drawable.ic_refreshcw)
+    val RotateCcw @Composable get() = ImageVector.vectorResource(R.drawable.ic_rotateccw)
+    val Search @Composable get() = ImageVector.vectorResource(R.drawable.ic_search)
+    val Settings @Composable get() = ImageVector.vectorResource(R.drawable.ic_settings)
+    val SlidersHorizontal @Composable get() = ImageVector.vectorResource(R.drawable.ic_slidershorizontal)
+    val Stamp @Composable get() = ImageVector.vectorResource(R.drawable.ic_stamp)
+    val Star @Composable get() = ImageVector.vectorResource(R.drawable.ic_star)
+    val StarOutline @Composable get() = ImageVector.vectorResource(R.drawable.ic_staroutline)
+    val Trash2 @Composable get() = ImageVector.vectorResource(R.drawable.ic_trash2)
+    val TvMinimalPlay @Composable get() = ImageVector.vectorResource(R.drawable.ic_tvminimalplay)
+    val UserRound @Composable get() = ImageVector.vectorResource(R.drawable.ic_userround)
+    val X @Composable get() = ImageVector.vectorResource(R.drawable.ic_x)
+}
