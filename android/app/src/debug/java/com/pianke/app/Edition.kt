@@ -22,7 +22,7 @@ internal object Edition {
 
     @Composable
     fun LibraryButton(vm: PianKe) {
-        androidx.compose.material3.TextButton({ switchLibrary(vm) }) {
+        PressTextButton({ switchLibrary(vm) }) {
             androidx.compose.material3.Text(switchLabel(vm))
         }
     }

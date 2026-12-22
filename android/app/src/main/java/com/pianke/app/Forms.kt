@@ -36,6 +36,11 @@ import androidx.compose.ui.window.DialogWindowProvider
 import android.os.Build
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 
 @Composable
 fun photoPicker(vm: PianKe, done: (String) -> Unit): () -> Unit {
@@ -44,26 +49,48 @@ fun photoPicker(vm: PianKe, done: (String) -> Unit): () -> Unit {
 }
 
 @Composable
-fun SearchField(hint: String, value: String, submit: (() -> Unit)? = null, change: (String) -> Unit) {
+fun SearchField(hint: String, value: String, submit: (() -> Unit)? = null,
+                autoFocus: Boolean = false, change: (String) -> Unit) {
     val focus = LocalFocusManager.current
-    val interaction = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
-    val focused by interaction.collectIsFocusedAsState()
-    val color by animateColorAsState(if (focused) Orange else muted.copy(.36f))
-    Row(Modifier.fillMaxWidth().heightIn(min = 48.dp),verticalAlignment = Alignment.CenterVertically) {
-        Icon(UiIcon.Search,null,Modifier.size(18.dp),ink)
-        BasicTextField(value,change,Modifier.weight(1f).padding(9.dp,12.dp),singleLine = true,
-            interactionSource = interaction,cursorBrush = SolidColor(Orange),textStyle = TextStyle(color = ink,fontFamily = geist,fontSize = 15.sp),
-            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-            keyboardActions = KeyboardActions(onSearch = { submit?.invoke(); focus.clearFocus() }),
-            decorationBox = { field ->
-                Box { if (value.isEmpty()) Label(hint,15,subtle); field() }
-            })
-        if (value.isNotEmpty()) {
-            Tool(UiIcon.X,"清空",muted) { change("") }
-            if (submit != null) TextButton(submit) { Text("搜索") }
+    val keyboard = LocalSoftwareKeyboardController.current
+    val requester = remember { FocusRequester() }
+    var requested by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(autoFocus) {
+        if (autoFocus && !requested) {
+            requester.requestFocus()
+            requested = true
         }
     }
-    HorizontalDivider(color = color)
+    val interaction = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+    val focused by interaction.collectIsFocusedAsState()
+    val border by animateColorAsState(if (focused) accent else Color.Transparent,CinemaMotion.fastEffects(),label = "搜索焦点")
+    fun search() { focus.clearFocus(); if (value.isNotBlank()) submit?.invoke() }
+    BasicTextField(value,change,Modifier.fillMaxWidth().focusRequester(requester)
+        .background(soft,CircleShape).border(1.5.dp,border,CircleShape)
+        .semantics { contentDescription = hint },singleLine = true,
+        interactionSource = interaction,cursorBrush = SolidColor(accent),
+        textStyle = MaterialTheme.typography.bodyLarge.copy(color = ink,fontFamily = geist),
+        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+        keyboardActions = KeyboardActions(onSearch = { search() }),
+        decorationBox = { field ->
+            Row(Modifier.heightIn(min = 56.dp).padding(start = 16.dp,end = 6.dp),
+                verticalAlignment = Alignment.CenterVertically) {
+                Icon(UiIcon.Search,null,Modifier.size(22.dp),if (focused) accent else muted)
+                Box(Modifier.weight(1f).padding(start = 12.dp,end = 4.dp),contentAlignment = Alignment.CenterStart) {
+                    if (value.isEmpty()) Label(hint,16,muted)
+                    field()
+                }
+                if (value.isNotEmpty()) {
+                    Tool(UiIcon.X,"清空搜索",muted) {
+                        change("")
+                        requester.requestFocus()
+                        keyboard?.show()
+                    }
+                    if (submit != null) PressTextButton({ search() },enabled = value.isNotBlank()) { Text("搜索") }
+                }
+            }
+        }
+    )
 }
 
 @Composable
@@ -85,26 +112,32 @@ fun Field(title: String, value: String, modifier: Modifier = Modifier, multi: Bo
     }
     val interaction = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
     val focused by interaction.collectIsFocusedAsState()
-    val line by animateColorAsState(if (focused) Orange else muted.copy(.32f))
-    Column(modifier.fillMaxWidth().padding(vertical = 5.dp),verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Label(title,12,if (focused) MaterialTheme.colorScheme.primary else muted,true)
-        BasicTextField(value, update, Modifier.fillMaxWidth().then(if (multi)
-            Modifier.clip(small).background(soft).border(1.dp,line,small).heightIn(min = 124.dp).padding(13.dp)
-            else Modifier.drawBehind { drawLine(line,androidx.compose.ui.geometry.Offset(0f,size.height),
-                androidx.compose.ui.geometry.Offset(size.width,size.height),1.dp.toPx()) }.padding(vertical = 10.dp)),
-            interactionSource = interaction, textStyle = TextStyle(color = ink,fontFamily = geist,fontSize = 15.sp,lineHeight = 22.sp),
+    var reveal by remember { mutableStateOf(false) }
+    val border by animateColorAsState(if (focused) accent else Color.Transparent,CinemaMotion.fastEffects(),label = "输入焦点")
+    Column(modifier.fillMaxWidth().padding(vertical = 4.dp),verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Label(title,12,if (focused) accent else muted,true,lines = 2)
+        BasicTextField(value, update, Modifier.fillMaxWidth().background(soft,small)
+            .border(1.5.dp,border,small).semantics { contentDescription = title },
+            interactionSource = interaction, textStyle = MaterialTheme.typography.bodyLarge.copy(color = ink,fontFamily = geist),
             singleLine = !multi, maxLines = if (multi) 7 else 1,
             decorationBox = { field ->
-                Box {
-                    if (value.isEmpty() && placeholder.isNotEmpty()) Label(placeholder,14,subtle)
-                    field()
+                Row(Modifier.heightIn(min = if (multi) 124.dp else 48.dp)
+                    .padding(start = 12.dp,end = if (secret) 0.dp else 12.dp),
+                    verticalAlignment = if (multi) Alignment.Top else Alignment.CenterVertically) {
+                    Box(Modifier.weight(1f).padding(vertical = 12.dp),contentAlignment = Alignment.CenterStart) {
+                        if (value.isEmpty() && placeholder.isNotEmpty()) Label(placeholder,14,subtle)
+                        field()
+                    }
+                    if (secret) Tool(if (reveal) Icons.Outlined.VisibilityOff else Icons.Outlined.Visibility,
+                        if (reveal) "隐藏密码" else "显示密码",muted) { reveal = !reveal }
                 }
             },
-            cursorBrush = SolidColor(Orange),
-            visualTransformation = if (secret) PasswordVisualTransformation() else VisualTransformation.None,
+            cursorBrush = SolidColor(accent),
+            visualTransformation = if (secret && !reveal) PasswordVisualTransformation() else VisualTransformation.None,
             keyboardActions = KeyboardActions(onSearch = { search?.invoke() }),
             keyboardOptions = KeyboardOptions(imeAction = if (search != null) ImeAction.Search else ImeAction.Default,keyboardType = when {
                 secret -> KeyboardType.Password
+                title == "邮箱" -> KeyboardType.Email
                 numeric -> KeyboardType.Decimal
                 else -> KeyboardType.Text
             }))
@@ -113,7 +146,7 @@ fun Field(title: String, value: String, modifier: Modifier = Modifier, multi: Bo
 @Composable
 fun Modifier.behindDialog(visible: Boolean): Modifier {
     if (Build.VERSION.SDK_INT < 31) return this
-    val radius by androidx.compose.animation.core.animateDpAsState(if (visible) 4.dp else 0.dp, label = "弹窗背景")
+    val radius by androidx.compose.animation.core.animateDpAsState(if (visible) 4.dp else 0.dp,CinemaMotion.effects(), label = "弹窗背景")
     return blur(radius)
 }
 val dialogPaper @Composable get() = paper.copy(if (Build.VERSION.SDK_INT >= 31) .965f else .99f)
@@ -130,13 +163,13 @@ fun GlassWindow() {
 @Composable
 fun DateField(label: String, date: String, change: (String) -> Unit) {
     var open by remember { mutableStateOf(false) }
-    Column(Modifier.fillMaxWidth().clickable(onClick = { open = true })) {
-        Label(label,12,muted,true)
-        Row(Modifier.height(43.dp),verticalAlignment = Alignment.CenterVertically) {
-            Label(date.replace("-","/").ifBlank { "选择日期" },15,modifier = Modifier.weight(1f))
-            Icon(UiIcon.CalendarDays,"选择日期",Modifier.size(19.dp))
+    Column(Modifier.fillMaxWidth().clickable(onClick = { open = true }),verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Label(label,12,muted,true,lines = 2)
+        Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).background(soft,small).padding(horizontal = 10.dp),
+            verticalAlignment = Alignment.CenterVertically) {
+            Label(date.replace("-","/").ifBlank { "选择日期" },14,modifier = Modifier.weight(1f))
+            Icon(UiIcon.CalendarDays,null,Modifier.size(20.dp),muted)
         }
-        HorizontalDivider(color = muted.copy(.32f))
     }
     if (open) {
         val vm = model
@@ -152,17 +185,17 @@ fun DateField(label: String, date: String, change: (String) -> Unit) {
         }
         DatePickerDialog(onDismissRequest = { open = false },shape = RoundedCornerShape(26.dp),
             colors = DatePickerDefaults.colors(containerColor = dialogPaper), confirmButton = {
-                TextButton({
+                PressTextButton({
                     state.selectedDateMillis?.let { change(LocalDate.ofEpochDay(it/86400000L).toString()) }
                     open = false
                 }, enabled = state.selectedDateMillis != null) { Text("确定") }
             }, dismissButton = {
-                TextButton({ open = false }) { Text("取消") }
-                TextButton({ change(today()); open = false }) { Text("今天") }
+                PressTextButton({ open = false }) { Text("取消") }
+                PressTextButton({ change(today()); open = false }) { Text("今天") }
             }) {
             GlassWindow()
             DatePicker(state, title = null, headline = null, showModeToggle = false,
-                colors = DatePickerDefaults.colors(containerColor = Color.Transparent, selectedDayContainerColor = Orange))
+                colors = DatePickerDefaults.colors(containerColor = Color.Transparent))
         }
     }
 }
@@ -191,9 +224,9 @@ fun Add(vm: PianKe) {
                     Action("登录片刻账号",Modifier.fillMaxWidth()) { dismiss(); vm.show("登录") }
                     Field("设备注册口令（可选）",token,secret = true) { token = it }
                 }
-            }, dismissButton = { TextButton({ dismiss() }) { Text("取消") } },
+            }, dismissButton = { PressTextButton({ dismiss() }) { Text("取消") } },
             confirmButton = {
-                TextButton({
+                PressTextButton({
                     val code = token.trim()
                     vm.task({ vm.api.register(code) }) {
                         dismiss()
@@ -204,41 +237,45 @@ fun Add(vm: PianKe) {
     }
     Column(Modifier.fillMaxSize().systemBarsPadding().padding(horizontal = 20.dp).behindDialog(pairing)) {
         Bar("添加影视")
-        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()),verticalArrangement = Arrangement.spacedBy(5.dp)) {
-            Heading("从 TMDB 导入")
-            SearchField("输入片名搜索",q,{ search() }) { q = it; results = null }
-            if (Edition.hasExamples && q.isBlank()) {
-                Heading("搜索示例")
-                Row(Modifier.horizontalScroll(rememberScrollState()),horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    listOf("夏日","潮汐","沙海","夜曲").forEach { term ->
-                        Action(term,primary = false) { q = term }
-                    }
-                }
-            } else if (Edition.hasExamples && vm.sample && results == null) {
-                val examples = vm.library.films.filter { it.id.startsWith("sample") &&
-                    (it.title.contains(q.trim()) || it.original.contains(q.trim(),true)) }
-                if (examples.isNotEmpty()) Label("示例片库 · 本地搜索结果",12,subtle,modifier = Modifier.padding(top = 8.dp))
-                examples.forEach { f ->
-                    Row(Modifier.fillMaxWidth().clip(small).clickable(onClick = {
-                        vm.draft = f.copy(id = newId(),added = "",status = "想看",ep = 0,pin = false,
-                            segments = f.segments.map { it.copy(label = "") })
-                        vm.show("编辑")
-                    }).padding(vertical = 12.dp),verticalAlignment = Alignment.CenterVertically) {
-                        Art(f.poster,Modifier.size(68.dp,102.dp).clip(small))
-                        Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
-                            Label(f.title,16,bold = true)
-                            Label("${f.original} · ${f.release.take(4)}",13,muted)
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Label("${f.type}   ",13,muted)
-                                Rating(f)
+        LazyColumn(Modifier.weight(1f),verticalArrangement = Arrangement.spacedBy(5.dp)) {
+            item {
+                Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                    Heading("从 TMDB 导入")
+                    SearchField("输入片名搜索",q,{ search() }) { q = it; results = null }
+                    if (Edition.hasExamples && q.isBlank()) {
+                        Heading("搜索示例")
+                        Row(Modifier.horizontalScroll(rememberScrollState()),horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            listOf("夏日","潮汐","沙海","夜曲").forEach { term ->
+                                Action(term,primary = false) { q = term }
                             }
                         }
-                        Icon(UiIcon.Plus,"导入",Modifier.size(19.dp))
+                    } else if (Edition.hasExamples && vm.sample && results == null) {
+                        val examples = vm.library.films.filter { it.id.startsWith("sample") &&
+                            (it.title.contains(q.trim()) || it.original.contains(q.trim(),true)) }
+                        if (examples.isNotEmpty()) Label("示例片库 · 本地搜索结果",12,subtle,modifier = Modifier.padding(top = 8.dp))
+                        examples.forEach { f ->
+                            Row(Modifier.fillMaxWidth().clip(small).clickable(onClick = {
+                                vm.draft = f.copy(id = newId(),added = "",status = "想看",ep = 0,pin = false,
+                                    segments = f.segments.map { it.copy(label = "") })
+                                vm.show("编辑")
+                            }).padding(vertical = 12.dp),verticalAlignment = Alignment.CenterVertically) {
+                                Art(f.poster,Modifier.size(68.dp,102.dp).clip(small))
+                                Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
+                                    Label(f.title,16,bold = true)
+                                    Label("${f.original} · ${f.release.take(4)}",13,muted)
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Label("${f.type}   ",13,muted)
+                                        Rating(f)
+                                    }
+                                }
+                                Icon(UiIcon.Plus,"导入",Modifier.size(19.dp))
+                            }
+                        }
                     }
                 }
             }
-            if (results?.isEmpty() == true) Empty("未找到影视")
-            results?.forEach { hit ->
+            if (results?.isEmpty() == true) item { Empty("未找到影视") }
+            items(results.orEmpty()) { hit ->
                 val existing = vm.library.films.find { it.tmdbId == hit.id && it.tmdbType == hit.format }
                 val poster by produceState<coil.request.ImageRequest?>(null,hit.poster,vm.session) {
                     value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
@@ -252,7 +289,7 @@ fun Add(vm: PianKe) {
                     }
                 }).padding(vertical = 12.dp),verticalAlignment = Alignment.CenterVertically) {
                     val cover = Modifier.size(68.dp,102.dp).clip(small)
-                    if (poster != null) coil.compose.AsyncImage(poster,null,cover,contentScale = ContentScale.Crop)
+                    if (poster != null) coil.compose.AsyncImage(poster,null,vm.api.posters,cover,contentScale = ContentScale.Crop)
                     else Art("",cover)
                     Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
                         Label(hit.title,16,bold = true)
@@ -263,7 +300,7 @@ fun Add(vm: PianKe) {
                 }
             }
         }
-        Action("手动添加影视",Modifier.fillMaxWidth().padding(top = 12.dp,bottom = 26.dp).height(46.dp),icon = UiIcon.Pencil) {
+        Action("手动添加影视",Modifier.fillMaxWidth().padding(top = 12.dp,bottom = 18.dp),icon = UiIcon.Pencil) {
             vm.draft = Film(title = q.trim()); vm.show("编辑")
         }
     }
@@ -296,7 +333,7 @@ fun Editor(vm: PianKe, existing: Film?) {
     }
     Column(Modifier.systemBarsPadding().padding(horizontal = 20.dp).behindDialog(editingSegments)) {
         Bar(if (existing == null) "添加影视" else "编辑影视",onBack = { leave() }) {
-            TextButton({
+            PressTextButton({
                 val score = rating.ifBlank { "0" }.toDoubleOrNull()
                 val count = total.ifBlank { "0" }.toIntOrNull()
                 val runtime = duration.ifBlank { "0" }.toIntOrNull()
@@ -326,18 +363,18 @@ fun Editor(vm: PianKe, existing: Film?) {
                     Field("原始标题",f.original) { f = f.copy(original = it) }
                 }
             }
-            Row(Modifier.fillMaxWidth().height(34.dp),horizontalArrangement = Arrangement.SpaceBetween) {
-                TextButton({ poster() },contentPadding = PaddingValues(0.dp)) {
+            Row(Modifier.fillMaxWidth().heightIn(min = 48.dp),horizontalArrangement = Arrangement.SpaceBetween) {
+                PressTextButton({ poster() },contentPadding = PaddingValues(0.dp)) {
                     Icon(UiIcon.ImagePlus,null,Modifier.size(16.dp))
                     Label("  选择海报",13,accent)
                 }
-                if (f.poster.isNotBlank()) TextButton({ f = f.copy(poster = "") },contentPadding = PaddingValues(0.dp)) {
+                if (f.poster.isNotBlank()) PressTextButton({ f = f.copy(poster = "") },contentPadding = PaddingValues(0.dp)) {
                     Label("移除海报",13,subtle)
                 }
             }
-            Row(Modifier.height(38.dp),verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.heightIn(min = 48.dp),verticalAlignment = Alignment.CenterVertically) {
                 Label("横版背景图",14,bold = true,modifier = Modifier.weight(1f))
-                TextButton({ editingCover = true },contentPadding = PaddingValues(0.dp)) {
+                PressTextButton({ editingCover = true },contentPadding = PaddingValues(0.dp)) {
                     Icon(UiIcon.Pencil,null,Modifier.size(15.dp))
                     Label(" 设置",13,accent,true)
                 }
@@ -371,7 +408,8 @@ fun Editor(vm: PianKe, existing: Film?) {
 @Composable
 private fun CoverPreview(f: Film, modifier: Modifier = Modifier) {
     Box(Modifier.fillMaxWidth().aspectRatio(1.78f).clip(round).then(modifier)) {
-        Art(f.backdrop,Modifier.fillMaxSize().then(if (f.backdrop == f.poster && f.poster.isNotBlank()) Modifier.blur(18.dp) else Modifier))
+        Art(f.backdrop,Modifier.fillMaxSize().then(if (f.backdrop == f.poster && f.poster.isNotBlank()) Modifier.blur(18.dp) else Modifier),
+            size = f.backdropSize)
         Box(Modifier.matchParentSize().background(Brush.verticalGradient(listOf(Color.Transparent,Color.Transparent,Color.Black.copy(.60f)))))
         Row(Modifier.align(Alignment.BottomStart).padding(14.dp),verticalAlignment = Alignment.CenterVertically) {
             Icon(UiIcon.Image,null,Modifier.size(16.dp),Color.White)
@@ -395,12 +433,12 @@ private fun CoverEditor(vm: PianKe, film: Film, close: () -> Unit, save: (Film) 
     val cover = photoPicker(vm) { draft = draft.copy(custom = it) }
     val pics = vm.library.photos.filter { it.movie == film.id }
     Column(Modifier.fillMaxSize().systemBarsPadding().padding(horizontal = 20.dp)) {
-        Bar("横版背景图",onBack = close) { TextButton({ save(draft) }) { Text("完成") } }
+        Bar("横版背景图",onBack = close) { PressTextButton({ save(draft) }) { Text("完成") } }
         Column(Modifier.verticalScroll(rememberScrollState()).padding(vertical = 10.dp),verticalArrangement = Arrangement.spacedBy(13.dp)) {
             CoverPreview(draft)
             val auto = draft.custom.isEmpty()
-            Row(Modifier.fillMaxWidth().clip(round).background(if (auto) peach.copy(.6f) else paper)
-                .border(1.dp,if (auto) Orange else line,round).clickable { draft = draft.copy(custom = "") }
+            Row(Modifier.fillMaxWidth().clickable { draft = draft.copy(custom = "") }
+                .clip(round).background(if (auto) peach.copy(.6f) else paper).border(1.dp,if (auto) Orange else line,round)
                 .padding(14.dp),verticalAlignment = Alignment.CenterVertically) {
                 Icon(UiIcon.RefreshCw,null,Modifier.size(20.dp),accent)
                 Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
@@ -447,7 +485,7 @@ private fun SegmentEditor(initial: List<Segment>,dismiss: () -> Unit,save: (List
                         Tool(UiIcon.Minus,"移除分段") { draft.removeAt(i) }
                     }
                 }
-                TextButton({ draft.add(Segment("第 ${draft.size+1} 期")) }) { Text("＋ 添加分段") }
+                PressTextButton({ draft.add(Segment("第 ${draft.size+1} 期")) }) { Text("＋ 添加分段") }
             }
             Spacer(Modifier.height(10.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {

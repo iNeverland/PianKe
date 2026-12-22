@@ -2,6 +2,7 @@ package com.pianke.app
 
 import android.app.Application
 import android.graphics.BitmapFactory
+import coil.imageLoader
 import java.io.File
 import java.util.concurrent.TimeUnit
 import okhttp3.*
@@ -11,9 +12,9 @@ import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONArray
 import org.json.JSONObject
 
-private const val PB = "https://pb.astara.space/api"
+internal const val PB = "https://pb.astara.space/api"
 private const val TMDB = "https://tmdb.astara.space/api"
-private val client = OkHttpClient.Builder().callTimeout(40,TimeUnit.SECONDS).readTimeout(35,TimeUnit.SECONDS)
+internal val client = OkHttpClient.Builder().callTimeout(40,TimeUnit.SECONDS).readTimeout(35,TimeUnit.SECONDS)
     .followRedirects(false).build()
 class ApiError(val status: Int, text: String) : UserError(text)
 private fun json(vararg fields: Pair<String,Any>) = JSONObject(mapOf(*fields))
@@ -61,6 +62,7 @@ data class Hit(val id: Int,val title: String,val original: String,val type: Stri
     val format get() = if (type == "剧集") "tv" else "movie"
 }
 class Catalog(private val app: Application) {
+    val posters by lazy { app.imageLoader.newBuilder().okHttpClient(client).build() }
     private val prefs = app.getSharedPreferences("device",0)
     @Volatile var account: Cloud? = null
     val paired get() = account != null || prefs.contains("deviceToken")
@@ -158,13 +160,13 @@ class Cloud(val id: String,val token: String,val email: String,var name: String,
     val avatar get() = file("users",id,avatarFile).ifBlank { "avatar" }
     private var fileToken = ""
     private var expiry = 0L
-    @Synchronized fun signed(url: String): String {
-        require(url.startsWith("$PB/files/"))
-        if (System.currentTimeMillis() >= expiry) {
+    @Synchronized internal fun fileToken(): String {
+        val now = android.os.SystemClock.elapsedRealtime()
+        if (now >= expiry) {
             fileToken = request("$PB/files/token",token,JSONObject()).getString("token")
-            expiry = System.currentTimeMillis()+85000L
+            expiry = now+85000L
         }
-        return "$url?token=$fileToken"
+        return fileToken
     }
     fun profile(display: String, avatar: String) {
         val r = request("${base("users")}/$id",token,json("displayName" to display),"PATCH",

@@ -25,7 +25,10 @@ class PianKe(val app: Application) : AndroidViewModel(app) {
     var nickname by mutableStateOf(prefs.getString("name", "片刻影迷")!!)
     var avatar by mutableStateOf(prefs.getString("avatar", "avatar")!!)
     var session by mutableStateOf<Cloud?>(null)
-    var busy by mutableStateOf(false)
+    private var runningTask by mutableStateOf(false)
+    private var applyingSync by mutableStateOf(false)
+    val busy get() = runningTask || applyingSync
+    val showTaskProgress get() = ready && runningTask && (current.name != "main" || tab != 0 || panel != null)
     val searchHistory = androidx.compose.runtime.mutableStateListOf<String>()
     var watchTab by mutableIntStateOf(0)
     var tab by mutableIntStateOf(0)
@@ -43,11 +46,8 @@ class PianKe(val app: Application) : AndroidViewModel(app) {
     private val confirmed = kotlinx.coroutines.flow.MutableSharedFlow<Unit>(extraBufferCapacity = 1)
     val confirmations: kotlinx.coroutines.flow.SharedFlow<Unit> = confirmed
     val api = Catalog(app)
+    val cloudImages by lazy { cloudImageLoader(app) }
     private val vault = SessionStore(app)
-    var syncNote by mutableStateOf("")
-        private set
-    var refreshing by mutableStateOf(false)
-        private set
     private var backgroundAt = 0L
     private var refreshJob: Job? = null
 
@@ -88,14 +88,14 @@ class PianKe(val app: Application) : AndroidViewModel(app) {
     fun message(text: String) { Toast.makeText(app, text, Toast.LENGTH_SHORT).show() }
     fun <T> task(work: () -> T, done: (T) -> Unit = {}) {
         if (busy) return
-        busy = true
+        runningTask = true
         viewModelScope.launch {
             try {
                 val result = withContext(disk) { work() }
-                busy = false
+                runningTask = false
                 done(result)
             } catch (e: Exception) {
-                busy = false
+                runningTask = false
                 if (e is CancellationException) throw e
                 if (!ready) startupError = true
                 message(if (e is UserError) e.message!! else "操作失败，请检查网络或存储空间后重试")
@@ -128,7 +128,6 @@ class PianKe(val app: Application) : AndroidViewModel(app) {
         task({ read(key).also { vault.clear() } }) {
             session = null
             api.account = null
-            syncNote = ""
             mode = key
             prefs.edit().putString("mode", key).apply()
             open(it)
@@ -154,26 +153,24 @@ class PianKe(val app: Application) : AndroidViewModel(app) {
         }) { (account, data) ->
             session = account
             api.account = account
-            syncNote = "已同步 · " + timeNow().take(5)
             mode = "cloud-" + account.id
             open(data)
         }
     }
-    fun refresh(silent: Boolean = false) {
-        val cloud = session ?: return
-        if (busy || refreshJob?.isActive == true) return
+    fun refresh(silent: Boolean = false): Job? {
+        val cloud = session ?: return null
+        // A pull during startup can wait for that same sync without fetching twice.
+        refreshJob?.takeIf { it.isActive }?.let { return it }
+        if (busy) return null
         val base = library
-        syncNote = "正在同步…"
-        refreshing = true
         refreshJob = viewModelScope.launch {
             try {
                 val renewed = withContext(disk) { cloud.renew() }
                 val latest = withContext(disk) { renewed.load() }
                 if (session !== cloud || busy || library !== base || current.name == "编辑" || panel != null) {
-                    syncNote = "待刷新"
                     return@launch
                 }
-                busy = true
+                applyingSync = true
                 try {
                     withContext(disk) { vault.save(renewed); write(mode,latest) }
                     session = renewed
@@ -181,9 +178,8 @@ class PianKe(val app: Application) : AndroidViewModel(app) {
                     library = latest
                     if (current.name == "详情" && latest.film(current.id) == null) back()
                     if (current.name == "照片" && latest.photos.none { it.id == current.id }) back()
-                    syncNote = "已同步 · " + timeNow().take(5)
                     if (!silent) message("已刷新云端片库")
-                } finally { busy = false }
+                } finally { applyingSync = false }
             } catch (e: CancellationException) { throw e }
             catch (e: Exception) {
                 if (session !== cloud) return@launch
@@ -191,13 +187,11 @@ class PianKe(val app: Application) : AndroidViewModel(app) {
                     message("登录已过期，请重新登录")
                     switch("local")
                 } else {
-                    syncNote = "同步失败 · 点击重试"
                     if (!silent || library.films.isEmpty()) message("云端暂不可用，已保留本机缓存")
                 }
-            } finally {
-                refreshing = false
             }
         }
+        return refreshJob
     }
     fun commit(data: Library, finish: String? = null, feedback: Boolean = false, done: () -> Unit = { panel = null }) {
         val previous = library
@@ -205,14 +199,12 @@ class PianKe(val app: Application) : AndroidViewModel(app) {
         val key = mode
         if (busy) return
         refreshJob?.cancel()
-        if (cloud != null) syncNote = "未确认保存 · 点击刷新"
         task({
             val next = cloud?.applyChanges(previous, data, finish) ?: data
             write(key, next)
             next
         }) {
             library = it
-            if (cloud != null) syncNote = "已保存 · " + timeNow().take(5)
             if (feedback && previous != it) confirmed.tryEmit(Unit)
             done()
         }

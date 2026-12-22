@@ -1,10 +1,13 @@
 package com.pianke.app
 
 import androidx.compose.animation.*
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
 import androidx.compose.foundation.pager.*
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -25,7 +28,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontVariation
 import androidx.compose.ui.text.ExperimentalTextApi
-import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.Role
 import androidx.activity.ComponentActivity
@@ -47,7 +50,11 @@ import java.io.File
 
 class MainActivity : ComponentActivity() {
     private val model by viewModels<PianKe>()
-    override fun onStart() { super.onStart(); model.onForeground() }
+    override fun onStart() {
+        super.onStart()
+        model.onForeground()
+        (application as PianKeApp).updates.foreground()
+    }
     override fun onStop() { model.onBackground(); super.onStop() }
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -57,8 +64,8 @@ class MainActivity : ComponentActivity() {
 }
 
 val Orange @Composable get() = if (paper.red > .5f) Color(0xFFEF7800) else Color(0xFFFF912A)
-val subtle @Composable get() = if (paper.red > .5f) Color(0xFF868681) else Color(0xFFA29F99)
-val line @Composable get() = if (paper.red > .5f) Color(0xFFEAE9E6) else Color(0xFF3D3B37)
+val subtle @Composable get() = if (paper.red > .5f) Color(0xFF6D6B66) else Color(0xFFB4B1AA)
+val line @Composable get() = MaterialTheme.colorScheme.outlineVariant
 val accent @Composable get() = MaterialTheme.colorScheme.primary
 val peach @Composable get() = MaterialTheme.colorScheme.primaryContainer
 @OptIn(ExperimentalTextApi::class)
@@ -69,8 +76,8 @@ val ink @Composable get() = MaterialTheme.colorScheme.onSurface
 val muted @Composable get() = MaterialTheme.colorScheme.onSurfaceVariant
 val paper @Composable get() = MaterialTheme.colorScheme.surface
 val soft @Composable get() = MaterialTheme.colorScheme.surfaceContainer
-val round = RoundedCornerShape(15.dp)
-val small = RoundedCornerShape(11.dp)
+val round = RoundedCornerShape(16.dp)
+val small = RoundedCornerShape(12.dp)
 val LocalModel = staticCompositionLocalOf<PianKe> { error("Missing model") }
 val model @Composable get() = LocalModel.current
 val LocalLayer = compositionLocalOf<GraphicsLayer?> { null }
@@ -78,13 +85,11 @@ val LocalOrigin = compositionLocalOf { Offset.Zero }
 private val LocalPagePosition = compositionLocalOf { Offset.Zero }
 @Composable
 fun App(vm: PianKe) {
+    val updates = (vm.app as PianKeApp).updates
+    val showUpdate = updates.visible && vm.ready && vm.panel == null && !vm.dateOpen &&
+        (updates.release?.required == true || vm.current.name in listOf("main","关于片刻","设置"))
     val dark = when (vm.theme) { 1 -> false; 2 -> true; else -> isSystemInDarkTheme() }
-    val colors = if (dark) darkColorScheme(primary = Color(0xFFFFA555), onPrimary = Color.Black,
-        surface = Color(0xFF20201F), surfaceContainer = Color(0xFF2D2C2A), onSurface = Color(0xFFF7F5EF),
-        onSurfaceVariant = Color(0xFFC2BFB9), secondaryContainer = Color(0xFF482E18), primaryContainer = Color(0xFF482E18))
-    else lightColorScheme(primary = Color(0xFFC85F00), onPrimary = Color.White,
-        surface = Color.White, surfaceContainer = Color(0xFFF7F7F5), onSurface = Color(0xFF22221F),
-        onSurfaceVariant = Color(0xFF676762), secondaryContainer = Color(0xFFFFF1DF), primaryContainer = Color(0xFFFFF1DF))
+    val colors = if (dark) DarkCinemaColors else LightCinemaColors
     val view = LocalView.current
     LaunchedEffect(vm,view) {
         vm.confirmations.collect {
@@ -101,17 +106,18 @@ fun App(vm: PianKe) {
         ctrl.isAppearanceLightNavigationBars = !dark && !overlay
     }
     CompositionLocalProvider(LocalModel provides vm) {
-        MaterialTheme(colorScheme = colors) {
+        PianKeTheme(colors) {
             Surface(Modifier.fillMaxSize()) {
                 BackHandler(vm.stack.isNotEmpty() || vm.tab != 0) { vm.back() }
                 if (vm.ready) key(vm.mode) {
                     val state = androidx.compose.runtime.saveable.rememberSaveableStateHolder()
-                    AnimatedContent(vm.current to vm.stack.size, Modifier.behindDialog(vm.panel != null || vm.dateOpen),
+                    AnimatedContent(vm.current to vm.stack.size, Modifier.behindDialog(vm.panel != null || vm.dateOpen || showUpdate),
                         label = "页面", transitionSpec = {
                         val direction = if (targetState.second < initialState.second)
                             AnimatedContentTransitionScope.SlideDirection.Right else AnimatedContentTransitionScope.SlideDirection.Left
-                        (slideIntoContainer(direction) { it/5 } + fadeIn()) togetherWith
-                            (fadeOut() + slideOutOfContainer(direction) { it/6 })
+                        (slideIntoContainer(direction,CinemaMotion.slowSpatial()) { it/8 } +
+                            fadeIn(CinemaMotion.slowEffects())) togetherWith
+                            (fadeOut(CinemaMotion.effects()) + slideOutOfContainer(direction,CinemaMotion.spatial()) { it/12 })
                     }) { (p,_) ->
                         state.SaveableStateProvider(vm.mode + p.name + p.id) {
                             Box(Modifier.fillMaxSize().background(if (p.name == "照片") Color(0xFF131313) else paper).imePadding()) {
@@ -133,6 +139,7 @@ fun App(vm: PianKe) {
                         }
                     }
                     vm.panel?.let { key(it) { Panels(vm, it) } }
+                    if (showUpdate) UpdateDialog(updates)
                 }
                 if (!vm.ready && vm.startupError) Column(Modifier.fillMaxSize(),
                     horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
@@ -140,8 +147,11 @@ fun App(vm: PianKe) {
                     Action("重新读取") { vm.switch(vm.mode) }
                     if (Edition.hasExamples) Edition.LibraryButton(vm)
                 }
-                if (vm.busy) Box(Modifier.fillMaxSize().statusBarsPadding()) {
-                    LinearProgressIndicator(Modifier.fillMaxWidth(), color = Orange, trackColor = soft)
+                if (vm.showTaskProgress) {
+                    var visible by remember { mutableStateOf(false) }
+                    LaunchedEffect(Unit) { kotlinx.coroutines.delay(200); visible = true }
+                    if (visible) LinearProgressIndicator(Modifier.fillMaxWidth().statusBarsPadding(),
+                        color = Orange, trackColor = soft)
                 }
             }
         }
@@ -185,7 +195,7 @@ fun Modifier.menuSurface(): Modifier {
             translate(-point.x,-point.y) { drawLayer(page) }
         }
         drawLayer(blur)
-        drawRect(shade.copy(.8f))
+        drawRect(shade.copy(.92f))
     }
 }
 
@@ -195,12 +205,13 @@ fun Glass(modifier: Modifier = Modifier, shape: Shape = CircleShape, body: @Comp
     val origin = LocalOrigin.current
     var pos by remember { mutableStateOf(Offset.Zero) }
     val blur = Build.VERSION.SDK_INT >= 31 && layer != null
+    val fill = (if (paper.red > .5f) Color.White else Color(0xFF2A2927)).copy(if (blur) .75f else .97f)
     Box(modifier.shadow(9.dp, shape, ambientColor = ink.copy(.18f), spotColor = ink.copy(.18f))
         .clip(shape).onGloballyPositioned { pos = it.positionInWindow() - origin }) {
         if (blur) Box(Modifier.matchParentSize().blur(22.dp).drawBehind {
             translate(-pos.x, -pos.y) { drawLayer(layer!!) }
         })
-        Box(Modifier.matchParentSize().background((if (paper.red > .5f) Color.White else Color(0xFF2A2927)).copy(if (blur) .75f else .97f))
+        Box(Modifier.matchParentSize().background(fill)
             .border(1.dp, Color.White.copy(if (paper.red > .5f) .7f else .16f), shape))
         body()
     }
@@ -224,41 +235,43 @@ fun BoxScope.DockShade() {
 
 @Composable
 fun MainTabs(vm: PianKe) {
+    val view = LocalView.current
     val tabs = listOf("影院","追剧","日记","我的")
     val icons = listOf(UiIcon.Clapperboard, UiIcon.TvMinimalPlay, UiIcon.BookOpen, UiIcon.UserRound)
     val state = androidx.compose.runtime.saveable.rememberSaveableStateHolder()
     Layered({
-        Crossfade(vm.tab, label = "切换栏目") { i ->
-            state.SaveableStateProvider(i) {
-                when(i) { 0 -> Home(vm); 1 -> Watching(vm); 2 -> Diary(vm); else -> Me(vm) }
-            }
+        val tab = vm.tab
+        state.SaveableStateProvider(tab) {
+            when(tab) { 0 -> Home(vm); 1 -> Watching(vm); 2 -> Diary(vm); else -> Me(vm) }
         }
     }) {
         DockShade()
         Row(Modifier.align(Alignment.BottomCenter).dockInsets().padding(horizontal = 17.dp),
             horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
             Glass(Modifier.weight(1f)) {
-                Row(Modifier.padding(5.dp,4.dp)) {
+                Row(Modifier.padding(4.dp).selectableGroup()) {
                     tabs.forEachIndexed { i,title ->
                         val selected = i == vm.tab
-                        val bg by animateColorAsState(if (selected) (if (paper.red > .5f) Color(0xABFFE0BD) else Color(0x26FF9625)) else Color.Transparent)
-                        val color by animateColorAsState(if (selected) MaterialTheme.colorScheme.primary else ink.copy(.8f))
-                        Column(Modifier.weight(1f).height(56.dp).clip(CircleShape).background(bg).semantics { this.selected = selected }
-                            .clickable(role = Role.Tab, onClick = { vm.tab = i }),
+                        val bg = if (selected) peach else Color.Transparent
+                        val color = if (selected) accent else ink.copy(.88f)
+                        Column(Modifier.weight(1f).heightIn(min = 56.dp)
+                            .selectable(selected,role = Role.Tab) {
+                                view.performHapticFeedback(if (Build.VERSION.SDK_INT >= 34)
+                                    HapticFeedbackConstants.SEGMENT_TICK else HapticFeedbackConstants.CLOCK_TICK)
+                                vm.tab = i
+                            }.background(bg,CircleShape).padding(vertical = 6.dp),
                             horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-                            Icon(icons[i], null, Modifier.size(22.dp), tint = if (selected) Orange else color)
+                            Icon(icons[i], null, Modifier.size(24.dp), tint = color)
                             Spacer(Modifier.height(2.dp))
-                            Label(title, 11, color, selected)
+                            Label(title, 12, color, selected)
                         }
                     }
                 }
             }
-            FloatingActionButton(onClick = { vm.show("添加") }, Modifier.size(64.dp),
-                shape = CircleShape, containerColor = Orange, contentColor = Color.White) {
-                Box(Modifier.fillMaxSize().background(Brush.linearGradient(listOf(Color(0xFFFF9932),Color(0xFFF47700))))
-                    .border(1.dp,Color.White.copy(.33f),CircleShape),contentAlignment = Alignment.Center) {
-                    Icon(UiIcon.Plus, "添加影视", Modifier.size(31.dp))
-                }
+            val addPress = rememberPressSource()
+            FloatingActionButton(onClick = { vm.show("添加") }, Modifier.size(56.dp).pressScale(addPress), interactionSource = addPress,
+                shape = CircleShape, containerColor = MaterialTheme.colorScheme.tertiary, contentColor = MaterialTheme.colorScheme.onTertiary) {
+                Icon(UiIcon.Plus, "添加影视", Modifier.size(28.dp))
             }
         }
     }
@@ -267,58 +280,88 @@ fun MainTabs(vm: PianKe) {
 @Composable
 fun Label(s: String, size: Int = 14, color: Color = ink, bold: Boolean = false,
           modifier: Modifier = Modifier, lines: Int = 1) {
-    Text(s, modifier, color = color, fontSize = size.sp, lineHeight = (size * 1.46).sp,
+    val type = MaterialTheme.typography
+    val style = when (size) {
+        11 -> type.labelSmall
+        12 -> if (bold) type.labelMedium else type.bodySmall
+        14 -> if (bold) type.labelLarge else type.bodyMedium
+        16 -> if (bold) type.titleMedium else type.bodyLarge
+        22 -> type.titleLarge
+        24 -> type.headlineSmall
+        28 -> type.headlineMedium
+        else -> type.bodyMedium.copy(fontSize = size.sp, lineHeight = (size * 1.42).sp)
+    }
+    Text(s, modifier, color = color, style = style,
         fontFamily = geist, fontWeight = if (bold) FontWeight.SemiBold else FontWeight.Normal, maxLines = lines,
         overflow = TextOverflow.Ellipsis, letterSpacing = 0.sp)
 }
 @Composable
 fun Tool(icon: ImageVector, text: String, color: Color = ink, action: () -> Unit) {
-    IconButton(onClick = action) { Icon(icon, text, Modifier.size(21.dp), color) }
+    PressIconButton(onClick = action) { Icon(icon, text, Modifier.size(24.dp), color) }
 }
 @Composable
 fun Action(text: String, modifier: Modifier = Modifier, primary: Boolean = true, icon: ImageVector? = null,
            shape: Shape = small, enabled: Boolean = true, action: () -> Unit) {
-    Button(onClick = action, modifier, enabled = enabled, shape = shape, contentPadding = PaddingValues(12.dp, 6.dp),
-        colors = ButtonDefaults.buttonColors(containerColor = if (primary) Orange else soft, contentColor = if (primary) Color.White else ink)) {
-        if (icon != null) { Icon(icon,null,Modifier.size(17.dp)); Spacer(Modifier.width(5.dp)) }
+    val press = rememberPressSource()
+    Button(onClick = action, modifier.heightIn(min = 48.dp).pressScale(press), interactionSource = press, enabled = enabled, shape = shape, contentPadding = PaddingValues(14.dp, 8.dp),
+        colors = if (primary) ButtonDefaults.buttonColors()
+            else ButtonDefaults.buttonColors(containerColor = soft, contentColor = ink)) {
+        if (icon != null) { Icon(icon,null,Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)) }
         Label(text, 14, LocalContentColor.current, true)
     }
 }
 @Composable
 fun Bar(title: String, back: Boolean = true, onBack: (() -> Unit)? = null, trailing: @Composable RowScope.() -> Unit = {}) {
     val vm = model
-    Box(Modifier.fillMaxWidth().heightIn(min = if (back) 54.dp else 62.dp)) {
+    Box(Modifier.fillMaxWidth().heightIn(min = if (back) 56.dp else 64.dp)) {
         if (back) {
             Box(Modifier.align(Alignment.CenterStart).offset(x = (-12).dp)) {
                 Tool(UiIcon.ChevronLeft,"返回") { if (onBack == null) vm.back() else onBack() }
             }
             Box(Modifier.align(Alignment.Center).padding(horizontal = 62.dp)) {
-                Label(title,17,bold = true)
+                Label(title,18,bold = true,modifier = Modifier.semantics { heading() })
             }
         } else {
-            Label(title,26,bold = true,modifier = Modifier.align(Alignment.CenterStart))
+            Label(title,28,bold = true,modifier = Modifier.align(Alignment.CenterStart).semantics { heading() })
         }
         Row(Modifier.align(Alignment.CenterEnd).offset(x = 9.dp),verticalAlignment = Alignment.CenterVertically,content = trailing)
     }
 }
 @Composable
 fun Heading(text: String, sub: String = "", trailing: @Composable RowScope.() -> Unit = {}) {
-    Row(Modifier.fillMaxWidth().heightIn(min = 46.dp), verticalAlignment = Alignment.CenterVertically) {
-        Label(text, 18, bold = true)
-        if (sub.isNotBlank()) Label("  $sub", 12, muted)
+    Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
+        Label(text, 18, bold = true, modifier = Modifier.semantics { heading() })
+        if (sub.isNotBlank()) Label(sub, 12, muted,modifier = Modifier.padding(start = 8.dp))
         Spacer(Modifier.weight(1f))
         trailing()
     }
 }
 @Composable
+fun ExpandFromTop(visible: Boolean, content: @Composable () -> Unit) {
+    AnimatedVisibility(
+        visible = visible,
+        enter = expandVertically(expandFrom = Alignment.Top, animationSpec = CinemaMotion.spatial()),
+        exit = shrinkVertically(shrinkTowards = Alignment.Top, animationSpec = CinemaMotion.spatial())
+    ) { content() }
+}
+
+@Composable
 fun Segments(labels: List<String>, value: Int, change: (Int) -> Unit) {
-    Row(Modifier.fillMaxWidth().clip(small).background(soft).padding(4.dp)) {
-        labels.forEachIndexed { i,t ->
-            val selected = i == value
-            val bg by animateColorAsState(if (selected) paper else Color.Transparent)
-            Box(Modifier.weight(1f).height(34.dp).shadow(if (selected) 2.dp else 0.dp, RoundedCornerShape(9.dp))
-                .background(bg).clickable(onClick = { change(i) }), contentAlignment = Alignment.Center) {
-                Label(t, 13, if (selected) ink else muted, selected)
+    if (labels.isEmpty()) return
+    BoxWithConstraints(Modifier.fillMaxWidth().clip(small).border(1.dp,line,small).padding(horizontal = 4.dp)) {
+        val width = maxWidth / labels.size
+        val left by animateDpAsState(width * value.coerceAtLeast(0),CinemaMotion.spatial(),label = "分段选中位置")
+        if (value in labels.indices) Box(Modifier.matchParentSize().padding(vertical = 4.dp)
+            .wrapContentWidth(Alignment.Start).offset { IntOffset(left.roundToPx(),0) }
+            .width(width).background(peach,RoundedCornerShape(9.dp)))
+        Row(Modifier.fillMaxWidth().selectableGroup()) {
+            labels.forEachIndexed { i,t ->
+                val selected = i == value
+                Box(Modifier.weight(1f).heightIn(min = 48.dp)
+                    .selectable(selected,role = Role.Tab) { change(i) }.padding(vertical = 10.dp),
+                    contentAlignment = Alignment.Center) {
+                    Label(t, 14, if (selected) accent else muted, selected)
+                }
             }
         }
     }
@@ -337,7 +380,8 @@ fun Empty(text: String) {
 }
 
 @Composable
-fun Art(source: String, modifier: Modifier, desc: String? = null, fit: ContentScale = ContentScale.Crop, onRatio: ((Float) -> Unit)? = null) {
+fun Art(source: String, modifier: Modifier, desc: String? = null, fit: ContentScale = ContentScale.Crop,
+        size: ArtSize = ArtSize.Preview, onRatio: ((Float) -> Unit)? = null) {
     fun measured(result: coil.compose.AsyncImagePainter.State.Success) {
         val image = result.result.drawable
         if (image.intrinsicHeight > 0 && image.intrinsicWidth > 0) onRatio?.invoke(image.intrinsicWidth.toFloat()/image.intrinsicHeight)
@@ -352,20 +396,28 @@ fun Art(source: String, modifier: Modifier, desc: String? = null, fit: ContentSc
             Image(bitmap, desc, modifier, contentScale = fit)
         }
         source.startsWith("https://") -> {
-            val cloud = model.session
-            val signed by produceState<String?>(null, source, cloud) {
-                value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-                    runCatching { cloud?.signed(source) }.getOrNull()
-                }
+            val vm = model
+            val cloud = vm.session
+            val context = LocalContext.current
+            var previewOnly by remember(source,cloud?.id,size) { mutableStateOf(false) }
+            val request = remember(context,source,cloud,size,previewOnly) {
+                cloud?.let { imageRequest(context,it,source,if (previewOnly) ArtSize.Preview else size) }
             }
-            AsyncImage(coil.request.ImageRequest.Builder(LocalContext.current)
-                .data(signed).memoryCacheKey(source).diskCachePolicy(coil.request.CachePolicy.DISABLED).build(),
-                desc,modifier,contentScale = fit,onSuccess = ::measured)
+            AsyncImage(request,desc,vm.cloudImages,modifier,contentScale = fit,onSuccess = ::measured,
+                onError = { if (size == ArtSize.Original) previewOnly = true })
         }
-        else -> AsyncImage(when {
-            source == "avatar" -> R.drawable.avatar
-            source.startsWith("/") -> File(source)
-            else -> source
-        }, desc, modifier, contentScale = fit,onSuccess = ::measured)
+        else -> {
+            val context = LocalContext.current
+            val data = remember(context,source,size) {
+                val local = when {
+                    source == "avatar" -> R.drawable.avatar
+                    source.startsWith("/") -> File(source)
+                    else -> source
+                }
+                if (size == ArtSize.Original) coil.request.ImageRequest.Builder(context)
+                    .data(local).viewerSize().build() else local
+            }
+            AsyncImage(data,desc,modifier,contentScale = fit,onSuccess = ::measured)
+        }
     }
 }

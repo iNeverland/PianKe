@@ -1,5 +1,16 @@
 # 自建更新服务器发布
 
+## Android
+
+安卓使用独立的 `/android/latest.json` 和带版本号的 APK。v0.1.3 是首个支持应用内更新的版本，之前的版本需手动覆盖安装一次。
+
+1. 在 `android/app/build.gradle` 同时递增 `versionCode` 和 `versionName`，在 `android/changes.json` 填写本版更新说明。
+2. 在已有签名密钥的 Windows 构建机上配置 JDK、Android SDK 和 PowerShell 7。部署时将 `PIANKE_UPDATE_SERVER` 设为已核验的 SSH 目标（用户@主机），确保主机密钥已受信任、部署账号可写更新站点目录。
+3. 从仓库根目录运行 `./android/publish-update.ps1 -Build` 以测试、构建、签名并生成 `output/android-release/latest.json`。确认后运行 `./android/publish-update.ps1 -Publish`。也可合并为 `./android/publish-update.ps1 -Build -Publish`。仅在确需强制升级时增加 `-ForceUpdate`，它不会跳过系统安装确认。
+4. 检查 https://updates.astara.space/android/latest.json ，下载清单中的 APK，比对文件大小和 SHA-256。线上保留已发布的版本化 APK，便于断点续传。发布脚本在服务器核对文件后先替换 APK，最后原子更新清单，拒绝降级或用同一个版本号发布不同的包。
+
+## 桌面端
+
 片刻的桌面端通过 HTTPS 从自建服务器获取自动更新；GitHub Actions 只负责在推送版本标签后构建并通过 SSH 上传更新文件。
 
 ## 服务器准备

@@ -1,6 +1,9 @@
 package com.pianke.app
 
 import androidx.compose.animation.*
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.semantics.*
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
@@ -33,9 +36,11 @@ fun Diary(vm: PianKe) {
     var selected by rememberSaveable { mutableStateOf("") }
     var folded by rememberSaveable { mutableStateOf(false) }
     val events = remember(db) { db.logs.filterNot { it.manual }.sortedByDescending { it.moment } }
+    val markedDays = remember(events) { events.mapTo(mutableSetOf()) { it.day } }
     val prefix = if (year) month.year.toString() else month.toString()
-    val entries = events.filter { it.day.startsWith(prefix) }
-    val filtered = if (selected.isBlank()) entries else entries.filter { it.day == selected }
+    val entries = remember(events,prefix) { events.filter { it.day.startsWith(prefix) } }
+    val filtered = remember(entries,selected) { if (selected.isBlank()) entries else entries.filter { it.day == selected } }
+    val days = remember(entries) { entries.map { it.day }.toSet() }
     fun move(delta: Int) { offset = if (delta == 0) 0 else offset + delta * if (year) 12 else 1; selected = "" }
     LazyColumn(Modifier.fillMaxSize().systemBarsPadding(),contentPadding = mainPad) {
         item {
@@ -48,34 +53,49 @@ fun Diary(vm: PianKe) {
                 }
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Row(Modifier.weight(1f).clip(small).clickable(onClick = { folded = !folded }).padding(vertical = 11.dp),
+                Row(Modifier.weight(1f).heightIn(min = 48.dp).semantics { stateDescription = if (folded) "已收起" else "已展开" }
+                    .clickable(role = Role.Button,onClickLabel = if (folded) "展开日历" else "收起日历") { folded = !folded },
                     verticalAlignment = Alignment.CenterVertically) {
-                    Label("${month.year} 年" + if (year) "" else " ${month.monthValue} 月",17,bold = true)
-                    Icon(if (folded) Icons.Outlined.ExpandMore else Icons.Outlined.ExpandLess,"收起或展开日历",Modifier.size(19.dp),muted)
+                    val angle by animateFloatAsState(if (folded) 0f else 180f,CinemaMotion.fastSpatial(),label = "日历箭头")
+                    Label("${month.year} 年" + if (year) "" else " ${month.monthValue} 月",16,bold = true,
+                        modifier = Modifier.weight(1f,fill = false),lines = 2)
+                    Icon(Icons.Outlined.ExpandMore,null,Modifier.size(22.dp).graphicsLayer { rotationZ = angle },muted)
                 }
-                Tool(UiIcon.ChevronLeft,"上一页") { move(-1) }
-                TextButton({ move(0) },Modifier.width(40.dp),contentPadding = PaddingValues(0.dp)) { Label("今天",12,accent) }
-                Tool(UiIcon.ChevronRight,"下一页") { move(1) }
+                Tool(UiIcon.ChevronLeft,if (year) "上一年" else "上个月") { move(-1) }
+                PressTextButton({ move(0) },Modifier.widthIn(min = 48.dp),contentPadding = PaddingValues(0.dp)) {
+                    Label(if (year) "今年" else "今天",14,accent,true)
+                }
+                Tool(UiIcon.ChevronRight,if (year) "下一年" else "下个月") { move(1) }
             }
-            val days = entries.map { it.day }.toSet()
-            AnimatedVisibility(!folded) {
-                AnimatedContent(year,label = "切换年月") { annual ->
-                    if (!annual) Calendar(month,days,selected) { selected = if (selected == it) "" else it }
+            ExpandFromTop(!folded) {
+                Column(Modifier.fillMaxWidth().animateContentSize(CinemaMotion.spatial(),alignment = Alignment.TopCenter)) {
+                    if (!year) AnimatedContent(month,contentAlignment = Alignment.TopCenter,label = "切换月份",
+                        transitionSpec = {
+                            val sign = if (targetState > initialState) 1 else -1
+                            (slideInHorizontally(CinemaMotion.spatial()) { sign * it / 6 } + fadeIn(CinemaMotion.effects()))
+                                .togetherWith(slideOutHorizontally(CinemaMotion.spatial()) { -sign * it / 6 } +
+                                    fadeOut(CinemaMotion.fastEffects())).using(null)
+                        }) { page ->
+                        Calendar(page,markedDays,selected) { date ->
+                            if (page == month) selected = if (selected == date) "" else date
+                        }
+                    }
                     else {
                         val counts = remember(db,month.year) { db.trend(YearMonth.of(month.year,12)) }
                         Column {
                             repeat(4) { r ->
-                                Row(Modifier.padding(vertical = 20.dp),horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                Row(Modifier.padding(vertical = 6.dp),horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                                     repeat(3) { c ->
                                         val m = YearMonth.of(month.year,1+r*3+c)
                                         val active = month == m
-                                        Row(Modifier.weight(1f).height(54.dp).clip(round).background(if (active) peach else soft)
+                                        Column(Modifier.weight(1f).heightIn(min = 68.dp)
                                             .clickable {
                                                 offset += m.monthValue - month.monthValue
                                                 selected = ""
                                                 year = false
-                                            },verticalAlignment = Alignment.CenterVertically,horizontalArrangement = Arrangement.Center) {
-                                            Label("${m.monthValue} 月 ",14,if (active) accent else ink,true)
+                                            }.background(if (active) peach else soft,round).padding(vertical = 8.dp),
+                                            horizontalAlignment = Alignment.CenterHorizontally,verticalArrangement = Arrangement.Center) {
+                                            Label("${m.monthValue} 月",16,if (active) accent else ink,true)
                                             Label("${counts[m].orEmpty().size} 部",12,if (active) accent else muted)
                                         }
                                     }
@@ -87,9 +107,10 @@ fun Diary(vm: PianKe) {
             }
             if (!year) Metrics(listOf("观影天数" to days.size, "观看影视" to entries.distinctBy { it.movie }.size,"更新记录" to entries.size),folded)
             Spacer(Modifier.height(10.dp))
-            Heading(selected.ifBlank { if (year) "全年记录" else "本月记录" }) {
-                if (selected.isNotBlank()) TextButton({ selected = "" }) { Text("全部") }
-                TextButton({ if (year) year = false else vm.show("数据统计") }) {
+            Heading(if (selected.isBlank()) { if (year) "全年记录" else "本月记录" }
+                else "${month.monthValue} 月 ${selected.takeLast(2).toInt()} 日") {
+                if (selected.isNotBlank()) PressTextButton({ selected = "" }) { Text("全部") }
+                PressTextButton({ if (year) year = false else vm.show("数据统计") }) {
                     Label(if (year) "月历 " else "数据统计 ",13,muted,true)
                     Icon(UiIcon.ChevronRight,null,Modifier.size(15.dp),muted)
                 }
@@ -102,7 +123,7 @@ fun Diary(vm: PianKe) {
 @Composable
 private fun Calendar(month: YearMonth, days: Set<String>, selected: String, pick: (String) -> Unit) {
     val first = month.atDay(1).dayOfWeek.value - 1
-    val size = 35.dp
+    val now = today()
     Column {
         Row {
             "一二三四五六日".forEach {
@@ -113,17 +134,30 @@ private fun Calendar(month: YearMonth, days: Set<String>, selected: String, pick
             Row {
                 repeat(7) { j ->
                     val n = i*7+j-first+1
-                    Box(Modifier.weight(1f).height(size+6.dp),contentAlignment = Alignment.Center) {
+                    Box(Modifier.weight(1f).heightIn(min = 48.dp),contentAlignment = Alignment.Center) {
                         if (n in 1..month.lengthOfMonth()) {
                             val date = month.atDay(n).toString()
                             val has = date in days
-                            val current = selected.ifBlank { today() } == date
-                            val color = if (current) Orange else if (has) MaterialTheme.colorScheme.primaryContainer else Color.Transparent
-                            Box(Modifier.size(size).clip(CircleShape).background(color)
-                                .clickable(onClick = { pick(date) }),contentAlignment = Alignment.Center) {
-                                Label(n.toString(),14,if (current) Color.White else if (has) MaterialTheme.colorScheme.primary else ink,current)
-                                if (has) Box(Modifier.align(Alignment.BottomCenter).padding(bottom = 4.dp)
-                                    .size(3.dp).clip(CircleShape).background(if (current) Color.White else Orange))
+                            val picked = selected == date
+                            val isToday = now == date
+                            val tone = if (picked) MaterialTheme.colorScheme.onPrimary else if (isToday || has) accent else ink
+                            val bg by animateColorAsState(if (picked) accent else if (has) peach else Color.Transparent,
+                                CinemaMotion.fastEffects(),label = "日期选中")
+                            Box(Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable { pick(date) }
+                                .clearAndSetSemantics {
+                                    contentDescription = "${month.year}年${month.monthValue}月${n}日" +
+                                        (if (isToday) "，今天" else "") + (if (has) "，有观影记录" else "")
+                                    this.selected = picked
+                                    role = Role.Button
+                                    onClick(if (picked) "显示本月记录" else "查看当日记录") { pick(date); true }
+                                },contentAlignment = Alignment.Center) {
+                                Box(Modifier.size(40.dp).background(bg,CircleShape)
+                                    .then(if (isToday && !picked) Modifier.border(1.dp,accent,CircleShape) else Modifier),
+                                    contentAlignment = Alignment.Center) {
+                                    Label(n.toString(),14,tone,picked || isToday || has)
+                                    if (has) Box(Modifier.align(Alignment.BottomCenter).padding(bottom = 4.dp)
+                                        .size(4.dp).background(tone,CircleShape))
+                                }
                             }
                         }
                     }
@@ -153,8 +187,8 @@ fun LazyListScope.timeline(vm: PianKe, entries: List<Entry>) {
                     Label(heading,14,bold = true)
                     Label("   ${e.time.take(5)}",12,subtle)
                 }
-                Row(Modifier.padding(top = 10.dp).fillMaxWidth().clip(round).background(soft)
-                    .clickable(onClick = { vm.show("详情",f.id) }).padding(11.dp),verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.padding(top = 10.dp).fillMaxWidth().clickable { vm.show("详情",f.id) }
+                    .clip(round).background(soft).padding(11.dp),verticalAlignment = Alignment.CenterVertically) {
                     Art(f.poster,Modifier.size(47.dp,70.dp).clip(RoundedCornerShape(7.dp)))
                     Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
                         Label(f.title,15,bold = true)
@@ -164,8 +198,8 @@ fun LazyListScope.timeline(vm: PianKe, entries: List<Entry>) {
                     Box {
                         Tool(UiIcon.Ellipsis,"更多操作") { open = true }
                         DropdownMenu(open,{ open = false },modifier = Modifier.menuSurface(),shape = round,containerColor = Color.Transparent) {
-                            if (e.manual) DropdownMenuItem({ Text("编辑记录") },{ open = false; vm.sheet("编辑记录",f.id,e.id) })
-                            DropdownMenuItem({ Text("删除",color = MaterialTheme.colorScheme.error) },{
+                            if (e.manual) PressMenuItem({ Text("编辑记录") },{ open = false; vm.sheet("编辑记录",f.id,e.id) })
+                            PressMenuItem({ Text("删除",color = MaterialTheme.colorScheme.error) },{
                                 open = false; vm.sheet(if (e.manual) "删除记录" else "删除日记",f.id,e.id)
                             })
                         }
@@ -178,7 +212,7 @@ fun LazyListScope.timeline(vm: PianKe, entries: List<Entry>) {
 @Composable
 fun Metrics(values: List<Pair<String,Any>>, compact: Boolean = false) {
     HorizontalDivider(color = muted.copy(.16f))
-    Row(Modifier.animateContentSize().padding(vertical = 15.dp)) {
+    Row(Modifier.animateContentSize(CinemaMotion.spatial(),alignment = Alignment.TopCenter).padding(vertical = 16.dp)) {
         values.forEachIndexed { i,(name,value) ->
             if (i > 0) VerticalDivider(Modifier.height(if (compact) 22.dp else 46.dp),color = line)
             if (compact) Row(Modifier.weight(1f),horizontalArrangement = Arrangement.Center,verticalAlignment = Alignment.CenterVertically) {

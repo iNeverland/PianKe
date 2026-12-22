@@ -3,6 +3,10 @@ package com.pianke.app
 import androidx.compose.animation.*
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.lazy.*
 import androidx.compose.foundation.pager.*
 import androidx.compose.foundation.shape.*
@@ -29,14 +33,15 @@ import java.util.zip.ZipOutputStream
 
 @Composable
 fun Option(icon: ImageVector, title: String, hint: String = "", action: () -> Unit) {
-    Row(Modifier.fillMaxWidth().heightIn(min = 54.dp).clickable(onClick = action),
+    Row(Modifier.fillMaxWidth().clickable(role = Role.Button,onClick = action).heightIn(min = 56.dp)
+        .padding(vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically) {
-        Icon(icon,null,Modifier.size(19.dp),muted)
-        Label("   $title",14,modifier = Modifier.weight(1f))
-        if (hint.isNotBlank()) Label(hint,12,muted)
-        Icon(UiIcon.ChevronRight,null,Modifier.size(16.dp),muted)
+        Icon(icon,null,Modifier.size(22.dp),muted)
+        Label(title,16,modifier = Modifier.weight(1f).padding(start = 16.dp,end = 8.dp),lines = 2)
+        if (hint.isNotBlank()) Label(hint,13,muted,modifier = Modifier.padding(end = 6.dp))
+        Icon(UiIcon.ChevronRight,null,Modifier.size(18.dp),muted)
     }
-    HorizontalDivider(color = line)
+    HorizontalDivider(Modifier.padding(start = 38.dp),color = line)
 }
 
 @Composable
@@ -58,11 +63,12 @@ fun Me(vm: PianKe) {
             Metrics(states.map { status -> status to db.films.count { it.status == status } })
             Spacer(Modifier.height(16.dp))
             Box(Modifier.fillMaxWidth().height(124.dp).clip(round).clickable { vm.show("数据统计") }) {
-                val banner = if (Edition.hasExamples && vm.sample) "s:3" else
-                    db.photos.firstOrNull()?.image ?: db.films.firstOrNull { it.backdrop.isNotBlank() }?.backdrop
+                val photo = if (Edition.hasExamples && vm.sample) "s:3" else db.photos.firstOrNull()?.image
+                val film = if (photo == null) db.films.firstOrNull { it.backdrop.isNotBlank() } else null
+                val banner = photo ?: film?.backdrop
                 Box(Modifier.fillMaxSize().background(Brush.linearGradient(
                     listOf(Color(0xFF243945),Color(0xFF94624E),Color(0xFFFFA654)))))
-                if (banner != null) Art(banner,Modifier.fillMaxSize())
+                if (banner != null) Art(banner,Modifier.fillMaxSize(),size = film?.backdropSize ?: ArtSize.Preview)
                 else Icon(UiIcon.Clapperboard,null,Modifier.align(Alignment.CenterEnd).padding(end = 36.dp)
                     .size(84.dp),Color.White.copy(.22f))
                 Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color.Black.copy(.06f),Color.Black.copy(.68f)))))
@@ -80,7 +86,7 @@ fun Me(vm: PianKe) {
                 }
             }
             if (db.photos.isEmpty()) {
-                Box(Modifier.fillMaxWidth().height(86.dp).clip(small).background(soft).clickable { vm.show("照片墙") },
+                Box(Modifier.fillMaxWidth().height(86.dp).clickable { vm.show("照片墙") }.clip(small).background(soft),
                     contentAlignment = Alignment.Center) { Label("还没有剧照，去添加",13,muted) }
             } else LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 items(db.photos.take(12),key = { it.id }) { p ->
@@ -95,7 +101,7 @@ fun Me(vm: PianKe) {
             if (account == null) {
                 Option(UiIcon.UserRound,"登录片刻账号") { vm.show("登录") }
                 if (Edition.hasExamples) Edition.LibraryOption(vm)
-            } else Option(UiIcon.RefreshCw,"刷新云端片库",vm.syncNote) { vm.refresh() }
+            }
         }
     }
 }
@@ -108,7 +114,7 @@ fun Account(vm: PianKe, page: String) {
         var avatar by remember { mutableStateOf(account?.avatar ?: vm.avatar) }
         val pick = photoPicker(vm) { avatar = it }
         Screen(page,tools = {
-            TextButton({
+            PressTextButton({
                 if (account == null) {
                     vm.nickname = name.trim()
                     vm.avatar = avatar
@@ -143,14 +149,14 @@ fun Account(vm: PianKe, page: String) {
                 Label("主题模式",14,muted)
                 Segments(listOf("系统","浅色","深色"),vm.theme) { vm.theme = it; vm.settings() }
                 Heading("首页海报样式")
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(Modifier.selectableGroup(),horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     listOf("圆角","直角").forEachIndexed { i, name ->
                         val active = vm.rounded == (i == 0)
-                        val bg by animateColorAsState(if (active) peach else soft)
-                        Row(Modifier.weight(1f).height(112.dp).clip(round).background(bg).clickable {
+                        val bg by animateColorAsState(if (active) peach else soft,CinemaMotion.fastEffects(),label = "海报样式")
+                        Row(Modifier.weight(1f).heightIn(min = 112.dp).selectable(active,role = Role.RadioButton) {
                             vm.rounded = i == 0
                             vm.settings()
-                        },horizontalArrangement = Arrangement.spacedBy(6.dp,Alignment.CenterHorizontally),
+                        }.clip(round).background(bg),horizontalArrangement = Arrangement.spacedBy(6.dp,Alignment.CenterHorizontally),
                             verticalAlignment = Alignment.CenterVertically) {
                             val preview = Modifier.size(54.dp,81.dp).clip(RoundedCornerShape(if (i == 0) 8.dp else 0.dp))
                             val poster = vm.library.films.firstOrNull { it.poster.isNotBlank() }?.poster
@@ -171,9 +177,24 @@ fun Account(vm: PianKe, page: String) {
                 if (account != null) LogoutButton(vm)
             }
             "关于片刻" -> {
+                val updates = (vm.app as PianKeApp).updates
                 Logo(about = true)
                 Label("安卓端 · ${BuildConfig.VERSION_NAME}",13,subtle,modifier = Modifier.align(Alignment.CenterHorizontally))
-                Spacer(Modifier.height(40.dp))
+                Spacer(Modifier.height(14.dp))
+                Option(UiIcon.RefreshCw,"检查更新",when {
+                    updates.downloading -> "已下载 ${updates.progress}%"
+                    updates.checking -> "正在检查…"
+                    updates.ready -> "等待安装"
+                    else -> updates.release?.version.orEmpty()
+                }) { updates.manual() }
+                Row(Modifier.fillMaxWidth().heightIn(min = 56.dp)
+                    .toggleable(updates.wifi,role = Role.Switch,onValueChange = { updates.setWifiOnly(it) }),
+                    verticalAlignment = Alignment.CenterVertically) {
+                    Label("Wi-Fi 下自动下载",16,modifier = Modifier.weight(1f),lines = 2)
+                    Switch(checked = updates.wifi,onCheckedChange = null)
+                }
+                Label("每 12 小时自动检查。开启自动下载后，仅在不限流量的 Wi-Fi 下下载，安装前仍会询问。",12,muted,lines = 4)
+                Spacer(Modifier.height(12.dp))
                 Label("影视资料由 TMDB 提供。本应用使用 TMDB API，未经 TMDB 认可或认证。",12,muted,lines = 4)
             }
             else -> Login(vm,page)
@@ -182,7 +203,7 @@ fun Account(vm: PianKe, page: String) {
 }
 @Composable
 private fun LogoutButton(vm: PianKe) {
-    TextButton({ vm.sheet("退出登录") },Modifier.fillMaxWidth().height(46.dp),shape = small,
+    PressTextButton({ vm.sheet("退出登录") },Modifier.fillMaxWidth().height(46.dp),shape = small,
         colors = ButtonDefaults.textButtonColors(containerColor = soft)) {
         Label("退出登录",14,MaterialTheme.colorScheme.error,true)
     }
@@ -216,7 +237,7 @@ private fun ColumnScope.Login(vm: PianKe, page: String) {
     if (!login) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Field("邮箱验证码",code,Modifier.weight(1f)) { code = it }
-            TextButton({
+            PressTextButton({
                 val path = if (signup) "send-register-code" else if (change) "send-password-code" else "send-password-reset-code"
                 vm.task({ auth(path,if (change) emptyMap() else mapOf("email" to email.trim()),vm.session) }) { vm.message("请查看邮箱") }
             },enabled = !vm.busy && email.isNotBlank()) { Text("获取验证码") }
@@ -226,8 +247,8 @@ private fun ColumnScope.Login(vm: PianKe, page: String) {
     if (!login && !signup) Field("确认新密码",confirm,secret = true) { confirm = it }
     if (login) {
         Row(Modifier.fillMaxWidth(),horizontalArrangement = Arrangement.SpaceBetween) {
-            TextButton({ vm.show("注册") }) { Text("注册账号") }
-            TextButton({ vm.show("重置密码") }) { Label("忘记密码？",14,muted) }
+            PressTextButton({ vm.show("注册") }) { Text("注册账号") }
+            PressTextButton({ vm.show("重置密码") }) { Label("忘记密码？",14,muted) }
         }
     }
     Action(page,Modifier.fillMaxWidth().height(48.dp),

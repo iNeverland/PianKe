@@ -1,0 +1,15 @@
+package com.pianke.app
+
+import android.app.Application
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.graphics.painter.BitmapPainter
+import com.google.gson.Gson
+
+internal object Edition {
+    const val hasExamples = false
+    @Composable fun LibraryButton(vm: PianKe) = Unit
+    @Composable fun LibraryOption(vm: PianKe) = Unit
+    fun exampleLibrary(app: Application,gson: Gson) = Library()
+    @Composable
+    fun examplePainter(source: String): BitmapPainter? = null
+}

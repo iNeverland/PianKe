@@ -2,6 +2,7 @@ node_modules/
 dist/
 dist-electron/
 release/
+!android/app/src/release/
 out/
 *.log
 .DS_Store

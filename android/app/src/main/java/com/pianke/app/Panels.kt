@@ -3,6 +3,11 @@ package com.pianke.app
 import androidx.compose.animation.*
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.selected
 import androidx.compose.foundation.lazy.*
 import androidx.compose.foundation.pager.*
 import androidx.compose.foundation.shape.*
@@ -61,6 +66,7 @@ fun Panels(vm: PianKe, p: Panel) {
                 },14,muted,lines = 6)
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     Action(if (p.name == "放弃修改") "继续编辑" else "取消",Modifier.weight(1f),false) { hide() }
+                    val confirmPress = rememberPressSource()
                     Button({
                         when (p.name) {
                             "放弃修改" -> hide { vm.back() }
@@ -69,9 +75,10 @@ fun Panels(vm: PianKe, p: Panel) {
                             "删除剧照" -> if (photo != null) vm.commit(db.remove(photo),feedback = true) { hide { vm.back() } }
                             else -> if (entry != null) vm.commit(db.copy(logs = db.logs - entry),feedback = true) { hide() }
                         }
-                    },Modifier.weight(1f),enabled = !vm.busy,shape = small,
-                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFD94131))) {
-                        Label(if (p.name.startsWith("删除")) "确认删除" else p.name,14,Color.White,true)
+                    },Modifier.weight(1f).pressScale(confirmPress),interactionSource = confirmPress,enabled = !vm.busy,shape = small,
+                        colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error,
+                            contentColor = MaterialTheme.colorScheme.onError)) {
+                        Label(if (p.name.startsWith("删除")) "确认删除" else p.name,14,LocalContentColor.current,true)
                     }
                 }
             } else when (p.name) {
@@ -101,32 +108,47 @@ fun Panels(vm: PianKe, p: Panel) {
                             Field(s.period,s.label) { segments = segments.toMutableList().apply { set(i,s.copy(label = it)) } }
                         }
                     } else {
-                        val n = (episode.toIntOrNull() ?: 0).coerceIn(0,f.total)
+                        val entered = episode.toIntOrNull()
+                        val n = (entered ?: 0).coerceIn(0,f.total)
                         Row(Modifier.fillMaxWidth().height(74.dp).clip(round).background(soft),
                             verticalAlignment = Alignment.CenterVertically,horizontalArrangement = Arrangement.Center) {
-                            IconButton({ episode = (n-1).toString() },enabled = n > 0) { Icon(UiIcon.Minus,"减少",Modifier.size(20.dp)) }
-                            Label("  第 ",16,bold = true)
-                            Label(n.toString(),27,accent,true)
-                            Label(" ${f.unit}  ",16,bold = true)
-                            IconButton({ episode = (n+1).toString() },enabled = n < f.total) { Icon(UiIcon.Plus,"增加",Modifier.size(20.dp)) }
+                            PressIconButton({ episode = (n-1).toString() },enabled = n > 0) { Icon(UiIcon.Minus,"减少",Modifier.size(20.dp)) }
+                            Label("第",16,bold = true,modifier = Modifier.padding(start = 8.dp))
+                            AnimatedContent(n,label = "观看集数",transitionSpec = {
+                                val sign = if (targetState > initialState) 1 else -1
+                                (slideInVertically(CinemaMotion.fastSpatial()) { sign * it / 3 } + fadeIn(CinemaMotion.fastEffects()))
+                                    .togetherWith(slideOutVertically(CinemaMotion.fastSpatial()) { -sign * it / 3 } +
+                                        fadeOut(CinemaMotion.fastEffects())).using(null)
+                            }) { number -> Label(number.toString(),28,accent,true,Modifier.padding(horizontal = 6.dp)) }
+                            Label(f.unit,16,bold = true,modifier = Modifier.padding(end = 8.dp))
+                            PressIconButton({ episode = (n+1).toString() },enabled = n < f.total) { Icon(UiIcon.Plus,"增加",Modifier.size(20.dp)) }
                         }
                         val first = ((n-1).coerceAtLeast(0)/12)*12+1
-                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            (first..minOf(first+11,f.total)).chunked(6).forEach { row ->
-                                Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-                                    row.forEach { index ->
-                                        val selected = n == index
-                                        Box(Modifier.weight(1f).height(41.dp).clip(small)
-                                            .background(if (selected) peach else soft).clickable { episode = index.toString() },
-                                            contentAlignment = Alignment.Center) {
-                                            Label(index.toString(),if (index >= 1000) 10 else 13,if (selected) accent else muted,selected)
+                        BoxWithConstraints(Modifier.fillMaxWidth()) {
+                            val cell = if (f.total >= 1000) 68.dp else 48.dp
+                            val columns = ((maxWidth + 6.dp) / (cell + 6.dp)).toInt().coerceIn(1,6)
+                            Column(Modifier.selectableGroup(),verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                (first..minOf(first+11,f.total)).chunked(columns).forEach { row ->
+                                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                        row.forEach { index ->
+                                            val active = entered == index
+                                            val bg by animateColorAsState(if (active) peach else soft,
+                                                CinemaMotion.fastEffects(),label = "集数选中")
+                                            Box(Modifier.weight(1f).heightIn(min = 48.dp)
+                                                .selectable(active,role = Role.RadioButton) { episode = index.toString() }
+                                                .background(bg,small),contentAlignment = Alignment.Center) {
+                                                Label(index.toString(),14,if (active) accent else muted,active)
+                                            }
                                         }
+                                        repeat(columns-row.size) { Spacer(Modifier.weight(1f)) }
                                     }
-                                    repeat(6-row.size) { Spacer(Modifier.weight(1f)) }
                                 }
                             }
                         }
                         Field("跳至指定集数",episode,numeric = true) { episode = it }
+                        if (entered == null || entered !in 0..f.total) {
+                            Label("请输入 0 到 ${f.total} 之间的整数",12,MaterialTheme.colorScheme.error,lines = 2)
+                        }
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         Action("取消",Modifier.weight(1f),false) { hide() }
@@ -153,8 +175,12 @@ fun Panels(vm: PianKe, p: Panel) {
                         Row {
                             repeat(5) { i ->
                                 val score = (i+1)*2
-                                IconButton({ stars = if (stars == score) 0 else score }) {
-                                    Icon(UiIcon.Star,"$score 分",Modifier.size(32.dp),if (stars >= score) Orange else line)
+                                val filled = stars >= score
+                                val tint by animateColorAsState(if (filled) Orange else muted,
+                                    CinemaMotion.fastEffects(),label = "评分颜色")
+                                PressIconButton({ stars = if (stars == score) 0 else score },
+                                    Modifier.semantics { selected = stars == score }) {
+                                    Icon(if (filled) UiIcon.Star else UiIcon.StarOutline,"$score 分",Modifier.size(32.dp),tint)
                                 }
                             }
                         }
@@ -162,7 +188,7 @@ fun Panels(vm: PianKe, p: Panel) {
                     }
                     DateField("观看日期",day) { day = it }
                     Field("观后感",text,multi = true) { text = it }
-                    if (entry != null) TextButton({ hide { vm.sheet("删除记录",f.id,entry.id) } }) { Text("删除记录",color = MaterialTheme.colorScheme.error) }
+                    if (entry != null) PressTextButton({ hide { vm.sheet("删除记录",f.id,entry.id) } }) { Text("删除记录",color = MaterialTheme.colorScheme.error) }
                     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         Action("取消",Modifier.weight(1f),false) { hide() }
                         Action(if (finish) "确认看完" else "保存记录", Modifier.weight(1f),

@@ -42,14 +42,14 @@ fun AddPhoto(vm: PianKe, id: String) {
         return
     }
     Screen("添加剧照",tools = {
-        TextButton({
+        PressTextButton({
             if (f != null && time.valid(f)) {
                 vm.commit(vm.library.photo(time.applyTo(Photo(movie = movie,image = image))),feedback = true) { vm.back() }
             } else vm.message("请检查集数和时间戳")
         },enabled = f != null && image.isNotEmpty() && !vm.busy) { Text("保存") }
     }) {
         Heading("选择图片")
-        Box(Modifier.fillMaxWidth().aspectRatio(1.78f).clip(round).background(soft).clickable { pick() },
+        Box(Modifier.fillMaxWidth().aspectRatio(1.78f).clickable { pick() }.clip(round).background(soft),
             contentAlignment = Alignment.Center) {
             if (image.isNotEmpty()) Art(image,Modifier.fillMaxSize())
             else Icon(UiIcon.ImagePlus,"选择图片",Modifier.size(34.dp),subtle)
