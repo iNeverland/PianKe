@@ -19,18 +19,26 @@ internal fun backdropTint(bitmap: Bitmap): Color {
     val width = bitmap.width
     val height = bitmap.height
     if (width <= 0 || height <= 0) return neutralBackdropTint
-    val step = max(1,min(width,height) / 36)
-    val samples = ArrayList<Int>(48 * 48)
-    var y = step / 2
-    while (y < height) {
-        var x = step / 2
-        while (x < width) {
-            samples.add(bitmap.getPixel(x,y))
-            x += step
+    // Coil may hand us a Config#HARDWARE bitmap, which does not allow getPixel().
+    val readable = if (bitmap.config == Bitmap.Config.HARDWARE) {
+        bitmap.copy(Bitmap.Config.ARGB_8888,false) ?: return neutralBackdropTint
+    } else bitmap
+    try {
+        val step = max(1,min(width,height) / 36)
+        val samples = ArrayList<Int>(48 * 48)
+        var y = step / 2
+        while (y < height) {
+            var x = step / 2
+            while (x < width) {
+                samples.add(readable.getPixel(x,y))
+                x += step
+            }
+            y += step
         }
-        y += step
+        return backdropTint(samples.toIntArray())
+    } finally {
+        if (readable !== bitmap) readable.recycle()
     }
-    return backdropTint(samples.toIntArray())
 }
 
 internal fun backdropTint(samples: IntArray): Color {

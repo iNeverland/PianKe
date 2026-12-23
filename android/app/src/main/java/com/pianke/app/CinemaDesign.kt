@@ -17,12 +17,12 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
 // 光音 2.0 uses logical pixels. Keep margins and gutters fixed as columns flex.
-internal val pageMargin = 24.dp
-internal val gridGap = 16.dp
-internal val sectionGap = 32.dp
-internal val fieldGap = 24.dp
+internal val pageMargin = 20.dp
+internal val gridGap = 12.dp
+internal val sectionGap = 24.dp
+internal val fieldGap = 20.dp
 internal val fieldHeight = 52.dp
-internal val dockClearance = 120.dp
+internal val dockClearance = 112.dp
 internal val mainPad = PaddingValues(start = pageMargin,end = pageMargin,bottom = dockClearance)
 internal val small = RoundedCornerShape(6.dp)
 internal val round = RoundedCornerShape(12.dp)

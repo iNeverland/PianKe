@@ -372,8 +372,8 @@ fun Segments(labels: List<String>, value: Int, change: (Int) -> Unit) {
 fun Screen(title: String, tools: @Composable RowScope.() -> Unit = {}, body: @Composable ColumnScope.() -> Unit) {
     Column(Modifier.fillMaxSize().systemBarsPadding().padding(horizontal = pageMargin)) {
         Bar(title, trailing = tools)
-        Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(top = 16.dp,bottom = 48.dp),
-            verticalArrangement = Arrangement.spacedBy(20.dp), content = body)
+        Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(top = 12.dp,bottom = 40.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp), content = body)
     }
 }
 @Composable

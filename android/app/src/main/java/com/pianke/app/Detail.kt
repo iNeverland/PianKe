@@ -101,9 +101,9 @@ fun Detail(vm: PianKe, f: Film) {
                     0f to tint.copy(alpha = 0f),heroFadeStart to tint.copy(alpha = 0f),1f to paper)))
             }
             Column(Modifier.padding(horizontal = pageMargin),verticalArrangement = Arrangement.spacedBy(sectionGap)) {
-                Row(horizontalArrangement = Arrangement.spacedBy(22.dp)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(20.dp)) {
                     Art(f.poster,Modifier.size(104.dp,156.dp).shadow(4.dp,cardShape).border(2.dp,paper,cardShape))
-                    Column(Modifier.weight(1f).padding(top = titleTopInset),verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Column(Modifier.weight(1f).padding(top = titleTopInset),verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically,horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             Label(f.title,22,bold = true,modifier = Modifier.weight(1f),lines = 2)
                             Rating(f)
@@ -121,10 +121,10 @@ fun Detail(vm: PianKe, f: Film) {
                         }
                     }
                     if (f.total > 0) Column(Modifier.fillMaxWidth().clickable(onClickLabel = "更新进度") { vm.sheet("进度", f.id) }
-                        .clip(cardShape).background(soft).padding(22.dp)) {
+                        .clip(cardShape).background(soft).padding(20.dp)) {
                         Row(Modifier.fillMaxWidth(),verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                            Column(Modifier.weight(1f),verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                            Column(Modifier.weight(1f),verticalArrangement = Arrangement.spacedBy(10.dp)) {
                                 Row(Modifier.fillMaxWidth(),verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                     Label("观看进度",16,bold = true)
@@ -151,7 +151,7 @@ fun Detail(vm: PianKe, f: Film) {
                             }
                         }
                     }
-                    Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         Label("剧情简介",18,bold = true,modifier = Modifier.padding(top = 4.dp))
                         var expanded by rememberSaveable(f.id) { mutableStateOf(false) }
                         var overflow by remember(f.synopsis) { mutableStateOf(false) }
@@ -159,7 +159,7 @@ fun Detail(vm: PianKe, f: Film) {
                             .animateContentSize(CinemaMotion.spatial(),alignment = Alignment.TopCenter),
                             maxLines = if (expanded) Int.MAX_VALUE else 5,overflow = TextOverflow.Ellipsis,
                             onTextLayout = { if (!expanded) overflow = it.hasVisualOverflow },
-                            style = MaterialTheme.typography.bodyMedium.copy(lineHeight = 25.sp),color = muted)
+                            style = MaterialTheme.typography.bodyMedium.copy(lineHeight = 24.sp),color = muted)
                         if (expanded || overflow) PressTextButton({ expanded = !expanded },contentPadding = PaddingValues(0.dp)) {
                             Text(if (expanded) "收起简介" else "展开完整简介")
                         }
@@ -169,7 +169,7 @@ fun Detail(vm: PianKe, f: Film) {
                         if (f.actors.isNotBlank()) Label("主演   ${f.actors}",13,muted,lines = 4)
                         if (f.tags.isNotBlank()) Label("标签   ${f.tags}",13,muted,lines = 3)
                     }
-                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         val pager = rememberPagerState { photos.size }
                         Heading("剧照",if (photos.isNotEmpty()) "${pager.currentPage+1} / ${photos.size}" else "") {
                             PressTextButton({ choose() }) { Icon(UiIcon.ImagePlus,null,Modifier.size(16.dp),muted); Label(" 添加",13,muted,true) }
@@ -181,7 +181,7 @@ fun Detail(vm: PianKe, f: Film) {
                                 .clickable(onClick = { vm.show("照片",p.id) }),"查看剧照")
                         }
                     }
-                    Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         Heading("追剧记录") {
                             PressTextButton({ vm.sheet("写记录",f.id) }) {
                                 Icon(UiIcon.Plus,null,Modifier.size(16.dp),muted)
@@ -191,8 +191,8 @@ fun Detail(vm: PianKe, f: Film) {
                         if (records.isEmpty()) Label("还没有记录",12,subtle)
                         records.forEach { e ->
                             Column(Modifier.fillMaxWidth().clickable { vm.sheet("编辑记录",f.id,e.id) }
-                                .clip(cardShape).background(soft).padding(horizontal = 22.dp,vertical = 18.dp),
-                                verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                .clip(cardShape).background(soft).padding(horizontal = 20.dp,vertical = 16.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                     Label(e.day,13,muted)
                                     if (e.stars > 0) {

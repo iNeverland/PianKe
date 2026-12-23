@@ -243,7 +243,7 @@ fun Metrics(values: List<Pair<String,Any>>, compact: Boolean = false) {
 }
 @Composable
 private fun RowScope.StatCard(icon: androidx.compose.ui.graphics.vector.ImageVector, title: String, value: String, unit: String = "") {
-    Column(Modifier.weight(1f).clip(cardShape).background(soft).padding(18.dp).heightIn(min = 104.dp),
+    Column(Modifier.weight(1f).clip(cardShape).background(soft).padding(16.dp).heightIn(min = 98.dp),
         verticalArrangement = Arrangement.SpaceBetween) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.size(30.dp).clip(CircleShape).background(brandTint),contentAlignment = Alignment.Center) {
@@ -274,19 +274,19 @@ private fun StatusOverview(films: List<Film>, open: (String, List<String>) -> Un
         Triple(status,films.filter { it.status == status }.map { it.id },color)
     }
     val total = counts.sumOf { it.second.size }
-    Column(Modifier.fillMaxWidth().clip(cardShape).background(soft).padding(20.dp)) {
+    Column(Modifier.fillMaxWidth().clip(cardShape).background(soft).padding(18.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Label("观看状态",16,bold = true,modifier = Modifier.weight(1f))
             Label("共 $total 部",12,subtle)
         }
-        Spacer(Modifier.height(16.dp))
+        Spacer(Modifier.height(14.dp))
         Row(Modifier.fillMaxWidth().height(8.dp).clip(CircleShape).background(line),
             horizontalArrangement = Arrangement.spacedBy(2.dp)) {
             counts.forEach { (_, ids, color) ->
                 if (ids.isNotEmpty()) Box(Modifier.weight(ids.size.toFloat()).fillMaxHeight().background(color))
             }
         }
-        Spacer(Modifier.height(16.dp))
+        Spacer(Modifier.height(14.dp))
         Row(Modifier.fillMaxWidth(),horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             counts.forEach { (status, ids, color) ->
                 Column(Modifier.weight(1f).clip(small)
@@ -315,7 +315,7 @@ private fun TrendOverview(trend: Map<YearMonth,List<String>>, now: YearMonth, op
     val high = maxOf(1,trend.values.maxOfOrNull { it.size } ?: 0)
     val total = trend.values.sumOf { it.size }
     val peak = trend.entries.filter { it.value.isNotEmpty() }.maxByOrNull { it.value.size }
-    Column(Modifier.fillMaxWidth().clip(cardShape).background(soft).padding(20.dp)) {
+    Column(Modifier.fillMaxWidth().clip(cardShape).background(soft).padding(horizontal = 16.dp,vertical = 16.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Label("累计",12,muted)
             Spacer(Modifier.width(5.dp))
@@ -325,7 +325,7 @@ private fun TrendOverview(trend: Map<YearMonth,List<String>>, now: YearMonth, op
             Spacer(Modifier.weight(1f))
             Label(if (peak != null) "峰值 ${peak.key.monthValue} 月 · ${peak.value.size} 部" else "暂无观看记录",12,subtle)
         }
-        Spacer(Modifier.height(16.dp))
+        Spacer(Modifier.height(12.dp))
         Box(Modifier.fillMaxWidth()) {
             Column(Modifier.fillMaxWidth().padding(top = 20.dp).height(100.dp),
                 verticalArrangement = Arrangement.SpaceBetween) {
@@ -384,7 +384,7 @@ fun Stats(vm: PianKe) {
         }.groupBy({ it.first },{ it.second }).entries.sortedByDescending { it.value.size }
     }
     Screen("数据统计") {
-        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Label("统计范围",16,bold = true,modifier = Modifier.weight(1f))
                 Label("按入库时间",12,subtle)
@@ -402,34 +402,34 @@ fun Stats(vm: PianKe) {
             StatCard(UiIcon.Heart,"片库偏好",favorites.ifEmpty { "—" })
         }
         StatusOverview(db.films) { title,ids -> vm.show("统计片单",title,ids) }
-        Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Heading("观影趋势") { Label("近 12 个月 · 部",12,subtle) }
             TrendOverview(trend,now) { title,ids -> vm.show("统计片单",title,ids) }
-            Row(verticalAlignment = Alignment.Top,horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(verticalAlignment = Alignment.Top,horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 Icon(UiIcon.Info,null,Modifier.padding(top = 2.dp).size(14.dp),subtle)
                 Label("按进度增加或看完统计，同一部影视每月只计一次。手动记录不增加部数。时长按已看完的影视估算。",12,muted,
                     modifier = Modifier.weight(1f),lines = 5)
             }
         }
-        Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Heading("偏好分布") { Label("点击条目查看片单",12,subtle) }
             Segments(dimensionLabels,dimension) { dimension = it }
             if (groups.isEmpty()) {
                 Box(Modifier.fillMaxWidth().clip(cardShape).background(soft).padding(vertical = 32.dp),
                     contentAlignment = Alignment.Center) { Label("暂无数据",14,muted) }
-            } else Column(Modifier.fillMaxWidth().clip(cardShape).background(soft).padding(horizontal = 20.dp,vertical = 6.dp)) {
+            } else Column(Modifier.fillMaxWidth().clip(cardShape).background(soft).padding(horizontal = 18.dp,vertical = 4.dp)) {
                 val visible = if (expanded) groups else groups.take(5)
                 visible.forEachIndexed { index,(name,ids) ->
                     if (index > 0) HorizontalDivider(color = line)
                     Column(Modifier.fillMaxWidth().clickable(onClickLabel = "查看片单") { vm.show("统计片单",name,ids) }
-                        .padding(vertical = 14.dp)) {
+                        .padding(vertical = 12.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Label(name,14,ink,true,modifier = Modifier.weight(1f))
                             Label(ids.size.toString(),14,ink,true)
                             Spacer(Modifier.width(2.dp))
                             Icon(UiIcon.ChevronRight,null,Modifier.size(16.dp),muted)
                         }
-                        Spacer(Modifier.height(8.dp))
+                        Spacer(Modifier.height(7.dp))
                         Box(Modifier.fillMaxWidth().height(6.dp).clip(CircleShape).background(line)) {
                             Box(Modifier.fillMaxHeight().fillMaxWidth(ids.size.toFloat()/groups.first().value.size)
                                 .clip(CircleShape).background(if (index == 0) brandOrange else brandOrange.copy(.58f)))
@@ -440,7 +440,7 @@ fun Stats(vm: PianKe) {
                     HorizontalDivider(color = line)
                     Box(Modifier.fillMaxWidth().clickable(onClickLabel = if (expanded) "收起" else "展开全部") {
                         expanded = !expanded
-                    }.padding(vertical = 15.dp),contentAlignment = Alignment.Center) {
+                    }.padding(vertical = 13.dp),contentAlignment = Alignment.Center) {
                         Label(if (expanded) "收起" else "展开全部 ${groups.size} 项",13,accentText,true)
                     }
                 }

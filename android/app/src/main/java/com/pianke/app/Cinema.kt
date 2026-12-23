@@ -114,9 +114,9 @@ private fun HomeContent(vm: PianKe) {
         item {
             Bar("我的影院", false) { Tool(UiIcon.Search,"搜索影视") { vm.show("搜索影视") } }
             if (recent.isNotEmpty()) {
-                Spacer(Modifier.height(16.dp))
+                Spacer(Modifier.height(12.dp))
                 Hero(vm, recent)
-                Spacer(Modifier.height(24.dp))
+                Spacer(Modifier.height(20.dp))
             }
             if (db.films.isNotEmpty()) Heading(if (filters == 0) "全部影视" else "筛选结果", "${films.size} 部") {
                 val active = filter || filters > 0
@@ -139,7 +139,7 @@ private fun HomeContent(vm: PianKe) {
                     Choices(listOf("不限","7 分以上","8 分以上","9 分以上"),score,"评分") { score = it }
                 }
             }
-            Spacer(Modifier.height(16.dp))
+            Spacer(Modifier.height(4.dp))
             if (db.films.isEmpty()) {
                 Column(Modifier.fillMaxWidth().padding(top = 64.dp), horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -223,7 +223,7 @@ fun Choices(labels: List<String>, value: Int, title: String = "", change: (Int) 
 fun Hero(vm: PianKe, films: List<Film>) {
     val minHeight = (176 + 80 * (LocalDensity.current.fontScale - 1).coerceIn(0f,1f)).dp
     BoxWithConstraints(Modifier.fillMaxWidth()) {
-        val height = (maxWidth * 9 / 16).coerceIn(minHeight,320.dp)
+        val height = (maxWidth * 5 / 8).coerceIn(minHeight,340.dp)
         HeroPages(vm,films,Modifier.fillMaxWidth().height(height).clip(cardShape))
     }
 }
@@ -283,9 +283,11 @@ fun Progress(f: Film) {
         Box(Modifier.fillMaxWidth(ratio).fillMaxHeight().clip(CircleShape).background(brandOrange))
     }
 }
+private val posterRowGap = 16.dp
+private val posterColumnGap = 10.dp
 fun LazyListScope.grid(vm: PianKe, films: List<Film>, columns: Int, postersOnly: Boolean = false) {
     items(films.chunked(columns)) { row ->
-        Row(Modifier.fillMaxWidth().padding(bottom = sectionGap),horizontalArrangement = Arrangement.spacedBy(gridGap)) {
+        Row(Modifier.fillMaxWidth().padding(bottom = posterRowGap),horizontalArrangement = Arrangement.spacedBy(posterColumnGap)) {
             row.forEach { f ->
                 Column(Modifier.weight(1f).clickable(onClickLabel = "打开影片详情",onClick = { vm.show("详情", f.id) })) {
                     Box(Modifier.fillMaxWidth().aspectRatio(2f/3).clip(if (vm.rounded) cardShape else androidx.compose.ui.graphics.RectangleShape).background(soft)) {
@@ -296,7 +298,7 @@ fun LazyListScope.grid(vm: PianKe, films: List<Film>, columns: Int, postersOnly:
                             Label(" ${f.rating}",12,Color.White,true)
                         }
                     }
-                    Label(f.title,14,bold = true,modifier = Modifier.padding(top = 12.dp,bottom = 4.dp))
+                    Label(f.title,14,bold = true,modifier = Modifier.padding(top = 10.dp,bottom = 2.dp))
                     if (!postersOnly) Row(verticalAlignment = Alignment.CenterVertically) {
                         val dot = when (f.status) { "在看" -> brandOrange; "已看完" -> Color(0xFF3FBD6B); else -> Color(0xFF45A2D3) }
                         Box(Modifier.size(6.dp).clip(CircleShape).background(dot))
