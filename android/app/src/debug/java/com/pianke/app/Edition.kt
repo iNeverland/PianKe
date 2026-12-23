@@ -1,15 +1,15 @@
 package com.pianke.app
 
 import android.app.Application
+import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.painter.BitmapPainter
 import androidx.compose.ui.platform.LocalResources
-import androidx.compose.ui.unit.IntOffset
-import androidx.compose.ui.unit.IntSize
 import com.google.gson.Gson
 import java.time.LocalDate
 
@@ -33,19 +33,31 @@ internal object Edition {
     }
 
     @Composable
-    fun examplePainter(source: String): BitmapPainter {
+    fun exampleBitmap(source: String): ImageBitmap? {
         val res = LocalResources.current
         return remember(source) {
             val poster = source.startsWith("p")
-            val n = source.drop(2).toInt()
+            val n = source.drop(2).toIntOrNull() ?: return@remember null
+            if (n < 0) return@remember null
             val resource = if (poster) R.drawable.posters else R.drawable.stills
-            val b = images.getOrPut(resource) { BitmapFactory.decodeResource(res,resource).asImageBitmap() }
+            val atlas = images.getOrPut(resource) { BitmapFactory.decodeResource(res,resource).asImageBitmap() }.asAndroidBitmap()
             val cols = if (poster) 4 else 2
             val x = if (poster) listOf(0,288,590,879,1182) else listOf(0,836,1672)
-            val h = b.height / if (poster) 3 else 2
+            val h = atlas.height / if (poster) 3 else 2
             val inset = if (poster) 9 else 3
-            BitmapPainter(b, IntOffset(x[n%cols]+inset,h*(n/cols)+3),IntSize(x[n%cols+1]-x[n%cols]-2*inset,h-6))
+            val left = x[n%cols] + inset
+            val top = h * (n/cols) + 3
+            val width = x[n%cols+1] - x[n%cols] - 2*inset
+            val height = h - 6
+            if (left + width > atlas.width || top + height > atlas.height) return@remember null
+            Bitmap.createBitmap(atlas,left,top,width,height).asImageBitmap()
         }
+    }
+
+    @Composable
+    fun examplePainter(source: String): BitmapPainter? {
+        val bitmap = exampleBitmap(source) ?: return null
+        return remember(bitmap) { BitmapPainter(bitmap) }
     }
 
     fun exampleLibrary(app: Application,gson: Gson): Library {

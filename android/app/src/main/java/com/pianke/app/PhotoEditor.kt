@@ -22,17 +22,18 @@ fun AddPhoto(vm: PianKe, id: String) {
     if (selecting) {
         BackHandler { selecting = false }
         var q by rememberSaveable { mutableStateOf("") }
-        Column(Modifier.fillMaxSize().systemBarsPadding().padding(horizontal = 20.dp)) {
+        Column(Modifier.fillMaxSize().systemBarsPadding().padding(horizontal = pageMargin)) {
             Bar("关联影视",onBack = { selecting = false })
+            Spacer(Modifier.height(12.dp))
             SearchField("搜索片名",q) { q = it }
             val films = vm.library.films.filter { it.title.contains(q.trim(),true) || it.original.contains(q.trim(),true) }
             LazyColumn {
                 if (films.isEmpty()) item { Empty("没有匹配的影视") }
                 items(films,key = { it.id }) { film ->
-                    Row(Modifier.clickable { movie = film.id; selecting = false }.padding(vertical = 15.dp),
+                    Row(Modifier.clickable { movie = film.id; selecting = false }.padding(vertical = 20.dp),
                         verticalAlignment = Alignment.CenterVertically) {
-                        Art(film.poster,Modifier.size(68.dp,102.dp).clip(small))
-                        Label(film.title,16,bold = true,modifier = Modifier.weight(1f).padding(horizontal = 14.dp))
+                        Art(film.poster,Modifier.size(72.dp,108.dp).clip(cardShape))
+                        Label(film.title,16,bold = true,modifier = Modifier.weight(1f).padding(horizontal = 16.dp))
                         Icon(if (movie == film.id) UiIcon.Check else UiIcon.ChevronRight,null,Modifier.size(17.dp))
                     }
                     HorizontalDivider(color = line)
@@ -60,8 +61,8 @@ fun AddPhoto(vm: PianKe, id: String) {
             verticalAlignment = Alignment.CenterVertically) {
             if (f == null) Label("请选择影视",15,muted,modifier = Modifier.weight(1f))
             else {
-                Art(f.poster,Modifier.size(54.dp,82.dp).clip(small))
-                Column(Modifier.weight(1f).padding(horizontal = 14.dp)) {
+                Art(f.poster,Modifier.size(56.dp,84.dp).clip(cardShape))
+                Column(Modifier.weight(1f).padding(horizontal = 16.dp),verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Label(f.title,15,bold = true)
                     Label(listOf(f.type,f.release.take(4)).filter { it.isNotBlank() }.joinToString(" · "),13,muted)
                 }
@@ -85,7 +86,7 @@ class ShotTime(ep: Int, stamp: String) {
 
 @Composable
 fun TimeInputs(f: Film?, time: ShotTime) {
-    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+    Row(horizontalArrangement = Arrangement.spacedBy(gridGap)) {
         listOf(if (f?.type == "综艺") "段数" else "集数","时","分","秒").forEachIndexed { i,label ->
             if (i != 0 || (f?.total ?: 0) > 0) Field(label,time.fields[i],Modifier.weight(1f),numeric = true) { value ->
                 if (value.all { it in '0'..'9' } && value.length <= (if (i == 0) 6 else 2)) time.fields[i] = value

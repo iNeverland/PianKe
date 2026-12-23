@@ -32,6 +32,7 @@ import androidx.compose.ui.text.input.*
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.window.DialogWindowProvider
 import android.os.Build
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -63,19 +64,19 @@ fun SearchField(hint: String, value: String, submit: (() -> Unit)? = null,
     }
     val interaction = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
     val focused by interaction.collectIsFocusedAsState()
-    val border by animateColorAsState(if (focused) accent else Color.Transparent,CinemaMotion.fastEffects(),label = "搜索焦点")
+    val border by animateColorAsState(if (focused) brandOrange else Color.Transparent,CinemaMotion.fastEffects(),label = "搜索焦点")
     fun search() { focus.clearFocus(); if (value.isNotBlank()) submit?.invoke() }
     BasicTextField(value,change,Modifier.fillMaxWidth().focusRequester(requester)
-        .background(soft,CircleShape).border(1.5.dp,border,CircleShape)
+        .background(soft,small).border(1.5.dp,border,small)
         .semantics { contentDescription = hint },singleLine = true,
-        interactionSource = interaction,cursorBrush = SolidColor(accent),
-        textStyle = MaterialTheme.typography.bodyLarge.copy(color = ink,fontFamily = geist),
+        interactionSource = interaction,cursorBrush = SolidColor(brandOrange),
+        textStyle = MaterialTheme.typography.bodyLarge.copy(color = ink),
         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
         keyboardActions = KeyboardActions(onSearch = { search() }),
         decorationBox = { field ->
-            Row(Modifier.heightIn(min = 56.dp).padding(start = 16.dp,end = 6.dp),
+            Row(Modifier.heightIn(min = 48.dp).padding(start = 12.dp,end = 4.dp),
                 verticalAlignment = Alignment.CenterVertically) {
-                Icon(UiIcon.Search,null,Modifier.size(22.dp),if (focused) accent else muted)
+                Icon(UiIcon.Search,null,Modifier.size(20.dp),if (focused) brandOrange else muted)
                 Box(Modifier.weight(1f).padding(start = 12.dp,end = 4.dp),contentAlignment = Alignment.CenterStart) {
                     if (value.isEmpty()) Label(hint,16,muted)
                     field()
@@ -113,18 +114,18 @@ fun Field(title: String, value: String, modifier: Modifier = Modifier, multi: Bo
     val interaction = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
     val focused by interaction.collectIsFocusedAsState()
     var reveal by remember { mutableStateOf(false) }
-    val border by animateColorAsState(if (focused) accent else Color.Transparent,CinemaMotion.fastEffects(),label = "输入焦点")
-    Column(modifier.fillMaxWidth().padding(vertical = 4.dp),verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Label(title,12,if (focused) accent else muted,true,lines = 2)
+    val border by animateColorAsState(if (focused) brandOrange else Color.Transparent,CinemaMotion.fastEffects(),label = "输入焦点")
+    Column(modifier.fillMaxWidth(),verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Label(title,12,if (focused) accentText else muted,true,lines = 2)
         BasicTextField(value, update, Modifier.fillMaxWidth().background(soft,small)
             .border(1.5.dp,border,small).semantics { contentDescription = title },
-            interactionSource = interaction, textStyle = MaterialTheme.typography.bodyLarge.copy(color = ink,fontFamily = geist),
+            interactionSource = interaction, textStyle = MaterialTheme.typography.bodyLarge.copy(color = ink),
             singleLine = !multi, maxLines = if (multi) 7 else 1,
             decorationBox = { field ->
-                Row(Modifier.heightIn(min = if (multi) 124.dp else 48.dp)
-                    .padding(start = 12.dp,end = if (secret) 0.dp else 12.dp),
+                Row(Modifier.heightIn(min = if (multi) 144.dp else fieldHeight)
+                    .padding(start = 14.dp,end = if (secret) 0.dp else 14.dp),
                     verticalAlignment = if (multi) Alignment.Top else Alignment.CenterVertically) {
-                    Box(Modifier.weight(1f).padding(vertical = 12.dp),contentAlignment = Alignment.CenterStart) {
+                    Box(Modifier.weight(1f).padding(vertical = 14.dp),contentAlignment = Alignment.CenterStart) {
                         if (value.isEmpty() && placeholder.isNotEmpty()) Label(placeholder,14,subtle)
                         field()
                     }
@@ -132,7 +133,7 @@ fun Field(title: String, value: String, modifier: Modifier = Modifier, multi: Bo
                         if (reveal) "隐藏密码" else "显示密码",muted) { reveal = !reveal }
                 }
             },
-            cursorBrush = SolidColor(accent),
+            cursorBrush = SolidColor(brandOrange),
             visualTransformation = if (secret && !reveal) PasswordVisualTransformation() else VisualTransformation.None,
             keyboardActions = KeyboardActions(onSearch = { search?.invoke() }),
             keyboardOptions = KeyboardOptions(imeAction = if (search != null) ImeAction.Search else ImeAction.Default,keyboardType = when {
@@ -149,7 +150,7 @@ fun Modifier.behindDialog(visible: Boolean): Modifier {
     val radius by androidx.compose.animation.core.animateDpAsState(if (visible) 4.dp else 0.dp,CinemaMotion.effects(), label = "弹窗背景")
     return blur(radius)
 }
-val dialogPaper @Composable get() = paper.copy(if (Build.VERSION.SDK_INT >= 31) .965f else .99f)
+val dialogPaper @Composable get() = MaterialTheme.colorScheme.surfaceContainerHighest.copy(if (Build.VERSION.SDK_INT >= 31) .965f else .99f)
 
 @Composable
 fun GlassWindow() {
@@ -163,9 +164,9 @@ fun GlassWindow() {
 @Composable
 fun DateField(label: String, date: String, change: (String) -> Unit) {
     var open by remember { mutableStateOf(false) }
-    Column(Modifier.fillMaxWidth().clickable(onClick = { open = true }),verticalArrangement = Arrangement.spacedBy(6.dp)) {
+    Column(Modifier.fillMaxWidth().clickable(onClick = { open = true }),verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Label(label,12,muted,true,lines = 2)
-        Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).background(soft,small).padding(horizontal = 10.dp),
+        Row(Modifier.fillMaxWidth().heightIn(min = fieldHeight).background(soft,small).padding(horizontal = 14.dp),
             verticalAlignment = Alignment.CenterVertically) {
             Label(date.replace("-","/").ifBlank { "选择日期" },14,modifier = Modifier.weight(1f))
             Icon(UiIcon.CalendarDays,null,Modifier.size(20.dp),muted)
@@ -183,7 +184,7 @@ fun DateField(label: String, date: String, change: (String) -> Unit) {
                 initialSelectedDateMillis = initial.toEpochDay()*86400000L,
                 yearRange = minOf(1888,initial.year)..maxOf(2100,initial.year))
         }
-        DatePickerDialog(onDismissRequest = { open = false },shape = RoundedCornerShape(26.dp),
+        DatePickerDialog(onDismissRequest = { open = false },shape = round,
             colors = DatePickerDefaults.colors(containerColor = dialogPaper), confirmButton = {
                 PressTextButton({
                     state.selectedDateMillis?.let { change(LocalDate.ofEpochDay(it/86400000L).toString()) }
@@ -195,7 +196,7 @@ fun DateField(label: String, date: String, change: (String) -> Unit) {
             }) {
             GlassWindow()
             DatePicker(state, title = null, headline = null, showModeToggle = false,
-                colors = DatePickerDefaults.colors(containerColor = Color.Transparent))
+                colors = DatePickerDefaults.colors(containerColor = Color.Transparent,todayContentColor = accentText,currentYearContentColor = accentText))
         }
     }
 }
@@ -235,11 +236,11 @@ fun Add(vm: PianKe) {
                 },enabled = token.isNotBlank() && !vm.busy) { Text("连接并搜索") }
             })
     }
-    Column(Modifier.fillMaxSize().systemBarsPadding().padding(horizontal = 20.dp).behindDialog(pairing)) {
+    Column(Modifier.fillMaxSize().systemBarsPadding().padding(horizontal = pageMargin).behindDialog(pairing)) {
         Bar("添加影视")
-        LazyColumn(Modifier.weight(1f),verticalArrangement = Arrangement.spacedBy(5.dp)) {
+        LazyColumn(Modifier.weight(1f),contentPadding = PaddingValues(vertical = 12.dp),verticalArrangement = Arrangement.spacedBy(12.dp)) {
             item {
-                Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Heading("从 TMDB 导入")
                     SearchField("输入片名搜索",q,{ search() }) { q = it; results = null }
                     if (Edition.hasExamples && q.isBlank()) {
@@ -259,7 +260,7 @@ fun Add(vm: PianKe) {
                                     segments = f.segments.map { it.copy(label = "") })
                                 vm.show("编辑")
                             }).padding(vertical = 12.dp),verticalAlignment = Alignment.CenterVertically) {
-                                Art(f.poster,Modifier.size(68.dp,102.dp).clip(small))
+                                Art(f.poster,Modifier.size(72.dp,108.dp).clip(cardShape))
                                 Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
                                     Label(f.title,16,bold = true)
                                     Label("${f.original} · ${f.release.take(4)}",13,muted)
@@ -288,15 +289,15 @@ fun Add(vm: PianKe) {
                         if (vm.current.name == "添加") { vm.draft = it; vm.show("编辑") }
                     }
                 }).padding(vertical = 12.dp),verticalAlignment = Alignment.CenterVertically) {
-                    val cover = Modifier.size(68.dp,102.dp).clip(small)
+                    val cover = Modifier.size(72.dp,108.dp).clip(cardShape)
                     if (poster != null) coil.compose.AsyncImage(poster,null,vm.api.posters,cover,contentScale = ContentScale.Crop)
                     else Art("",cover)
                     Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
                         Label(hit.title,16,bold = true)
                         Label("${hit.type} · ${hit.year}   ${hit.original}",13,muted)
-                        if (hit.rating > 0) Label("★ ${hit.rating}",12,MaterialTheme.colorScheme.primary)
+                        if (hit.rating > 0) Label("★ ${hit.rating}",12,accentText)
                     }
-                    if (existing != null) Label("已在片库 ›",13,accent) else Icon(UiIcon.Plus,"导入",Modifier.size(19.dp))
+                    if (existing != null) Label("已在片库 ›",13,accentText) else Icon(UiIcon.Plus,"导入",Modifier.size(19.dp))
                 }
             }
         }
@@ -331,7 +332,7 @@ fun Editor(vm: PianKe, existing: Film?) {
         f = f.copy(segments = it)
         editingSegments = false
     }
-    Column(Modifier.systemBarsPadding().padding(horizontal = 20.dp).behindDialog(editingSegments)) {
+    Column(Modifier.systemBarsPadding().padding(horizontal = pageMargin).behindDialog(editingSegments)) {
         Bar(if (existing == null) "添加影视" else "编辑影视",onBack = { leave() }) {
             PressTextButton({
                 val score = rating.ifBlank { "0" }.toDoubleOrNull()
@@ -355,52 +356,70 @@ fun Editor(vm: PianKe, existing: Film?) {
                 }
             }, enabled = !vm.busy) { Text("保存") }
         }
-        Column(Modifier.verticalScroll(scroll).padding(top = 18.dp,bottom = 25.dp),verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                Art(f.poster,Modifier.size(94.dp,141.dp).clip(small).clickable(onClick = { poster() }),"更换海报")
-                Column(Modifier.weight(1f)) {
-                    Field("标题 *",f.title) { f = f.copy(title = it) }
-                    Field("原始标题",f.original) { f = f.copy(original = it) }
+        Column(Modifier.verticalScroll(scroll).padding(top = sectionGap,bottom = 40.dp),
+            verticalArrangement = Arrangement.spacedBy(sectionGap)) {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                BoxWithConstraints(Modifier.fillMaxWidth()) {
+                    val posterWidth = minOf(maxWidth / 3,120.dp)
+                    Row(horizontalArrangement = Arrangement.spacedBy(20.dp),verticalAlignment = Alignment.CenterVertically) {
+                        Art(f.poster,Modifier.width(posterWidth).aspectRatio(2f/3f).clip(cardShape)
+                            .clickable(onClick = { poster() }),"更换海报")
+                        Column(Modifier.weight(1f),verticalArrangement = Arrangement.spacedBy(fieldGap)) {
+                            Field("标题 *",f.title) { f = f.copy(title = it) }
+                            Field("原始标题",f.original) { f = f.copy(original = it) }
+                        }
+                    }
+                }
+                Row(Modifier.fillMaxWidth().heightIn(min = 48.dp),horizontalArrangement = Arrangement.SpaceBetween) {
+                    PressTextButton({ poster() },contentPadding = PaddingValues(0.dp)) {
+                        Icon(UiIcon.ImagePlus,null,Modifier.size(16.dp),brandOrange)
+                        Label("  选择海报",13,accentText)
+                    }
+                    if (f.poster.isNotBlank()) PressTextButton({ f = f.copy(poster = "") },contentPadding = PaddingValues(0.dp)) {
+                        Label("移除海报",13,subtle)
+                    }
                 }
             }
-            Row(Modifier.fillMaxWidth().heightIn(min = 48.dp),horizontalArrangement = Arrangement.SpaceBetween) {
-                PressTextButton({ poster() },contentPadding = PaddingValues(0.dp)) {
-                    Icon(UiIcon.ImagePlus,null,Modifier.size(16.dp))
-                    Label("  选择海报",13,accent)
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(Modifier.heightIn(min = 48.dp),verticalAlignment = Alignment.CenterVertically) {
+                    Label("横版背景图",16,bold = true,modifier = Modifier.weight(1f))
+                    PressTextButton({ editingCover = true },contentPadding = PaddingValues(0.dp)) {
+                        Icon(UiIcon.Pencil,null,Modifier.size(15.dp),brandOrange)
+                        Label(" 设置",13,accentText,true)
+                    }
                 }
-                if (f.poster.isNotBlank()) PressTextButton({ f = f.copy(poster = "") },contentPadding = PaddingValues(0.dp)) {
-                    Label("移除海报",13,subtle)
+                CoverPreview(f,Modifier.clickable { editingCover = true })
+            }
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Label("影视类型",16,bold = true)
+                Choices(types,types.indexOf(f.type)) { f = f.copy(type = types[it]) }
+            }
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Label("观看状态",16,bold = true)
+                Segments(states,states.indexOf(f.status)) { f = f.copy(status = states[it]) }
+            }
+            BoxWithConstraints(Modifier.fillMaxWidth()) {
+                val compact = maxWidth < 300.dp * LocalDensity.current.fontScale.coerceAtLeast(1f)
+                Column(verticalArrangement = Arrangement.spacedBy(fieldGap)) {
+                    FlowRow(maxItemsInEachRow = if (compact) 1 else 2,
+                        horizontalArrangement = Arrangement.spacedBy(16.dp),verticalArrangement = Arrangement.spacedBy(fieldGap)) {
+                        Field("导演",f.director,Modifier.weight(1f)) { f = f.copy(director = it) }
+                        Box(Modifier.weight(1f)) { DateField("上映日期",f.release) { f = f.copy(release = it) } }
+                    }
+                    FlowRow(maxItemsInEachRow = if (compact) 2 else 3,
+                        horizontalArrangement = Arrangement.spacedBy(gridGap),verticalArrangement = Arrangement.spacedBy(fieldGap)) {
+                        Field("时长（分钟）",duration,Modifier.weight(1f),numeric = true) { duration = it }
+                        Field("总集数",total,Modifier.weight(1f),numeric = true) { total = it }
+                        Field("公众评分",rating,Modifier.weight(1f),numeric = true) { rating = it }
+                    }
+                    if (f.type == "综艺") Option(UiIcon.LayoutGrid,"分段设置","${f.segments.size} 段") { editingSegments = true }
+                    Field("国家 / 地区",f.country) { f = f.copy(country = it) }
+                    Field("类型",f.genre) { f = f.copy(genre = it) }
+                    Field("主演",f.actors) { f = f.copy(actors = it) }
+                    Field("标签",f.tags) { f = f.copy(tags = it) }
+                    Field("剧情简介",f.synopsis,multi = true) { f = f.copy(synopsis = it) }
                 }
             }
-            Row(Modifier.heightIn(min = 48.dp),verticalAlignment = Alignment.CenterVertically) {
-                Label("横版背景图",14,bold = true,modifier = Modifier.weight(1f))
-                PressTextButton({ editingCover = true },contentPadding = PaddingValues(0.dp)) {
-                    Icon(UiIcon.Pencil,null,Modifier.size(15.dp))
-                    Label(" 设置",13,accent,true)
-                }
-            }
-            CoverPreview(f,Modifier.clickable { editingCover = true })
-            Label("影视类型",14,bold = true,modifier = Modifier.padding(top = 8.dp))
-            Choices(types,types.indexOf(f.type)) { f = f.copy(type = types[it]) }
-            Label("观看状态",14,bold = true)
-            Segments(states,states.indexOf(f.status)) { f = f.copy(status = states[it]) }
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Field("导演",f.director,Modifier.weight(1f)) { f = f.copy(director = it) }
-                Box(Modifier.weight(1f).padding(top = 5.dp)) {
-                    DateField("上映日期",f.release) { f = f.copy(release = it) }
-                }
-            }
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Field("时长（分钟）",duration,Modifier.weight(1f),numeric = true) { duration = it }
-                Field("总集数",total,Modifier.weight(1f),numeric = true) { total = it }
-                Field("公众评分",rating,Modifier.weight(1f),numeric = true) { rating = it }
-            }
-            if (f.type == "综艺") Option(UiIcon.LayoutGrid,"分段设置","${f.segments.size} 段") { editingSegments = true }
-            Field("国家 / 地区",f.country) { f = f.copy(country = it) }
-            Field("类型",f.genre) { f = f.copy(genre = it) }
-            Field("主演",f.actors) { f = f.copy(actors = it) }
-            Field("标签",f.tags) { f = f.copy(tags = it) }
-            Field("剧情简介",f.synopsis,multi = true) { f = f.copy(synopsis = it) }
         }
     }
 }
@@ -432,20 +451,20 @@ private fun CoverEditor(vm: PianKe, film: Film, close: () -> Unit, save: (Film) 
     var draft by remember { mutableStateOf(film) }
     val cover = photoPicker(vm) { draft = draft.copy(custom = it) }
     val pics = vm.library.photos.filter { it.movie == film.id }
-    Column(Modifier.fillMaxSize().systemBarsPadding().padding(horizontal = 20.dp)) {
+    Column(Modifier.fillMaxSize().systemBarsPadding().padding(horizontal = pageMargin)) {
         Bar("横版背景图",onBack = close) { PressTextButton({ save(draft) }) { Text("完成") } }
-        Column(Modifier.verticalScroll(rememberScrollState()).padding(vertical = 10.dp),verticalArrangement = Arrangement.spacedBy(13.dp)) {
+        Column(Modifier.verticalScroll(rememberScrollState()).padding(vertical = 20.dp),verticalArrangement = Arrangement.spacedBy(16.dp)) {
             CoverPreview(draft)
             val auto = draft.custom.isEmpty()
             Row(Modifier.fillMaxWidth().clickable { draft = draft.copy(custom = "") }
-                .clip(round).background(if (auto) peach.copy(.6f) else paper).border(1.dp,if (auto) Orange else line,round)
+                .clip(round).background(if (auto) brandTint else paper).border(1.dp,if (auto) brandOrange else line,round)
                 .padding(14.dp),verticalAlignment = Alignment.CenterVertically) {
-                Icon(UiIcon.RefreshCw,null,Modifier.size(20.dp),accent)
+                Icon(UiIcon.RefreshCw,null,Modifier.size(20.dp),brandOrange)
                 Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
                     Label("自动选择",14,bold = true)
                     Label("优先使用 TMDB 横图，其次使用备用剧照，两者都没有时模糊填充海报。",12,muted,lines = 4)
                 }
-                if (auto) Icon(UiIcon.CircleCheck,null,Modifier.size(19.dp),accent)
+                if (auto) Icon(UiIcon.CircleCheck,null,Modifier.size(19.dp),brandOrange)
             }
             Option(UiIcon.ImagePlus,"从相册选择","建议使用 16∶9 横图") { cover() }
             Heading("选择备用剧照","${pics.size} 张")
@@ -453,7 +472,7 @@ private fun CoverEditor(vm: PianKe, film: Film, close: () -> Unit, save: (Film) 
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     pair.forEach { pic ->
                         val selected = draft.fallback == pic.image
-                        Shot(pic,Modifier.weight(1f).border(2.dp,if (selected) Orange else Color.Transparent,small)) {
+                        Shot(pic,Modifier.weight(1f).border(2.dp,if (selected) brandOrange else Color.Transparent,small)) {
                             draft = draft.copy(custom = "",fallback = if (selected) "" else pic.image)
                         }
                     }
@@ -471,13 +490,14 @@ private fun SegmentEditor(initial: List<Segment>,dismiss: () -> Unit,save: (List
     val draft = remember { initial.toMutableStateList() }
     val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val maxHeight = with(androidx.compose.ui.platform.LocalDensity.current) { LocalView.current.rootView.height.toDp() * .85f }
-    ModalBottomSheet(onDismissRequest = dismiss,sheetState = sheet,containerColor = dialogPaper,contentColor = ink,
-        dragHandle = { Box(Modifier.padding(top = 10.dp,bottom = 4.dp).size(38.dp,4.dp).clip(CircleShape).background(line)) }) {
+    ModalBottomSheet(onDismissRequest = dismiss,sheetState = sheet,shape = sheetShape,scrimColor = modalShade,containerColor = dialogPaper,contentColor = ink,
+        dragHandle = { Box(Modifier.padding(top = 10.dp,bottom = 4.dp).size(40.dp,4.dp).clip(CircleShape).background(line)) }) {
         GlassWindow()
-        Column(Modifier.fillMaxWidth().heightIn(max = maxHeight).imePadding().padding(start = 20.dp,end = 20.dp,bottom = 28.dp)) {
+        Column(Modifier.fillMaxWidth().heightIn(max = maxHeight).imePadding().padding(start = pageMargin,end = pageMargin,bottom = 28.dp)) {
             Heading("分段设置") { Tool(UiIcon.X,"关闭",action = dismiss) }
             Label("填入分段名表示已看，留空表示未看",12,muted)
-            Column(Modifier.weight(1f,fill = false).verticalScroll(rememberScrollState()).padding(vertical = 8.dp)) {
+            Column(Modifier.weight(1f,fill = false).verticalScroll(rememberScrollState()).padding(vertical = 16.dp),
+                verticalArrangement = Arrangement.spacedBy(16.dp)) {
                 draft.forEachIndexed { i,segment ->
                     Row(verticalAlignment = Alignment.CenterVertically,horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Field("期号",segment.period,Modifier.weight(1f)) { draft[i] = segment.copy(period = it) }

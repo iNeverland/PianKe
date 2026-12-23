@@ -24,10 +24,6 @@ import java.time.*
 import android.os.Build
 import android.os.Bundle
 import android.view.HapticFeedbackConstants
-import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.font.Font
-import androidx.compose.ui.text.font.FontVariation
-import androidx.compose.ui.text.ExperimentalTextApi
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.Role
@@ -63,21 +59,15 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-val Orange @Composable get() = if (paper.red > .5f) Color(0xFFEF7800) else Color(0xFFFF912A)
-val subtle @Composable get() = if (paper.red > .5f) Color(0xFF6D6B66) else Color(0xFFB4B1AA)
+val brandOrange @Composable get() = MaterialTheme.colorScheme.primary
+val subtle @Composable get() = if (paper.red > .5f) Color(0xFF6D6D6D) else Color(0xFFA3A3A3)
 val line @Composable get() = MaterialTheme.colorScheme.outlineVariant
-val accent @Composable get() = MaterialTheme.colorScheme.primary
-val peach @Composable get() = MaterialTheme.colorScheme.primaryContainer
-@OptIn(ExperimentalTextApi::class)
-val geist = FontFamily(*listOf(400,500,600,700).map { weight ->
-    Font(R.font.geist, weight = FontWeight(weight), variationSettings = FontVariation.Settings(FontVariation.weight(weight)))
-}.toTypedArray())
+val accentText @Composable get() = MaterialTheme.colorScheme.onPrimaryContainer
+val brandTint @Composable get() = MaterialTheme.colorScheme.primaryContainer
 val ink @Composable get() = MaterialTheme.colorScheme.onSurface
 val muted @Composable get() = MaterialTheme.colorScheme.onSurfaceVariant
 val paper @Composable get() = MaterialTheme.colorScheme.surface
 val soft @Composable get() = MaterialTheme.colorScheme.surfaceContainer
-val round = RoundedCornerShape(16.dp)
-val small = RoundedCornerShape(12.dp)
 val LocalModel = staticCompositionLocalOf<PianKe> { error("Missing model") }
 val model @Composable get() = LocalModel.current
 val LocalLayer = compositionLocalOf<GraphicsLayer?> { null }
@@ -123,7 +113,7 @@ fun App(vm: PianKe) {
                             Box(Modifier.fillMaxSize().background(if (p.name == "照片") Color(0xFF131313) else paper).imePadding()) {
                                 val f = vm.library.film(p.id)
                                 when (p.name) {
-                                    "main" -> MainTabs(vm)
+                                    "main" -> MainTabs(vm,dark)
                                     "详情" -> if (f != null) Detail(vm, f)
                                     "编辑" -> Editor(vm, f)
                                     "添加" -> Add(vm)
@@ -150,8 +140,11 @@ fun App(vm: PianKe) {
                 if (vm.showTaskProgress) {
                     var visible by remember { mutableStateOf(false) }
                     LaunchedEffect(Unit) { kotlinx.coroutines.delay(200); visible = true }
-                    if (visible) LinearProgressIndicator(Modifier.fillMaxWidth().statusBarsPadding(),
-                        color = Orange, trackColor = soft)
+                    // Surface propagates its full-screen minimum height to direct children.
+                    if (visible) Box(Modifier.statusBarsPadding()) {
+                        LinearProgressIndicator(Modifier.fillMaxWidth().height(4.dp),
+                            color = brandOrange, trackColor = soft)
+                    }
                 }
             }
         }
@@ -183,7 +176,7 @@ fun Layered(content: @Composable () -> Unit, controls: @Composable BoxScope.() -
 fun Modifier.menuSurface(): Modifier {
     val page = LocalLayer.current
     val origin = LocalPagePosition.current
-    val shade = paper
+    val shade = MaterialTheme.colorScheme.surfaceContainerHigh
     if (page == null || Build.VERSION.SDK_INT < 31) return background(shade.copy(.97f))
     val blur = rememberGraphicsLayer()
     val radius = with(LocalDensity.current) { 18.dp.toPx() }
@@ -205,8 +198,8 @@ fun Glass(modifier: Modifier = Modifier, shape: Shape = CircleShape, body: @Comp
     val origin = LocalOrigin.current
     var pos by remember { mutableStateOf(Offset.Zero) }
     val blur = Build.VERSION.SDK_INT >= 31 && layer != null
-    val fill = (if (paper.red > .5f) Color.White else Color(0xFF2A2927)).copy(if (blur) .75f else .97f)
-    Box(modifier.shadow(9.dp, shape, ambientColor = ink.copy(.18f), spotColor = ink.copy(.18f))
+    val fill = MaterialTheme.colorScheme.surfaceContainerHigh.copy(if (blur) .75f else .97f)
+    Box(modifier.shadow(if (paper.red > .5f) 8.dp else 0.dp, shape, ambientColor = Color.Black.copy(.16f), spotColor = Color.Black.copy(.16f))
         .clip(shape).onGloballyPositioned { pos = it.positionInWindow() - origin }) {
         if (blur) Box(Modifier.matchParentSize().blur(22.dp).drawBehind {
             translate(-pos.x, -pos.y) { drawLayer(layer!!) }
@@ -234,10 +227,15 @@ fun BoxScope.DockShade() {
 }
 
 @Composable
-fun MainTabs(vm: PianKe) {
+fun MainTabs(vm: PianKe, dark: Boolean) {
     val view = LocalView.current
     val tabs = listOf("影院","追剧","日记","我的")
-    val icons = listOf(UiIcon.Clapperboard, UiIcon.TvMinimalPlay, UiIcon.BookOpen, UiIcon.UserRound)
+    val icons = listOf(
+        if (vm.tab == 0) UiIcon.ClapperboardFilled else UiIcon.Clapperboard,
+        if (vm.tab == 1) UiIcon.TvMinimalPlayFilled else UiIcon.TvMinimalPlay,
+        if (vm.tab == 2) UiIcon.BookOpenFilled else UiIcon.BookOpen,
+        if (vm.tab == 3) UiIcon.UserRoundFilled else UiIcon.UserRound
+    )
     val state = androidx.compose.runtime.saveable.rememberSaveableStateHolder()
     Layered({
         val tab = vm.tab
@@ -246,31 +244,32 @@ fun MainTabs(vm: PianKe) {
         }
     }) {
         DockShade()
-        Row(Modifier.align(Alignment.BottomCenter).dockInsets().padding(horizontal = 17.dp),
+        Row(Modifier.align(Alignment.BottomCenter).dockInsets().padding(horizontal = pageMargin),
             horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
             Glass(Modifier.weight(1f)) {
+                val selectedBackground = selectedTabBackground(dark)
+                val inactive = ink.copy(.88f)
                 Row(Modifier.padding(4.dp).selectableGroup()) {
                     tabs.forEachIndexed { i,title ->
                         val selected = i == vm.tab
-                        val bg = if (selected) peach else Color.Transparent
-                        val color = if (selected) accent else ink.copy(.88f)
+                        val bg = if (selected) selectedBackground else Color.Transparent
                         Column(Modifier.weight(1f).heightIn(min = 56.dp)
                             .selectable(selected,role = Role.Tab) {
                                 view.performHapticFeedback(if (Build.VERSION.SDK_INT >= 34)
                                     HapticFeedbackConstants.SEGMENT_TICK else HapticFeedbackConstants.CLOCK_TICK)
                                 vm.tab = i
-                            }.background(bg,CircleShape).padding(vertical = 6.dp),
+                            }.background(bg,CircleShape).padding(vertical = 4.dp),
                             horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-                            Icon(icons[i], null, Modifier.size(24.dp), tint = color)
-                            Spacer(Modifier.height(2.dp))
-                            Label(title, 12, color, selected)
+                            Icon(icons[i], null, Modifier.size(24.dp), tint = if (selected) brandOrange else inactive)
+                            Spacer(Modifier.height(4.dp))
+                            Label(title,12,if (selected) accentText else inactive,selected)
                         }
                     }
                 }
             }
             val addPress = rememberPressSource()
             FloatingActionButton(onClick = { vm.show("添加") }, Modifier.size(56.dp).pressScale(addPress), interactionSource = addPress,
-                shape = CircleShape, containerColor = MaterialTheme.colorScheme.tertiary, contentColor = MaterialTheme.colorScheme.onTertiary) {
+                shape = CircleShape, containerColor = brandOrange, contentColor = filledButtonContent) {
                 Icon(UiIcon.Plus, "添加影视", Modifier.size(28.dp))
             }
         }
@@ -280,20 +279,9 @@ fun MainTabs(vm: PianKe) {
 @Composable
 fun Label(s: String, size: Int = 14, color: Color = ink, bold: Boolean = false,
           modifier: Modifier = Modifier, lines: Int = 1) {
-    val type = MaterialTheme.typography
-    val style = when (size) {
-        11 -> type.labelSmall
-        12 -> if (bold) type.labelMedium else type.bodySmall
-        14 -> if (bold) type.labelLarge else type.bodyMedium
-        16 -> if (bold) type.titleMedium else type.bodyLarge
-        22 -> type.titleLarge
-        24 -> type.headlineSmall
-        28 -> type.headlineMedium
-        else -> type.bodyMedium.copy(fontSize = size.sp, lineHeight = (size * 1.42).sp)
-    }
-    Text(s, modifier, color = color, style = style,
-        fontFamily = geist, fontWeight = if (bold) FontWeight.SemiBold else FontWeight.Normal, maxLines = lines,
-        overflow = TextOverflow.Ellipsis, letterSpacing = 0.sp)
+    Text(s,modifier,color = color,style = MaterialTheme.typography.forSize(size),
+        fontWeight = if (bold) FontWeight.Medium else FontWeight.Normal,
+        maxLines = lines,overflow = TextOverflow.Ellipsis)
 }
 @Composable
 fun Tool(icon: ImageVector, text: String, color: Color = ink, action: () -> Unit) {
@@ -303,36 +291,50 @@ fun Tool(icon: ImageVector, text: String, color: Color = ink, action: () -> Unit
 fun Action(text: String, modifier: Modifier = Modifier, primary: Boolean = true, icon: ImageVector? = null,
            shape: Shape = small, enabled: Boolean = true, action: () -> Unit) {
     val press = rememberPressSource()
-    Button(onClick = action, modifier.heightIn(min = 48.dp).pressScale(press), interactionSource = press, enabled = enabled, shape = shape, contentPadding = PaddingValues(14.dp, 8.dp),
-        colors = if (primary) ButtonDefaults.buttonColors()
+    Button(onClick = action, modifier.heightIn(min = if (primary) 52.dp else 48.dp).pressScale(press), interactionSource = press, enabled = enabled, shape = shape, contentPadding = PaddingValues(16.dp, 8.dp),
+        colors = if (primary) ButtonDefaults.buttonColors(contentColor = filledButtonContent)
             else ButtonDefaults.buttonColors(containerColor = soft, contentColor = ink)) {
-        if (icon != null) { Icon(icon,null,Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)) }
+        if (icon != null) { Icon(icon,null,Modifier.size(20.dp)); Spacer(Modifier.width(8.dp)) }
         Label(text, 14, LocalContentColor.current, true)
+    }
+}
+// Compact primary action for dense rows: a 36.dp pill inside a full-size 48.dp touch target.
+@Composable
+fun CompactAction(text: String, modifier: Modifier = Modifier, action: () -> Unit) {
+    val press = rememberPressSource()
+    Box(modifier.heightIn(min = 48.dp).pressScale(press)
+        .clickable(interactionSource = press, indication = null, role = Role.Button, onClick = action),
+        contentAlignment = Alignment.Center) {
+        Box(Modifier.height(36.dp).clip(small).background(brandOrange).padding(horizontal = 12.dp),
+            contentAlignment = Alignment.Center) {
+            Label(text, 14, filledButtonContent, true)
+        }
     }
 }
 @Composable
 fun Bar(title: String, back: Boolean = true, onBack: (() -> Unit)? = null, trailing: @Composable RowScope.() -> Unit = {}) {
     val vm = model
-    Box(Modifier.fillMaxWidth().heightIn(min = if (back) 56.dp else 64.dp)) {
+    Box(Modifier.fillMaxWidth().heightIn(min = 60.dp)) {
         if (back) {
             Box(Modifier.align(Alignment.CenterStart).offset(x = (-12).dp)) {
                 Tool(UiIcon.ChevronLeft,"返回") { if (onBack == null) vm.back() else onBack() }
             }
-            Box(Modifier.align(Alignment.Center).padding(horizontal = 62.dp)) {
+            Box(Modifier.align(Alignment.Center).padding(horizontal = 64.dp)) {
                 Label(title,18,bold = true,modifier = Modifier.semantics { heading() })
             }
         } else {
-            Label(title,28,bold = true,modifier = Modifier.align(Alignment.CenterStart).semantics { heading() })
+            Label(title,24,bold = true,modifier = Modifier.align(Alignment.CenterStart).padding(end = 96.dp).semantics { heading() })
         }
-        Row(Modifier.align(Alignment.CenterEnd).offset(x = 9.dp),verticalAlignment = Alignment.CenterVertically,content = trailing)
+        Row(Modifier.align(Alignment.CenterEnd).offset(x = 12.dp),verticalAlignment = Alignment.CenterVertically,content = trailing)
     }
 }
 @Composable
 fun Heading(text: String, sub: String = "", trailing: @Composable RowScope.() -> Unit = {}) {
     Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
-        Label(text, 18, bold = true, modifier = Modifier.semantics { heading() })
-        if (sub.isNotBlank()) Label(sub, 12, muted,modifier = Modifier.padding(start = 8.dp))
-        Spacer(Modifier.weight(1f))
+        FlowRow(Modifier.weight(1f),horizontalArrangement = Arrangement.spacedBy(gridGap)) {
+            Label(text,18,bold = true,modifier = Modifier.align(Alignment.CenterVertically).semantics { heading() })
+            if (sub.isNotBlank()) Label(sub,12,muted,modifier = Modifier.align(Alignment.CenterVertically))
+        }
         trailing()
     }
 }
@@ -353,14 +355,14 @@ fun Segments(labels: List<String>, value: Int, change: (Int) -> Unit) {
         val left by animateDpAsState(width * value.coerceAtLeast(0),CinemaMotion.spatial(),label = "分段选中位置")
         if (value in labels.indices) Box(Modifier.matchParentSize().padding(vertical = 4.dp)
             .wrapContentWidth(Alignment.Start).offset { IntOffset(left.roundToPx(),0) }
-            .width(width).background(peach,RoundedCornerShape(9.dp)))
+            .width(width).background(brandTint,RoundedCornerShape(4.dp)))
         Row(Modifier.fillMaxWidth().selectableGroup()) {
             labels.forEachIndexed { i,t ->
                 val selected = i == value
                 Box(Modifier.weight(1f).heightIn(min = 48.dp)
                     .selectable(selected,role = Role.Tab) { change(i) }.padding(vertical = 10.dp),
                     contentAlignment = Alignment.Center) {
-                    Label(t, 14, if (selected) accent else muted, selected)
+                    Label(t, 14, if (selected) accentText else muted, selected)
                 }
             }
         }
@@ -368,10 +370,10 @@ fun Segments(labels: List<String>, value: Int, change: (Int) -> Unit) {
 }
 @Composable
 fun Screen(title: String, tools: @Composable RowScope.() -> Unit = {}, body: @Composable ColumnScope.() -> Unit) {
-    Column(Modifier.fillMaxSize().systemBarsPadding().padding(horizontal = 20.dp)) {
+    Column(Modifier.fillMaxSize().systemBarsPadding().padding(horizontal = pageMargin)) {
         Bar(title, trailing = tools)
-        Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(bottom = 30.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp), content = body)
+        Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(top = 16.dp,bottom = 48.dp),
+            verticalArrangement = Arrangement.spacedBy(20.dp), content = body)
     }
 }
 @Composable
@@ -381,19 +383,22 @@ fun Empty(text: String) {
 
 @Composable
 fun Art(source: String, modifier: Modifier, desc: String? = null, fit: ContentScale = ContentScale.Crop,
-        size: ArtSize = ArtSize.Preview, onRatio: ((Float) -> Unit)? = null) {
+        size: ArtSize = ArtSize.Preview, onRatio: ((Float) -> Unit)? = null,
+        onBitmap: ((ImageBitmap) -> Unit)? = null) {
     fun measured(result: coil.compose.AsyncImagePainter.State.Success) {
         val image = result.result.drawable
         if (image.intrinsicHeight > 0 && image.intrinsicWidth > 0) onRatio?.invoke(image.intrinsicWidth.toFloat()/image.intrinsicHeight)
+        (image as? android.graphics.drawable.BitmapDrawable)?.bitmap?.let { onBitmap?.invoke(it.asImageBitmap()) }
     }
     when {
         source.isBlank() -> Box(modifier.background(soft), contentAlignment = Alignment.Center) {
             Icon(UiIcon.Film, desc, Modifier.size(34.dp), muted)
         }
         Edition.hasExamples && (source.startsWith("p:") || source.startsWith("s:")) -> {
-            val bitmap = Edition.examplePainter(source) ?: return
-            if (onRatio != null) SideEffect { onRatio(bitmap.intrinsicSize.width/bitmap.intrinsicSize.height) }
+            val bitmap = Edition.exampleBitmap(source) ?: return
+            if (onRatio != null) SideEffect { if (bitmap.height > 0) onRatio(bitmap.width.toFloat()/bitmap.height) }
             Image(bitmap, desc, modifier, contentScale = fit)
+            if (onBitmap != null) SideEffect { onBitmap(bitmap) }
         }
         source.startsWith("https://") -> {
             val vm = model

@@ -12,6 +12,17 @@ class LibraryTest {
     private val october = YearMonth.of(2026,10)
     private fun Library.count(month: YearMonth = october) = trend(month).getValue(month).size
 
+    @Test fun diaryGroupsByFullDateAndKeepsEveryEntryNewestFirst() {
+        val morning = Entry(movie = f.id,day = "2026-10-02",time = "08:15:00",kind = "progress")
+        val evening = morning.copy(id = "evening",time = "20:30:00",kind = "status")
+        val otherFilm = morning.copy(id = "review",movie = "other",time = "13:00:00",kind = "record")
+        val lastYear = morning.copy(id = "old",day = "2025-10-02")
+        val days = listOf(morning,lastYear,evening,otherFilm).byDiaryDay()
+        assertEquals(listOf("2026-10-02","2025-10-02"),days.keys.toList())
+        assertEquals(listOf(evening,otherFilm,morning),days["2026-10-02"])
+        assertEquals(listOf(lastYear),days["2025-10-02"])
+    }
+
     @Test fun manualReviewAndWatchingAreNotActivity() {
         val db = Library().save(f.copy(status = "在看"), "2026-10-02")
             .record(Entry(movie = f.id, day = "2026-10-02", text = "看到第1集", stars = 10))

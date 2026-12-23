@@ -33,15 +33,15 @@ import java.util.zip.ZipOutputStream
 
 @Composable
 fun Option(icon: ImageVector, title: String, hint: String = "", action: () -> Unit) {
-    Row(Modifier.fillMaxWidth().clickable(role = Role.Button,onClick = action).heightIn(min = 56.dp)
-        .padding(vertical = 8.dp),
+    Row(Modifier.fillMaxWidth().clickable(role = Role.Button,onClick = action).heightIn(min = 64.dp)
+        .padding(vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically) {
-        Icon(icon,null,Modifier.size(22.dp),muted)
+        Icon(icon,null,Modifier.size(24.dp),muted)
         Label(title,16,modifier = Modifier.weight(1f).padding(start = 16.dp,end = 8.dp),lines = 2)
         if (hint.isNotBlank()) Label(hint,13,muted,modifier = Modifier.padding(end = 6.dp))
-        Icon(UiIcon.ChevronRight,null,Modifier.size(18.dp),muted)
+        Icon(UiIcon.ChevronRight,null,Modifier.size(16.dp),muted)
     }
-    HorizontalDivider(Modifier.padding(start = 38.dp),color = line)
+    HorizontalDivider(color = line)
 }
 
 @Composable
@@ -51,18 +51,18 @@ fun Me(vm: PianKe) {
     LazyColumn(Modifier.fillMaxSize().systemBarsPadding(),contentPadding = mainPad) {
         item {
             Bar("我的",false) { Tool(UiIcon.Settings,"设置") { vm.show("设置") } }
-            Row(Modifier.fillMaxWidth().clip(round).clickable { vm.show("个人中心") }.padding(vertical = 21.dp),
+            Row(Modifier.fillMaxWidth().clip(round).clickable { vm.show("个人中心") }.padding(vertical = 20.dp),
                 verticalAlignment = Alignment.CenterVertically) {
-                Art(account?.avatar?.ifBlank { "avatar" } ?: vm.avatar,Modifier.size(66.dp).clip(CircleShape))
-                Column(Modifier.weight(1f).padding(horizontal = 14.dp)) {
+                Art(account?.avatar?.ifBlank { "avatar" } ?: vm.avatar,Modifier.size(64.dp).clip(CircleShape))
+                Column(Modifier.weight(1f).padding(horizontal = 16.dp),verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Label(vm.name,20,bold = true)
                     Label(account?.email ?: if (Edition.hasExamples && vm.sample) "仅供体验，与个人片库隔离" else "本机片库",12,subtle)
                 }
-                Icon(UiIcon.ChevronRight,null,Modifier.size(18.dp),ink)
+                Icon(UiIcon.ChevronRight,null,Modifier.size(16.dp),ink)
             }
             Metrics(states.map { status -> status to db.films.count { it.status == status } })
-            Spacer(Modifier.height(16.dp))
-            Box(Modifier.fillMaxWidth().height(124.dp).clip(round).clickable { vm.show("数据统计") }) {
+            Spacer(Modifier.height(sectionGap))
+            Box(Modifier.fillMaxWidth().height(128.dp).clip(cardShape).clickable { vm.show("数据统计") }) {
                 val photo = if (Edition.hasExamples && vm.sample) "s:3" else db.photos.firstOrNull()?.image
                 val film = if (photo == null) db.films.firstOrNull { it.backdrop.isNotBlank() } else null
                 val banner = photo ?: film?.backdrop
@@ -72,28 +72,29 @@ fun Me(vm: PianKe) {
                 else Icon(UiIcon.Clapperboard,null,Modifier.align(Alignment.CenterEnd).padding(end = 36.dp)
                     .size(84.dp),Color.White.copy(.22f))
                 Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color.Black.copy(.06f),Color.Black.copy(.68f)))))
-                Column(Modifier.align(Alignment.BottomStart).padding(17.dp)) {
+                Column(Modifier.align(Alignment.BottomStart).padding(16.dp)) {
                     Label("我的观影足迹",12,Color.White,true)
                     Label("数据统计",22,Color.White,true)
                 }
-                Icon(UiIcon.ArrowUpRight,null,Modifier.align(Alignment.BottomEnd).padding(17.dp).size(20.dp),Color.White)
+                Icon(UiIcon.ArrowUpRight,null,Modifier.align(Alignment.BottomEnd).padding(16.dp).size(20.dp),Color.White)
             }
-            Spacer(Modifier.height(10.dp))
+            Spacer(Modifier.height(20.dp))
             Heading("照片墙") {
                 Row(Modifier.clickable { vm.show("照片墙") }.padding(vertical = 12.dp),verticalAlignment = Alignment.CenterVertically) {
                     Label("全部 ",13,muted,true)
                     Icon(UiIcon.ChevronRight,null,Modifier.size(16.dp),muted)
                 }
             }
+            Spacer(Modifier.height(8.dp))
             if (db.photos.isEmpty()) {
-                Box(Modifier.fillMaxWidth().height(86.dp).clickable { vm.show("照片墙") }.clip(small).background(soft),
+                Box(Modifier.fillMaxWidth().height(88.dp).clickable { vm.show("照片墙") }.clip(small).background(soft),
                     contentAlignment = Alignment.Center) { Label("还没有剧照，去添加",13,muted) }
-            } else LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            } else LazyRow(horizontalArrangement = Arrangement.spacedBy(gridGap)) {
                 items(db.photos.take(12),key = { it.id }) { p ->
-                    Art(p.image,Modifier.size(153.dp,86.dp).clip(small).clickable { vm.show("照片",p.id) },"查看剧照")
+                    Art(p.image,Modifier.width(152.dp).aspectRatio(16f/9f).clip(cardShape).clickable { vm.show("照片",p.id) },"查看剧照")
                 }
             }
-            Spacer(Modifier.height(14.dp))
+            Spacer(Modifier.height(sectionGap))
             Option(UiIcon.Bookmark,"想看清单") { vm.watchTab = 1; vm.tab = 1 }
             Option(UiIcon.BookOpen,"观影日记") { vm.tab = 2 }
             Option(UiIcon.UserRound,"个人中心") { vm.show("个人中心") }
@@ -125,8 +126,8 @@ fun Account(vm: PianKe, page: String) {
         }) {
             Column(Modifier.align(Alignment.CenterHorizontally).padding(top = 18.dp).clip(small).clickable { pick() },
                 horizontalAlignment = Alignment.CenterHorizontally) {
-                Art(avatar.ifBlank { "avatar" },Modifier.size(66.dp).clip(CircleShape))
-                Label("更换头像",12,accent,true,Modifier.padding(12.dp))
+                Art(avatar.ifBlank { "avatar" },Modifier.size(64.dp).clip(CircleShape))
+                Label("更换头像",12,accentText,true,Modifier.padding(12.dp))
             }
             Field("昵称",name) { name = it }
             if (account != null) {
@@ -149,24 +150,24 @@ fun Account(vm: PianKe, page: String) {
                 Label("主题模式",14,muted)
                 Segments(listOf("系统","浅色","深色"),vm.theme) { vm.theme = it; vm.settings() }
                 Heading("首页海报样式")
-                Row(Modifier.selectableGroup(),horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(Modifier.selectableGroup(),horizontalArrangement = Arrangement.spacedBy(gridGap)) {
                     listOf("圆角","直角").forEachIndexed { i, name ->
                         val active = vm.rounded == (i == 0)
-                        val bg by animateColorAsState(if (active) peach else soft,CinemaMotion.fastEffects(),label = "海报样式")
+                        val bg by animateColorAsState(if (active) brandTint else soft,CinemaMotion.fastEffects(),label = "海报样式")
                         Row(Modifier.weight(1f).heightIn(min = 112.dp).selectable(active,role = Role.RadioButton) {
                             vm.rounded = i == 0
                             vm.settings()
                         }.clip(round).background(bg),horizontalArrangement = Arrangement.spacedBy(6.dp,Alignment.CenterHorizontally),
                             verticalAlignment = Alignment.CenterVertically) {
-                            val preview = Modifier.size(54.dp,81.dp).clip(RoundedCornerShape(if (i == 0) 8.dp else 0.dp))
+                            val preview = Modifier.size(56.dp,84.dp).clip(if (i == 0) cardShape else androidx.compose.ui.graphics.RectangleShape)
                             val poster = vm.library.films.firstOrNull { it.poster.isNotBlank() }?.poster
                             if (poster != null) Art(poster,preview)
                             else Box(preview.background(Brush.linearGradient(listOf(Color(0xFFFEA44C),Color(0xFFBA4900)))),
                                 contentAlignment = Alignment.Center) {
                                 Icon(UiIcon.Film,null,Modifier.size(28.dp),Color.White)
                             }
-                            Label(name,13,if (active) accent else ink,true)
-                            if (active) Icon(UiIcon.Check,null,Modifier.size(15.dp),accent)
+                            Label(name,13,if (active) accentText else ink,true)
+                            if (active) Icon(UiIcon.Check,null,Modifier.size(15.dp),brandOrange)
                         }
                     }
                 }
@@ -180,7 +181,7 @@ fun Account(vm: PianKe, page: String) {
                 val updates = (vm.app as PianKeApp).updates
                 Logo(about = true)
                 Label("安卓端 · ${BuildConfig.VERSION_NAME}",13,subtle,modifier = Modifier.align(Alignment.CenterHorizontally))
-                Spacer(Modifier.height(14.dp))
+                Spacer(Modifier.height(16.dp))
                 Option(UiIcon.RefreshCw,"检查更新",when {
                     updates.downloading -> "已下载 ${updates.progress}%"
                     updates.checking -> "正在检查…"
@@ -203,7 +204,7 @@ fun Account(vm: PianKe, page: String) {
 }
 @Composable
 private fun LogoutButton(vm: PianKe) {
-    PressTextButton({ vm.sheet("退出登录") },Modifier.fillMaxWidth().height(46.dp),shape = small,
+    PressTextButton({ vm.sheet("退出登录") },Modifier.fillMaxWidth().heightIn(min = 48.dp),shape = small,
         colors = ButtonDefaults.textButtonColors(containerColor = soft)) {
         Label("退出登录",14,MaterialTheme.colorScheme.error,true)
     }
@@ -251,7 +252,7 @@ private fun ColumnScope.Login(vm: PianKe, page: String) {
             PressTextButton({ vm.show("重置密码") }) { Label("忘记密码？",14,muted) }
         }
     }
-    Action(page,Modifier.fillMaxWidth().height(48.dp),
+    Action(page,Modifier.fillMaxWidth().heightIn(min = 52.dp),
         enabled = !vm.busy && email.isNotBlank() && password.isNotBlank() && (login || code.isNotBlank())) {
         if (!login && !signup && password != confirm) vm.message("两次输入的新密码不一致")
         else if (login) vm.login(email,password)
@@ -279,7 +280,7 @@ fun ExportSheet(vm: PianKe, close: () -> Unit) {
     }
     Label("包含 ${db.films.size} 部影视、${db.logs.count { !it.manual }} 条观影日记和 ${db.logs.count { it.manual }} 条追剧记录。海报与截图不会导出。",14,muted,lines = 5)
     Row(Modifier.fillMaxWidth().clip(round).background(soft).padding(16.dp),verticalAlignment = Alignment.CenterVertically) {
-        Icon(UiIcon.FileSpreadsheet,null,Modifier.size(18.dp))
+        Icon(UiIcon.FileSpreadsheet,null,Modifier.size(16.dp))
         Label("   $file",13)
     }
     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {

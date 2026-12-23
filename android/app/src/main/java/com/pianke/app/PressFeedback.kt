@@ -23,28 +23,32 @@ import androidx.compose.ui.node.DrawModifierNode
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
-// Keep the bright brand orange for accents and use stronger contrast for text and actions.
+// Solid controls and icons share the same orange. Text on light surfaces needs more contrast.
+private fun ColorScheme.withBrand(orange: Color, text: Color): ColorScheme {
+    val tint = orange.copy(alpha = .10f)
+    return copy(
+        primary = orange, onPrimary = Color(0xFF12100C), surfaceTint = orange,
+        primaryContainer = tint, onPrimaryContainer = text,
+        secondaryContainer = tint, onSecondaryContainer = text
+    )
+}
+
 internal val LightCinemaColors = lightColorScheme(
-    primary = Color(0xFFAE4900), onPrimary = Color.White,
-    tertiary = Color(0xFFE86B00), onTertiary = Color.White,
-    primaryContainer = Color(0xFFFFF1DF), onPrimaryContainer = Color(0xFF923C00),
-    secondaryContainer = Color(0xFFFFF1DF), onSecondaryContainer = Color(0xFF923C00),
-    surface = Color.White, surfaceContainer = Color(0xFFF6F5F2), onSurface = Color(0xFF22221F),
-    onSurfaceVariant = Color(0xFF605E59), outline = Color(0xFF85817A), outlineVariant = Color(0xFFE6E3DD)
-)
+    surface = Color.White, surfaceContainer = Color(0xFFF5F5F5), onSurface = Color(0xFF262626),
+    surfaceContainerHigh = Color.White, surfaceContainerHighest = Color.White,
+    onSurfaceVariant = Color(0xFF595959), outline = Color(0xFF858585), outlineVariant = Color(0xFFE0E0E0)
+).withBrand(orange = Color(0xFFEF7800),text = Color(0xFFAE4900))
 internal val DarkCinemaColors = darkColorScheme(
-    primary = Color(0xFFFFAC65), onPrimary = Color(0xFF4C2100),
-    tertiary = Color(0xFFFF9D45), onTertiary = Color(0xFF4C2100),
-    primaryContainer = Color(0xFF482E18), onPrimaryContainer = Color(0xFFFFC28C),
-    secondaryContainer = Color(0xFF482E18), onSecondaryContainer = Color(0xFFFFC28C),
-    surface = Color(0xFF1C1B19), surfaceContainer = Color(0xFF2B2A27), onSurface = Color(0xFFF7F5EF),
-    onSurfaceVariant = Color(0xFFC7C3BB), outline = Color(0xFFA19B91), outlineVariant = Color(0xFF45423E)
-)
+    // 8%, 12% and 14% white overlays on the dark canvas for cards, dock and sheets.
+    surface = Color(0xFF141414), surfaceContainer = Color(0xFF272727), onSurface = Color(0xFFDCDCDC),
+    surfaceContainerHigh = Color(0xFF303030), surfaceContainerHighest = Color(0xFF353535),
+    onSurfaceVariant = Color(0xFFADADAD), outline = Color(0xFF999999), outlineVariant = Color(0xFF303030)
+).withBrand(orange = Color(0xFFFF912A),text = Color(0xFFFFAC65))
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun PianKeTheme(colors: ColorScheme, content: @Composable () -> Unit) {
-    MaterialTheme(colorScheme = colors) {
+    MaterialTheme(colorScheme = colors,typography = cinemaType) {
         CompositionLocalProvider(
             LocalRippleConfiguration provides null,
             LocalIndication provides PressScale,
@@ -110,7 +114,7 @@ internal fun Modifier.pressScale(source: InteractionSource) = indication(source,
 @Composable
 internal fun PressTextButton(
     onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true,
-    shape: Shape = ButtonDefaults.textShape, colors: ButtonColors = ButtonDefaults.textButtonColors(),
+    shape: Shape = ButtonDefaults.textShape, colors: ButtonColors = ButtonDefaults.textButtonColors(contentColor = accentText),
     contentPadding: PaddingValues = ButtonDefaults.TextButtonContentPadding,
     content: @Composable RowScope.() -> Unit
 ) {

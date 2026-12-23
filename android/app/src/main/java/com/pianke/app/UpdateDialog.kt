@@ -48,7 +48,7 @@ internal fun UpdateDialog(updates: AppUpdates) {
                 when {
                     updates.downloading -> {
                         LinearProgressIndicator(progress = { updates.progress / 100f },
-                            modifier = Modifier.fillMaxWidth(),color = Orange,trackColor = soft)
+                            modifier = Modifier.fillMaxWidth(),color = brandOrange,trackColor = soft)
                         Label(if (updates.progress == 100) "正在校验安装包…" else "正在下载  ${updates.progress}%",13,muted)
                     }
                     updates.ready -> Label("安装包已校验，安装时请按系统提示确认。",13,muted,lines = 3)
@@ -69,7 +69,7 @@ internal fun UpdateDialog(updates: AppUpdates) {
         },
         confirmButton = {
             when {
-                updates.downloading -> PressTextButton({ updates.pause() }) { Label("暂停",14,accent) }
+                updates.downloading -> PressTextButton({ updates.pause() }) { Label("暂停",14,accentText) }
                 updates.ready -> Action("立即安装") {
                     if (context.packageManager.canRequestPackageInstalls()) install()
                     else try {

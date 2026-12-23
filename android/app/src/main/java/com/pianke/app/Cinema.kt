@@ -33,8 +33,6 @@ import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.semantics.*
 
-val mainPad = PaddingValues(start = 20.dp, end = 20.dp, top = 0.dp, bottom = 110.dp)
-
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun Home(vm: PianKe) {
@@ -66,7 +64,7 @@ fun Home(vm: PianKe) {
 @Composable
 private fun FilmRefreshIndicator(state: PullToRefreshState, refreshing: Boolean, modifier: Modifier) {
     PullToRefreshDefaults.IndicatorBox(state,refreshing,modifier,containerColor = Color.White) {
-        val orange = Orange
+        val orange = brandOrange
         val angle = if (refreshing) rememberInfiniteTransition(label = "刷新片库").animateFloat(
             initialValue = 0f, targetValue = 360f,
             animationSpec = infiniteRepeatable(tween(820,easing = LinearEasing)), label = "刷新进度"
@@ -90,11 +88,12 @@ private fun HomeContent(vm: PianKe) {
     var score by rememberSaveable { mutableIntStateOf(0) }
     var sort by rememberSaveable { mutableIntStateOf(0) }
     var filter by rememberSaveable { mutableStateOf(false) }
-    var menu by remember { mutableStateOf(false) }
+    var showSort by rememberSaveable { mutableStateOf(false) }
     val filters = listOf(type,status,score).count { it != 0 }
     fun clearFilters() { type = 0; status = 0; score = 0 }
     val orders = listOf("最近添加","最近观看","公众评分","上映年份","片名排序")
     val recent = remember(db) { db.recent() }
+    val columns = currentPosterColumns()
     val films = remember(db, type, status, score, sort) {
         val result = db.films.filter {
             (type == 0 || it.type == types[type-1]) && (status == 0 || it.status == states[status-1]) &&
@@ -114,48 +113,37 @@ private fun HomeContent(vm: PianKe) {
     LazyColumn(Modifier.fillMaxSize().systemBarsPadding(), contentPadding = mainPad) {
         item {
             Bar("我的影院", false) { Tool(UiIcon.Search,"搜索影视") { vm.show("搜索影视") } }
-            Spacer(Modifier.height(8.dp))
-            if (recent.isNotEmpty()) Hero(vm, recent)
-            Spacer(Modifier.height(12.dp))
+            if (recent.isNotEmpty()) {
+                Spacer(Modifier.height(16.dp))
+                Hero(vm, recent)
+                Spacer(Modifier.height(24.dp))
+            }
             if (db.films.isNotEmpty()) Heading(if (filters == 0) "全部影视" else "筛选结果", "${films.size} 部") {
                 val active = filter || filters > 0
                 if (filters > 0) PressTextButton({ clearFilters() },contentPadding = PaddingValues(horizontal = 8.dp)) {
-                    Label("重置",14,accent,true)
+                    Label("重置",14,accentText,true)
                 }
                 PressIconButton({ filter = !filter },Modifier.semantics {
                     stateDescription = (if (filter) "已展开" else "已收起") + "，已选 $filters 项"
                 },colors = IconButtonDefaults.iconButtonColors(
-                    containerColor = if (active) peach else Color.Transparent, contentColor = if (active) accent else ink
-                )) { Icon(UiIcon.SlidersHorizontal,"筛选",Modifier.size(22.dp)) }
-                Box {
-                    PressIconButton({ menu = true }, Modifier.semantics { stateDescription = orders[sort] }) {
-                        Icon(UiIcon.ArrowUpDown,"排序",Modifier.size(22.dp),if (menu || sort != 0) accent else ink)
-                    }
-                    DropdownMenu(menu,{ menu = false },modifier = Modifier.widthIn(min = 168.dp).menuSurface(),
-                        shape = RoundedCornerShape(20.dp),containerColor = Color.Transparent,shadowElevation = 8.dp) {
-                        orders.forEachIndexed { i,t ->
-                            PressMenuItem(text = { Label(t,16,if (sort == i) accent else ink,sort == i) },
-                                modifier = Modifier.padding(horizontal = 5.dp).heightIn(min = 48.dp)
-                                    .semantics { selected = sort == i },
-                                contentPadding = PaddingValues(horizontal = 12.dp),
-                                trailingIcon = { if (i == sort) Icon(UiIcon.Check,null,Modifier.size(20.dp),accent) },
-                                onClick = { sort = i; menu = false })
-                        }
-                    }
+                    containerColor = if (active) brandTint else Color.Transparent, contentColor = if (active) brandOrange else ink
+                )) { Icon(UiIcon.SlidersHorizontal,"筛选",Modifier.size(20.dp)) }
+                PressIconButton({ showSort = true },Modifier.semantics { stateDescription = orders[sort] }) {
+                    Icon(UiIcon.ArrowUpDown,"排序",Modifier.size(20.dp),if (showSort || sort != 0) brandOrange else ink)
                 }
             }
             ExpandFromTop(filter) {
-                Column(Modifier.padding(top = 4.dp,bottom = 8.dp)) {
+                Column(Modifier.padding(top = 8.dp,bottom = 12.dp),verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Choices(listOf("全部") + types,type,"类型") { type = it }
                     Choices(listOf("全部") + states,status,"状态") { status = it }
                     Choices(listOf("不限","7 分以上","8 分以上","9 分以上"),score,"评分") { score = it }
                 }
             }
-            Spacer(Modifier.height(8.dp))
+            Spacer(Modifier.height(16.dp))
             if (db.films.isEmpty()) {
                 Column(Modifier.fillMaxWidth().padding(top = 64.dp), horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Icon(UiIcon.Film,null,Modifier.size(40.dp),Orange)
+                    Icon(UiIcon.Film,null,Modifier.size(40.dp),brandOrange)
                     Label("影院里还没有影视",18,bold = true)
                     Label("把想看和看过的作品收藏在这里",14,muted)
                     Action("添加第一部影视", icon = UiIcon.Plus) { vm.show("添加") }
@@ -166,27 +154,65 @@ private fun HomeContent(vm: PianKe) {
                 }
             } else if (films.isEmpty()) Empty("没有符合筛选条件的影视")
         }
-        grid(vm, films)
+        grid(vm,films,columns)
+    }
+    if (showSort) SortSheet(orders,sort,onDismiss = { showSort = false }) { sort = it }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun SortSheet(orders: List<String>, sort: Int, onDismiss: () -> Unit, onSelect: (Int) -> Unit) {
+    val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val scope = rememberCoroutineScope()
+    fun close() {
+        scope.launch { sheet.hide(); onDismiss() }
+    }
+    ModalBottomSheet(onDismissRequest = onDismiss,sheetState = sheet,shape = sheetShape,
+        scrimColor = modalShade,containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,contentColor = ink,
+        dragHandle = { Box(Modifier.padding(top = 10.dp,bottom = 4.dp).size(40.dp,4.dp).clip(CircleShape).background(line)) }) {
+        Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState())
+            .padding(start = pageMargin,end = pageMargin,bottom = 24.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Label("排序方式",20,bold = true,modifier = Modifier.weight(1f).semantics { heading() })
+                Tool(UiIcon.X,"关闭") { close() }
+            }
+            Column(Modifier.padding(top = 8.dp).selectableGroup()) {
+                orders.forEachIndexed { index,order ->
+                    if (index > 0) HorizontalDivider(thickness = 0.5.dp,color = line)
+                    val active = index == sort
+                    Row(Modifier.fillMaxWidth().heightIn(min = 56.dp)
+                        .selectable(active,role = Role.RadioButton) { onSelect(index); close() }
+                        .padding(end = 12.dp),verticalAlignment = Alignment.CenterVertically) {
+                        Label(order,16,if (active) accentText else ink,active,Modifier.weight(1f))
+                        if (active) Icon(UiIcon.Check,null,Modifier.size(24.dp),brandOrange)
+                    }
+                }
+            }
+        }
     }
 }
 
 @Composable
 fun Choices(labels: List<String>, value: Int, title: String = "", change: (Int) -> Unit) {
+    val scroll = rememberLazyListState(initialFirstVisibleItemIndex = value.coerceAtLeast(0))
+    LaunchedEffect(value) {
+        if (value in labels.indices) scroll.animateScrollToItem(value)
+    }
     Row(Modifier.fillMaxWidth(),verticalAlignment = Alignment.CenterVertically) {
         if (title.isNotEmpty()) Label(title,12,muted,true,Modifier.padding(end = 12.dp))
-        FlowRow(Modifier.weight(1f).selectableGroup(),horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-            labels.forEachIndexed { i,t ->
+        LazyRow(Modifier.weight(1f).selectableGroup(),state = scroll,horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+            itemsIndexed(labels) { i,t ->
                 val active = i == value
                 Box(Modifier.selectable(active,role = Role.RadioButton) { change(i) }
                     .sizeIn(minWidth = 48.dp,minHeight = 48.dp),contentAlignment = Alignment.Center) {
-                    Row(Modifier.background(if (active) peach else Color.Transparent,CircleShape)
+                    Row(Modifier.background(if (active) brandTint else Color.Transparent,CircleShape)
                         .padding(horizontal = if (active) 7.dp else 6.dp,vertical = 7.dp),
                         verticalAlignment = Alignment.CenterVertically) {
                         if (active) {
-                            Icon(UiIcon.Check,null,Modifier.size(14.dp),accent)
+                            Icon(UiIcon.Check,null,Modifier.size(14.dp),brandOrange)
                             Spacer(Modifier.width(2.dp))
                         }
-                        Label(t,14,if (active) accent else muted,active)
+                        Label(t,14,if (active) accentText else muted,active)
                     }
                 }
             }
@@ -195,10 +221,17 @@ fun Choices(labels: List<String>, value: Int, title: String = "", change: (Int) 
 }
 @Composable
 fun Hero(vm: PianKe, films: List<Film>) {
+    val minHeight = (176 + 80 * (LocalDensity.current.fontScale - 1).coerceIn(0f,1f)).dp
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val height = (maxWidth * 9 / 16).coerceIn(minHeight,320.dp)
+        HeroPages(vm,films,Modifier.fillMaxWidth().height(height).clip(cardShape))
+    }
+}
+
+@Composable
+private fun HeroPages(vm: PianKe, films: List<Film>, modifier: Modifier) {
     val pager = rememberPagerState { films.size }
-    val fontScale = LocalDensity.current.fontScale
-    Box(Modifier.fillMaxWidth().heightIn(min = (184 + 78 * (fontScale - 1).coerceAtLeast(0f)).dp)
-        .aspectRatio(1.78f).clip(RoundedCornerShape(20.dp))) {
+    Box(modifier) {
         HorizontalPager(pager, Modifier.fillMaxSize(), key = { films[it].id }) { i ->
             val f = films[i]
             Box(Modifier.fillMaxSize().clickable(onClick = { vm.show("详情",f.id) }).background(Color.DarkGray)) {
@@ -206,25 +239,16 @@ fun Hero(vm: PianKe, films: List<Film>) {
                 Art(image, Modifier.fillMaxSize(),size = f.backdropSize)
                 Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(listOf(Color(0x66091717),Color.Transparent)))
                     .background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(.18f), Color(0xEB061311)))))
-                Row(Modifier.padding(12.dp).background(Color.Black.copy(.54f),CircleShape)
-                    .padding(10.dp,6.dp),verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.padding(16.dp).background(Color.Black.copy(.48f),CircleShape)
+                    .padding(8.dp,4.dp),verticalAlignment = Alignment.CenterVertically) {
                     Icon(UiIcon.History, null, Modifier.size(16.dp),Color.White)
-                    Spacer(Modifier.width(6.dp))
+                    Spacer(Modifier.width(4.dp))
                     Label("最近观看",12,Color.White,true)
                 }
-                Row(Modifier.align(Alignment.BottomStart).padding(start = 16.dp,end = 16.dp,bottom = if (films.size > 1) 48.dp else 16.dp),
-                    verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f).padding(end = 8.dp),verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Label(f.title,24,Color.White,true)
-                        Label(if (f.total > 0) "已看 ${f.ep} ${f.unit}  /  共 ${f.total} ${f.unit}" else f.status,13,Color.White,true)
-                    }
-                    val stepPress = rememberPressSource()
-                    if (f.status != "已看完") FilledTonalButton({ vm.step(f) },Modifier.pressScale(stepPress),
-                        interactionSource = stepPress,
-                        colors = ButtonDefaults.filledTonalButtonColors(containerColor = Color.White.copy(.94f)),
-                        contentPadding = PaddingValues(14.dp,8.dp)) {
-                        Label(stepTitle(f),14,LightCinemaColors.primary,true)
-                    }
+                Column(Modifier.align(Alignment.BottomStart).padding(start = pageMargin,end = pageMargin,
+                    bottom = if (films.size > 1) 40.dp else 16.dp),verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Label(f.title,16,Color.White,true)
+                    Label(if (f.total > 0) "已看 ${f.ep} ${f.unit}  /  共 ${f.total} ${f.unit}" else f.status,10,Color.White)
                 }
             }
         }
@@ -233,10 +257,11 @@ fun Hero(vm: PianKe, films: List<Film>) {
             repeat(films.size) { i ->
                 val active = i == pager.currentPage
                 val distance = kotlin.math.abs(pager.currentPage - i + pager.currentPageOffsetFraction).coerceAtMost(1f)
-                val width = (24f - 18f * distance).dp
-                Box(Modifier.size(48.dp).semantics { contentDescription = "最近观看第 ${i+1} 部，${films[i].title}" }
-                    .selectable(active,role = Role.Tab) { scope.launch { pager.animateScrollToPage(i,animationSpec = CinemaMotion.spatial()) } },contentAlignment = Alignment.Center) {
-                    Box(Modifier.height(6.dp).width(width).clip(CircleShape).background(Color.White.copy(1f - .4f * distance)))
+                val width = (20f - 14f * distance).dp
+                Box(Modifier.semantics { contentDescription = "最近观看第 ${i+1} 部，${films[i].title}" }
+                    .selectable(active,role = Role.Tab) { scope.launch { pager.animateScrollToPage(i,animationSpec = CinemaMotion.spatial()) } }
+                    .height(40.dp).padding(horizontal = 6.dp),contentAlignment = Alignment.Center) {
+                    Box(Modifier.height(6.dp).width(width).clip(CircleShape).background(Color.White.copy(1f - .5f * distance)))
                 }
             }
         }
@@ -254,40 +279,40 @@ fun stepTitle(f: Film) = when {
 fun Progress(f: Film) {
     val target = if (f.status == "已看完") 1f else f.fraction
     val ratio by animateFloatAsState(target,CinemaMotion.slowEffects(),label = "观看进度")
-    Box(Modifier.fillMaxWidth().height(5.dp).progressSemantics(target).clip(CircleShape).background(line)) {
-        Box(Modifier.fillMaxWidth(ratio).fillMaxHeight().clip(CircleShape).background(Orange))
+    Box(Modifier.fillMaxWidth().height(4.dp).progressSemantics(target).clip(CircleShape).background(line)) {
+        Box(Modifier.fillMaxWidth(ratio).fillMaxHeight().clip(CircleShape).background(brandOrange))
     }
 }
-fun LazyListScope.grid(vm: PianKe, films: List<Film>, postersOnly: Boolean = false) {
-    items(films.chunked(3)) { trio ->
-        Row(Modifier.fillMaxWidth().padding(bottom = 18.dp),horizontalArrangement = Arrangement.spacedBy(11.dp)) {
-            trio.forEach { f ->
+fun LazyListScope.grid(vm: PianKe, films: List<Film>, columns: Int, postersOnly: Boolean = false) {
+    items(films.chunked(columns)) { row ->
+        Row(Modifier.fillMaxWidth().padding(bottom = sectionGap),horizontalArrangement = Arrangement.spacedBy(gridGap)) {
+            row.forEach { f ->
                 Column(Modifier.weight(1f).clickable(onClickLabel = "打开影片详情",onClick = { vm.show("详情", f.id) })) {
-                    Box(Modifier.fillMaxWidth().aspectRatio(2f/3).clip(if (vm.rounded) small else androidx.compose.ui.graphics.RectangleShape).background(soft)) {
+                    Box(Modifier.fillMaxWidth().aspectRatio(2f/3).clip(if (vm.rounded) cardShape else androidx.compose.ui.graphics.RectangleShape).background(soft)) {
                         Art(f.poster, Modifier.fillMaxSize())
-                        if (!postersOnly && f.rating > 0) Row(Modifier.align(Alignment.BottomEnd).padding(4.dp).clip(RoundedCornerShape(5.dp))
-                            .background(Color.Black.copy(.68f)).padding(5.dp,2.dp),verticalAlignment = Alignment.CenterVertically) {
-                            Icon(UiIcon.Star,null,Modifier.size(13.dp),Color(0xFFFFBE40))
-                            Label(" ${f.rating}",11,Color.White,true)
+                        if (!postersOnly && f.rating > 0) Row(Modifier.align(Alignment.BottomEnd).padding(4.dp).clip(RoundedCornerShape(4.dp))
+                            .background(Color.Black.copy(.68f)).padding(horizontal = 4.dp),verticalAlignment = Alignment.CenterVertically) {
+                            Icon(UiIcon.Star,null,Modifier.size(12.dp),brandOrange)
+                            Label(" ${f.rating}",12,Color.White,true)
                         }
                     }
-                    Label(f.title,14,bold = true,modifier = Modifier.padding(top = 8.dp,bottom = 2.dp))
+                    Label(f.title,14,bold = true,modifier = Modifier.padding(top = 12.dp,bottom = 4.dp))
                     if (!postersOnly) Row(verticalAlignment = Alignment.CenterVertically) {
-                        val dot = when (f.status) { "在看" -> Orange; "已看完" -> Color(0xFF39B784); else -> Color(0xFF80ABCE) }
+                        val dot = when (f.status) { "在看" -> brandOrange; "已看完" -> Color(0xFF3FBD6B); else -> Color(0xFF45A2D3) }
                         Box(Modifier.size(6.dp).clip(CircleShape).background(dot))
-                        Label(" ${f.status} · ${f.type}",12,subtle)
+                        Label("${f.status} · ${f.type}",12,subtle,modifier = Modifier.padding(start = 4.dp))
                     }
                 }
             }
-            repeat(3-trio.size) { Spacer(Modifier.weight(1f)) }
+            repeat(columns-row.size) { Spacer(Modifier.weight(1f)) }
         }
     }
 }
 @Composable
 fun Rating(f: Film) {
     if (f.rating > 0) Row(verticalAlignment = Alignment.CenterVertically) {
-        Icon(UiIcon.Star,null,Modifier.size(13.dp),accent)
-        Label(" ${f.rating}",13,accent,true)
+        Icon(UiIcon.Star,null,Modifier.size(16.dp),brandOrange)
+        Label(" ${f.rating}",13,accentText,true)
     }
 }
 
@@ -298,14 +323,15 @@ fun Watching(vm: PianKe) {
     val db = vm.library
     val films = remember(db,tab) { db.films.filter { it.status == states[1-tab] }.sortedByDescending { it.pin } }
     val lists = rememberSaveableStateHolder()
-    Column(Modifier.fillMaxSize().systemBarsPadding().padding(horizontal = 20.dp)) {
+    Column(Modifier.fillMaxSize().systemBarsPadding().padding(horizontal = pageMargin)) {
         Bar(if (watching) "追剧中" else "想看清单",false) { Tool(UiIcon.Search,"搜索") { vm.show("搜索影视") } }
+        Spacer(Modifier.height(12.dp))
         Segments(listOf("在看","想看"),tab) { vm.watchTab = it }
         lists.SaveableStateProvider(tab) {
-            LazyColumn(contentPadding = PaddingValues(bottom = 110.dp)) {
+            LazyColumn(contentPadding = PaddingValues(bottom = dockClearance)) {
                 if (films.isEmpty()) item {
                     Column(Modifier.fillMaxWidth().padding(top = 56.dp),horizontalAlignment = Alignment.CenterHorizontally) {
-                        Icon(if (watching) UiIcon.TvMinimalPlay else UiIcon.Bookmark,null,Modifier.size(36.dp),accent)
+                        Icon(if (watching) UiIcon.TvMinimalPlay else UiIcon.Bookmark,null,Modifier.size(36.dp),brandOrange)
                         Label(if (watching) "还没有在看的影视" else "想看清单还是空的",16,bold = true,
                             modifier = Modifier.padding(vertical = 16.dp))
                         Action("添加影视",icon = UiIcon.Plus) { vm.show("添加") }
@@ -314,11 +340,11 @@ fun Watching(vm: PianKe) {
                 itemsIndexed(films, key = { _, f -> f.id }) { index, f ->
                     Column(Modifier.animateItem(fadeInSpec = null, placementSpec = CinemaMotion.spatial(), fadeOutSpec = null)) {
                         if (index > 0) HorizontalDivider(color = line)
-                        Row(Modifier.fillMaxWidth().clickable { vm.show("详情",f.id) }.padding(vertical = 16.dp),
-                            horizontalArrangement = Arrangement.spacedBy(15.dp)) {
-                            Art(f.poster,Modifier.size(88.dp,132.dp).clip(small).background(soft))
-                            Column(Modifier.weight(1f).heightIn(min = 128.dp).padding(bottom = if (watching) 0.dp else 5.dp),verticalArrangement = Arrangement.SpaceBetween) {
-                                Row(Modifier.heightIn(min = 39.dp),verticalAlignment = Alignment.CenterVertically) {
+                        Row(Modifier.fillMaxWidth().clickable { vm.show("详情",f.id) }.padding(vertical = 20.dp),
+                            horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                            Art(f.poster,Modifier.size(88.dp,132.dp).clip(cardShape).background(soft))
+                            Column(Modifier.weight(1f).heightIn(min = 132.dp).padding(bottom = if (watching) 0.dp else 4.dp),verticalArrangement = Arrangement.SpaceBetween) {
+                                Row(Modifier.heightIn(min = 36.dp),verticalAlignment = Alignment.CenterVertically) {
                                     Label(f.title,16,bold = true,modifier = Modifier.weight(1f).padding(end = 8.dp),lines = 2)
                                     if (watching) Rating(f)
                                     else Tool(if (f.pin) UiIcon.PinOff else UiIcon.Pin,if (f.pin) "取消置顶" else "置顶") {
@@ -331,21 +357,21 @@ fun Watching(vm: PianKe) {
                                     else if (f.total > 0) Label("已看 ${f.progress}",13,muted)
                                 }
                                 if (watching && f.total > 0) {
-                                    Spacer(Modifier.height(8.dp))
+                                    Spacer(Modifier.height(12.dp))
                                     Progress(f)
                                 }
                                 val editProgress = watching && f.total > 0 && !f.hasEpisodeSegments
-                                FlowRow(Modifier.fillMaxWidth().padding(top = 4.dp),
+                                FlowRow(Modifier.fillMaxWidth().padding(top = 8.dp),
                                     horizontalArrangement = if (editProgress || (!watching && f.pin)) Arrangement.SpaceBetween else Arrangement.End) {
                                     if (editProgress) PressTextButton({ vm.sheet("进度",f.id) },contentPadding = PaddingValues(0.dp)) {
                                         Label("更新进度",14,muted)
-                                    } else if (!watching && f.pin) Label("已置顶",12,accent,modifier = Modifier.padding(vertical = 14.dp))
+                                    } else if (!watching && f.pin) Label("已置顶",12,accentText,modifier = Modifier.padding(vertical = 14.dp))
                                     val stepPress = rememberPressSource()
                                     FilledTonalButton({
                                         if (watching) vm.step(f) else vm.commit(vm.library.save(f.copy(status = "在看")))
                                     },Modifier.pressScale(stepPress),interactionSource = stepPress,
-                                        shape = small, contentPadding = PaddingValues(14.dp,8.dp)) {
-                                        Label(if (watching) stepTitle(f) else "开始观看",14,accent,true)
+                                        shape = small, contentPadding = PaddingValues(16.dp,8.dp)) {
+                                        Label(if (watching) stepTitle(f) else "开始观看",14,accentText,true)
                                     }
                                 }
                             }
@@ -375,15 +401,18 @@ fun Search(vm: PianKe, title: String) {
             db.logs.filter { e -> e.text.contains(query,true) || e.movie in ids }
         }
     }
+    val diaryDays = remember(entries) { entries.byDiaryDay() }
     val history = vm.searchHistory
     val results = rememberLazyListState()
+    val columns = currentPosterColumns()
     var lastQuery by rememberSaveable { mutableStateOf(query) }
     LaunchedEffect(query) {
         if (lastQuery != query) results.scrollToItem(0)
         lastQuery = query
     }
-    Column(Modifier.fillMaxSize().systemBarsPadding().padding(horizontal = 20.dp)) {
+    Column(Modifier.fillMaxSize().systemBarsPadding().padding(horizontal = pageMargin)) {
         Bar(title)
+        Spacer(Modifier.height(12.dp))
         SearchField(if (filmSearch) "片名、年份、标签" else "搜索片名或日记内容",q,{
             if (filmSearch && query.isNotEmpty()) {
                 history.remove(query)
@@ -391,26 +420,30 @@ fun Search(vm: PianKe, title: String) {
                 if (history.size > 5) history.removeAt(5)
             }
         },autoFocus = true) { q = it }
-        LazyColumn(Modifier.weight(1f).padding(top = 12.dp),state = results,contentPadding = PaddingValues(bottom = 24.dp)) {
+        LazyColumn(Modifier.weight(1f).padding(top = 16.dp),state = results,contentPadding = PaddingValues(bottom = 32.dp)) {
             if (query.isBlank() && filmSearch) {
                 val examples = if (Edition.hasExamples && history.isEmpty() && vm.sample) listOf("夏日","潮汐","沙海","夜曲") else history
                 if (examples.isNotEmpty()) item {
                     Heading(if (Edition.hasExamples && history.isEmpty()) "搜索示例" else "最近搜索") {
                         if (history.isNotEmpty()) PressTextButton({ history.clear() }) { Text("清空") }
                     }
-                    Row(Modifier.horizontalScroll(rememberScrollState()),horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+                    Row(Modifier.padding(top = 8.dp,bottom = 16.dp).horizontalScroll(rememberScrollState()),horizontalArrangement = Arrangement.spacedBy(gridGap)) {
                         examples.forEach { word -> Action(word,primary = false) { focus.clearFocus(); q = word } }
                     }
                 }
-                val recent = db.recent().take(3)
-                item { Heading(if (recent.isEmpty()) "最近添加" else "最近观看") }
-                grid(vm,recent.ifEmpty { hits.take(3) })
+                val recent = db.recent().take(columns)
+                item {
+                    Heading(if (recent.isEmpty()) "最近添加" else "最近观看")
+                    Spacer(Modifier.height(8.dp))
+                }
+                grid(vm,recent.ifEmpty { hits.take(columns) },columns)
             } else {
                 val count = if (filmSearch) hits.size else entries.size
                 if (count > 0 && query.isNotEmpty()) item {
                     Heading("搜索结果",if (filmSearch) "$count 部" else "$count 条")
+                    Spacer(Modifier.height(8.dp))
                 }
-                if (filmSearch) grid(vm,hits) else timeline(vm,entries)
+                if (filmSearch) grid(vm,hits,columns) else timeline(vm,diaryDays)
             }
             if (if (filmSearch) hits.isEmpty() else entries.isEmpty()) item {
                 Empty(if (query.isBlank()) "暂无记录" else "未找到匹配结果，试试其他关键词")
@@ -421,12 +454,13 @@ fun Search(vm: PianKe, title: String) {
 
 @Composable
 fun FilmList(vm: PianKe, p: Page) {
-    LazyColumn(Modifier.systemBarsPadding(), contentPadding = mainPad) {
+    val columns = currentPosterColumns()
+    LazyColumn(Modifier.systemBarsPadding(), contentPadding = PaddingValues(horizontal = pageMargin,vertical = 8.dp)) {
         val films = p.filter.mapNotNull { vm.library.film(it) }
         item {
             Bar(p.id)
-            Label("共 ${films.size} 部",14,muted,modifier = Modifier.padding(top = 8.dp,bottom = 15.dp))
+            Label("共 ${films.size} 部",14,muted,modifier = Modifier.padding(top = 12.dp,bottom = sectionGap))
         }
-        grid(vm,films)
+        grid(vm,films,columns)
     }
 }

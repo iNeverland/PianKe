@@ -36,12 +36,13 @@ $badging = & (Join-Path $tools.DirectoryName 'aapt.exe') dump badging $apk.FullN
 if ($LASTEXITCODE -or !$badging[0].StartsWith("package: name='com.pianke.app' versionCode='$code' versionName='$version'")) {
     throw 'Package id or version does not match the release build'
 }
-$notes = @(Get-Content -Encoding utf8 -Raw -LiteralPath (Join-Path $PSScriptRoot 'changes.json') | ConvertFrom-Json)
+$changelog = Get-Content -Encoding utf8 -Raw -LiteralPath (Join-Path $PSScriptRoot 'changes.json') | ConvertFrom-Json
+$notes = @($changelog | ForEach-Object { $_ })
 if (!$notes.Count -or $notes.Count -gt 20 -or ($notes | Where-Object { $_ -isnot [string] -or $_.Length -gt 200 })) { throw 'Invalid changelog' }
 $hash = (Get-FileHash -Algorithm SHA256 -LiteralPath $apk.FullName).Hash.ToLowerInvariant()
 $base = 'https://updates.astara.space/android'
 $feed = Join-Path $out 'latest.json'
-[ordered]@{
+$manifest = [ordered]@{
     versionCode = $code
     versionName = $version
     url = "$base/$($apk.Name)"
@@ -49,7 +50,8 @@ $feed = Join-Path $out 'latest.json'
     sha256 = $hash
     forceUpdate = [bool]$ForceUpdate
     changelog = $notes
-} | ConvertTo-Json | Set-Content -LiteralPath $feed -Encoding utf8NoBOM
+} | ConvertTo-Json
+[IO.File]::WriteAllText($feed,$manifest,(New-Object System.Text.UTF8Encoding($false)))
 "$hash  $($apk.Name)" | Set-Content -LiteralPath "$($apk.FullName).sha256" -Encoding ascii
 Write-Output "Prepared $feed"
 if (!$Publish) { return }

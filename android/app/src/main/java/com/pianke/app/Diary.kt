@@ -35,12 +35,12 @@ fun Diary(vm: PianKe) {
     val month = YearMonth.now().plusMonths(offset.toLong())
     var selected by rememberSaveable { mutableStateOf("") }
     var folded by rememberSaveable { mutableStateOf(false) }
-    val events = remember(db) { db.logs.filterNot { it.manual }.sortedByDescending { it.moment } }
+    val events = remember(db) { db.logs.filterNot { it.manual } }
     val markedDays = remember(events) { events.mapTo(mutableSetOf()) { it.day } }
     val prefix = if (year) month.year.toString() else month.toString()
     val entries = remember(events,prefix) { events.filter { it.day.startsWith(prefix) } }
-    val filtered = remember(entries,selected) { if (selected.isBlank()) entries else entries.filter { it.day == selected } }
-    val days = remember(entries) { entries.map { it.day }.toSet() }
+    val days = remember(entries) { entries.byDiaryDay() }
+    val filtered = remember(days,selected) { if (selected.isBlank()) days else days.filterKeys { it == selected } }
     fun move(delta: Int) { offset = if (delta == 0) 0 else offset + delta * if (year) 12 else 1; selected = "" }
     LazyColumn(Modifier.fillMaxSize().systemBarsPadding(),contentPadding = mainPad) {
         item {
@@ -52,7 +52,7 @@ fun Diary(vm: PianKe) {
                     folded = false
                 }
             }
-            Row(verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.padding(top = 8.dp,bottom = 4.dp),verticalAlignment = Alignment.CenterVertically) {
                 Row(Modifier.weight(1f).heightIn(min = 48.dp).semantics { stateDescription = if (folded) "已收起" else "已展开" }
                     .clickable(role = Role.Button,onClickLabel = if (folded) "展开日历" else "收起日历") { folded = !folded },
                     verticalAlignment = Alignment.CenterVertically) {
@@ -63,7 +63,7 @@ fun Diary(vm: PianKe) {
                 }
                 Tool(UiIcon.ChevronLeft,if (year) "上一年" else "上个月") { move(-1) }
                 PressTextButton({ move(0) },Modifier.widthIn(min = 48.dp),contentPadding = PaddingValues(0.dp)) {
-                    Label(if (year) "今年" else "今天",14,accent,true)
+                    Label(if (year) "今年" else "今天",14,accentText,true)
                 }
                 Tool(UiIcon.ChevronRight,if (year) "下一年" else "下个月") { move(1) }
             }
@@ -84,7 +84,7 @@ fun Diary(vm: PianKe) {
                         val counts = remember(db,month.year) { db.trend(YearMonth.of(month.year,12)) }
                         Column {
                             repeat(4) { r ->
-                                Row(Modifier.padding(vertical = 6.dp),horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                Row(Modifier.padding(vertical = 6.dp),horizontalArrangement = Arrangement.spacedBy(gridGap)) {
                                     repeat(3) { c ->
                                         val m = YearMonth.of(month.year,1+r*3+c)
                                         val active = month == m
@@ -93,10 +93,10 @@ fun Diary(vm: PianKe) {
                                                 offset += m.monthValue - month.monthValue
                                                 selected = ""
                                                 year = false
-                                            }.background(if (active) peach else soft,round).padding(vertical = 8.dp),
+                                            }.background(if (active) brandTint else soft,round).padding(vertical = 8.dp),
                                             horizontalAlignment = Alignment.CenterHorizontally,verticalArrangement = Arrangement.Center) {
-                                            Label("${m.monthValue} 月",16,if (active) accent else ink,true)
-                                            Label("${counts[m].orEmpty().size} 部",12,if (active) accent else muted)
+                                            Label("${m.monthValue} 月",16,if (active) accentText else ink,true)
+                                            Label("${counts[m].orEmpty().size} 部",12,if (active) accentText else muted)
                                         }
                                     }
                                 }
@@ -106,7 +106,7 @@ fun Diary(vm: PianKe) {
                 }
             }
             if (!year) Metrics(listOf("观影天数" to days.size, "观看影视" to entries.distinctBy { it.movie }.size,"更新记录" to entries.size),folded)
-            Spacer(Modifier.height(10.dp))
+            Spacer(Modifier.height(16.dp))
             Heading(if (selected.isBlank()) { if (year) "全年记录" else "本月记录" }
                 else "${month.monthValue} 月 ${selected.takeLast(2).toInt()} 日") {
                 if (selected.isNotBlank()) PressTextButton({ selected = "" }) { Text("全部") }
@@ -115,9 +115,10 @@ fun Diary(vm: PianKe) {
                     Icon(UiIcon.ChevronRight,null,Modifier.size(15.dp),muted)
                 }
             }
+            Spacer(Modifier.height(8.dp))
             if (filtered.isEmpty()) Empty("暂无观影日记")
         }
-        timeline(vm,filtered)
+        timeline(vm,filtered,showDates = selected.isBlank())
     }
 }
 @Composable
@@ -127,7 +128,7 @@ private fun Calendar(month: YearMonth, days: Set<String>, selected: String, pick
     Column {
         Row {
             "一二三四五六日".forEach {
-                Box(Modifier.weight(1f).height(34.dp),contentAlignment = Alignment.Center) { Label(it.toString(),13,muted) }
+                Box(Modifier.weight(1f).height(32.dp),contentAlignment = Alignment.Center) { Label(it.toString(),13,muted) }
             }
         }
         repeat((first + month.lengthOfMonth()+6)/7) { i ->
@@ -140,8 +141,8 @@ private fun Calendar(month: YearMonth, days: Set<String>, selected: String, pick
                             val has = date in days
                             val picked = selected == date
                             val isToday = now == date
-                            val tone = if (picked) MaterialTheme.colorScheme.onPrimary else if (isToday || has) accent else ink
-                            val bg by animateColorAsState(if (picked) accent else if (has) peach else Color.Transparent,
+                            val tone = if (picked) MaterialTheme.colorScheme.onPrimary else if (isToday || has) accentText else ink
+                            val bg by animateColorAsState(if (picked) brandOrange else if (has) brandTint else Color.Transparent,
                                 CinemaMotion.fastEffects(),label = "日期选中")
                             Box(Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable { pick(date) }
                                 .clearAndSetSemantics {
@@ -152,11 +153,11 @@ private fun Calendar(month: YearMonth, days: Set<String>, selected: String, pick
                                     onClick(if (picked) "显示本月记录" else "查看当日记录") { pick(date); true }
                                 },contentAlignment = Alignment.Center) {
                                 Box(Modifier.size(40.dp).background(bg,CircleShape)
-                                    .then(if (isToday && !picked) Modifier.border(1.dp,accent,CircleShape) else Modifier),
+                                    .then(if (isToday && !picked) Modifier.border(1.dp,brandOrange,CircleShape) else Modifier),
                                     contentAlignment = Alignment.Center) {
                                     Label(n.toString(),14,tone,picked || isToday || has)
                                     if (has) Box(Modifier.align(Alignment.BottomCenter).padding(bottom = 4.dp)
-                                        .size(4.dp).background(tone,CircleShape))
+                                        .size(4.dp).background(if (picked) tone else brandOrange,CircleShape))
                                 }
                             }
                         }
@@ -164,47 +165,61 @@ private fun Calendar(month: YearMonth, days: Set<String>, selected: String, pick
                 }
             }
         }
-        Spacer(Modifier.height(10.dp))
+        Spacer(Modifier.height(8.dp))
     }
 }
 
-fun LazyListScope.timeline(vm: PianKe, entries: List<Entry>) {
-    items(entries.sortedByDescending { it.moment },key = { it.kind+it.id }) { e ->
-        val f = vm.library.film(e.movie) ?: return@items
-        val date = runCatching { LocalDate.parse(e.day) }.getOrNull()
-        val heading = if (date != null) "${date.monthValue} 月 ${date.dayOfMonth} 日" else e.day
-        val subtitle = when {
-            e.manual -> e.text.ifBlank { "★ ${e.stars} 分" }
-            e.text == FINISHED -> "已看完   ·   ${f.type}"
-            e.kind == "progress" && f.type != "综艺" -> e.text.substringBefore(" · 进度") + "   ·   ${f.type}"
-            else -> e.text
+internal fun List<Entry>.byDiaryDay() = sortedByDescending { it.moment }.groupBy { it.day }
+
+fun LazyListScope.timeline(vm: PianKe, days: Map<String,List<Entry>>, showDates: Boolean = true) {
+    days.forEach { (day,entries) ->
+        itemsIndexed(entries,key = { _,e -> e.kind+e.id }) { index,e ->
+            val f = vm.library.film(e.movie) ?: return@itemsIndexed
+            Box(Modifier.fillMaxWidth()) {
+                if (showDates) {
+                    Box(Modifier.matchParentSize().padding(start = 5.dp).wrapContentWidth(Alignment.Start).width(1.dp).background(line))
+                    if (index == 0) Box(Modifier.padding(top = 4.dp).size(12.dp).clip(CircleShape)
+                        .background(paper).padding(2.dp).clip(CircleShape).background(brandOrange))
+                }
+                Column(Modifier.padding(start = if (showDates) 24.dp else 0.dp,
+                    bottom = if (index == entries.lastIndex) sectionGap else gridGap),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    if (showDates && index == 0) {
+                        val date = runCatching { LocalDate.parse(day) }.getOrNull()
+                        val title = if (date != null) "${date.monthValue} 月 ${date.dayOfMonth} 日" else day
+                        Label(title,14,bold = true,modifier = Modifier.semantics { heading() })
+                    }
+                    DiaryCard(vm,f,e)
+                }
+            }
         }
-        Box(Modifier.fillMaxWidth()) {
-            Box(Modifier.matchParentSize().padding(start = 5.dp).wrapContentWidth(Alignment.Start).width(1.dp).background(line))
-            Box(Modifier.padding(top = 4.dp).size(12.dp).clip(CircleShape).background(paper).padding(2.dp).clip(CircleShape).background(Orange))
-            Column(Modifier.padding(start = 25.dp,bottom = 21.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Label(heading,14,bold = true)
-                    Label("   ${e.time.take(5)}",12,subtle)
-                }
-                Row(Modifier.padding(top = 10.dp).fillMaxWidth().clickable { vm.show("详情",f.id) }
-                    .clip(round).background(soft).padding(11.dp),verticalAlignment = Alignment.CenterVertically) {
-                    Art(f.poster,Modifier.size(47.dp,70.dp).clip(RoundedCornerShape(7.dp)))
-                    Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
-                        Label(f.title,15,bold = true)
-                        Label(subtitle,13,muted,lines = 2)
-                    }
-                    var open by remember { mutableStateOf(false) }
-                    Box {
-                        Tool(UiIcon.Ellipsis,"更多操作") { open = true }
-                        DropdownMenu(open,{ open = false },modifier = Modifier.menuSurface(),shape = round,containerColor = Color.Transparent) {
-                            if (e.manual) PressMenuItem({ Text("编辑记录") },{ open = false; vm.sheet("编辑记录",f.id,e.id) })
-                            PressMenuItem({ Text("删除",color = MaterialTheme.colorScheme.error) },{
-                                open = false; vm.sheet(if (e.manual) "删除记录" else "删除日记",f.id,e.id)
-                            })
-                        }
-                    }
-                }
+    }
+}
+
+@Composable
+private fun DiaryCard(vm: PianKe, f: Film, e: Entry) {
+    val subtitle = when {
+        e.manual -> e.text.ifBlank { "★ ${e.stars} 分" }
+        e.text == FINISHED -> "已看完   ·   ${f.type}"
+        e.kind == "progress" && f.type != "综艺" -> e.text.substringBefore(" · 进度") + "   ·   ${f.type}"
+        else -> e.text
+    }
+    Row(Modifier.fillMaxWidth().clickable { vm.show("详情",f.id) }
+        .clip(cardShape).background(soft).padding(16.dp),verticalAlignment = Alignment.CenterVertically) {
+        Art(f.poster,Modifier.size(48.dp,72.dp).clip(cardShape))
+        Column(Modifier.weight(1f).padding(horizontal = 12.dp),verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Label(f.title,15,bold = true)
+            Label(subtitle,13,muted,lines = 2)
+            if (e.time.isNotBlank()) Label(e.time.take(5),12,subtle)
+        }
+        var open by remember { mutableStateOf(false) }
+        Box {
+            Tool(UiIcon.Ellipsis,"更多操作") { open = true }
+            DropdownMenu(open,{ open = false },modifier = Modifier.menuSurface(),shape = round,containerColor = Color.Transparent) {
+                if (e.manual) PressMenuItem({ Text("编辑记录") },{ open = false; vm.sheet("编辑记录",f.id,e.id) })
+                PressMenuItem({ Text("删除",color = MaterialTheme.colorScheme.error) },{
+                    open = false; vm.sheet(if (e.manual) "删除记录" else "删除日记",f.id,e.id)
+                })
             }
         }
     }
@@ -212,7 +227,7 @@ fun LazyListScope.timeline(vm: PianKe, entries: List<Entry>) {
 @Composable
 fun Metrics(values: List<Pair<String,Any>>, compact: Boolean = false) {
     HorizontalDivider(color = muted.copy(.16f))
-    Row(Modifier.animateContentSize(CinemaMotion.spatial(),alignment = Alignment.TopCenter).padding(vertical = 16.dp)) {
+    Row(Modifier.animateContentSize(CinemaMotion.spatial(),alignment = Alignment.TopCenter).padding(vertical = 20.dp)) {
         values.forEachIndexed { i,(name,value) ->
             if (i > 0) VerticalDivider(Modifier.height(if (compact) 22.dp else 46.dp),color = line)
             if (compact) Row(Modifier.weight(1f),horizontalArrangement = Arrangement.Center,verticalAlignment = Alignment.CenterVertically) {
@@ -228,15 +243,114 @@ fun Metrics(values: List<Pair<String,Any>>, compact: Boolean = false) {
 }
 @Composable
 private fun RowScope.StatCard(icon: androidx.compose.ui.graphics.vector.ImageVector, title: String, value: String, unit: String = "") {
-    Column(Modifier.weight(1f).clip(round).background(soft).padding(14.dp).heightIn(min = 65.dp)) {
+    Column(Modifier.weight(1f).clip(cardShape).background(soft).padding(18.dp).heightIn(min = 104.dp),
+        verticalArrangement = Arrangement.SpaceBetween) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Icon(icon,null,Modifier.size(16.dp),muted)
-            Label("  $title",12,muted)
+            Box(Modifier.size(30.dp).clip(CircleShape).background(brandTint),contentAlignment = Alignment.Center) {
+                Icon(icon,null,Modifier.size(16.dp),accentText)
+            }
+            Spacer(Modifier.width(8.dp))
+            Label(title,13,muted,modifier = Modifier.weight(1f))
         }
-        Spacer(Modifier.height(5.dp))
+        if (unit.isEmpty()) {
+            Label(value,18,bold = true,lines = 2)
+        } else Row(verticalAlignment = Alignment.CenterVertically) {
+            Label(value,24,bold = true)
+            Spacer(Modifier.width(5.dp))
+            Label(unit,12,subtle,true)
+        }
+    }
+}
+
+@Composable
+private fun StatusOverview(films: List<Film>, open: (String, List<String>) -> Unit) {
+    val orange = brandOrange
+    val counts = states.map { status ->
+        val color = when (status) {
+            "在看" -> orange
+            "已看完" -> Color(0xFF3FBD6B)
+            else -> Color(0xFF45A2D3)
+        }
+        Triple(status,films.filter { it.status == status }.map { it.id },color)
+    }
+    val total = counts.sumOf { it.second.size }
+    Column(Modifier.fillMaxWidth().clip(cardShape).background(soft).padding(20.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Label(value,if (unit.isEmpty()) 17 else 24,bold = true,modifier = Modifier.weight(1f,fill = false))
-            if (unit.isNotEmpty()) Label("  $unit",12,subtle,true)
+            Label("观看状态",16,bold = true,modifier = Modifier.weight(1f))
+            Label("共 $total 部",12,subtle)
+        }
+        Spacer(Modifier.height(16.dp))
+        Row(Modifier.fillMaxWidth().height(8.dp).clip(CircleShape).background(line),
+            horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+            counts.forEach { (_, ids, color) ->
+                if (ids.isNotEmpty()) Box(Modifier.weight(ids.size.toFloat()).fillMaxHeight().background(color))
+            }
+        }
+        Spacer(Modifier.height(16.dp))
+        Row(Modifier.fillMaxWidth(),horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            counts.forEach { (status, ids, color) ->
+                Column(Modifier.weight(1f).clip(small)
+                    .clickable(enabled = ids.isNotEmpty(),onClickLabel = "查看${status}片单") { open(status,ids) }
+                    .padding(vertical = 4.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Box(Modifier.size(7.dp).clip(CircleShape).background(color))
+                        Spacer(Modifier.width(6.dp))
+                        Label(status,13,muted,modifier = Modifier.weight(1f))
+                        Icon(UiIcon.ChevronRight,null,Modifier.size(14.dp),subtle)
+                    }
+                    Spacer(Modifier.height(4.dp))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Label(ids.size.toString(),24,bold = true)
+                        Spacer(Modifier.width(3.dp))
+                        Label("部",11,subtle)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun TrendOverview(trend: Map<YearMonth,List<String>>, now: YearMonth, open: (String, List<String>) -> Unit) {
+    val high = maxOf(1,trend.values.maxOfOrNull { it.size } ?: 0)
+    val total = trend.values.sumOf { it.size }
+    val peak = trend.entries.filter { it.value.isNotEmpty() }.maxByOrNull { it.value.size }
+    Column(Modifier.fillMaxWidth().clip(cardShape).background(soft).padding(20.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Label("累计",12,muted)
+            Spacer(Modifier.width(5.dp))
+            Label(total.toString(),20,bold = true)
+            Spacer(Modifier.width(3.dp))
+            Label("部",12,muted)
+            Spacer(Modifier.weight(1f))
+            Label(if (peak != null) "峰值 ${peak.key.monthValue} 月 · ${peak.value.size} 部" else "暂无观看记录",12,subtle)
+        }
+        Spacer(Modifier.height(16.dp))
+        Box(Modifier.fillMaxWidth()) {
+            Column(Modifier.fillMaxWidth().padding(top = 20.dp).height(100.dp),
+                verticalArrangement = Arrangement.SpaceBetween) {
+                repeat(4) { HorizontalDivider(color = line) }
+            }
+            Row(Modifier.fillMaxWidth(),verticalAlignment = Alignment.Bottom) {
+                trend.forEach { (month,ids) ->
+                    val active = ids.isNotEmpty()
+                    val current = month == now
+                    Column(Modifier.weight(1f).clickable(enabled = active,onClickLabel = "查看${month.monthValue} 月观影片单") {
+                            open("${month.monthValue} 月观影片单",ids)
+                        }.padding(vertical = 2.dp),horizontalAlignment = Alignment.CenterHorizontally) {
+                        Box(Modifier.height(18.dp),contentAlignment = Alignment.BottomCenter) {
+                            if (active) Label(ids.size.toString(),12,if (current) accentText else muted,true)
+                        }
+                        Box(Modifier.height(100.dp),contentAlignment = Alignment.BottomCenter) {
+                            if (active) Box(Modifier.width(16.dp).height((92f*ids.size/high).dp.coerceAtLeast(6.dp))
+                                .clip(RoundedCornerShape(topStart = 5.dp,topEnd = 5.dp))
+                                .background(if (current) brandOrange else brandOrange.copy(.45f)))
+                        }
+                        Spacer(Modifier.height(5.dp))
+                        Label(month.monthValue.toString(),12,if (current) accentText else muted,current)
+                    }
+                }
+            }
         }
     }
 }
@@ -244,6 +358,8 @@ private fun RowScope.StatCard(icon: androidx.compose.ui.graphics.vector.ImageVec
 @Composable
 fun Stats(vm: PianKe) {
     var range by rememberSaveable { mutableIntStateOf(0) }
+    var dimension by rememberSaveable { mutableIntStateOf(0) }
+    var expanded by rememberSaveable(dimension,range) { mutableStateOf(false) }
     val now = YearMonth.now()
     val db = remember(vm.library,range,now) {
         vm.library.addedDuring(listOf("",now.year.toString(),now.toString())[range])
@@ -255,62 +371,78 @@ fun Stats(vm: PianKe) {
         .filter { it.isNotEmpty() }.groupingBy { it }.eachCount().entries.sortedByDescending { it.value }
         .take(2).joinToString(" · ") { it.key }
     val trend = remember(db,now) { db.trend(now) }
-    val high = maxOf(1,trend.values.maxOf { it.size })
+    val dimensionLabels = listOf("类型分布","影视形式","国家和地区","公众评分")
+    val groups = remember(db,dimension) {
+        db.films.flatMap { f ->
+            val value = when (dimension) {
+                0 -> f.genre
+                1 -> f.type
+                2 -> f.country
+                else -> if (f.rating > 0) "${f.rating.toInt()} 分段" else "未评分"
+            }
+            value.split("/","、",",","，").map { it.trim().ifBlank { "未填写" } }.distinct().map { it to f.id }
+        }.groupBy({ it.first },{ it.second }).entries.sortedByDescending { it.value.size }
+    }
     Screen("数据统计") {
-        Label("按入库时间筛选",12,subtle)
-        Segments(listOf("全部","${now.year} 年","${now.monthValue} 月"),range) { range = it }
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Label("统计范围",16,bold = true,modifier = Modifier.weight(1f))
+                Label("按入库时间",12,subtle)
+            }
+            Segments(listOf("全部","${now.year} 年","${now.monthValue} 月"),range) { range = it }
+            if (range != 0 && vm.library.films.any { it.added.isBlank() }) Label("入库日期未知的影视仅在全部中显示",12,muted)
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(gridGap)) {
             StatCard(UiIcon.Clapperboard,"影视总数",db.films.size.toString(),"部")
             StatCard(UiIcon.Clock,"估算时长","%.1f".format(minutes/60.0),"小时")
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            StatCard(UiIcon.StarOutline,"平均评分",if (rating.isEmpty()) "—" else "%.1f".format(rating.map { it.stars }.average()),"${rating.size} 次")
+        Row(horizontalArrangement = Arrangement.spacedBy(gridGap)) {
+            StatCard(UiIcon.StarOutline,"平均评分",if (rating.isEmpty()) "—" else "%.1f".format(rating.map { it.stars }.average()),
+                if (rating.isEmpty()) "" else "${rating.size} 次")
             StatCard(UiIcon.Heart,"片库偏好",favorites.ifEmpty { "—" })
         }
-        if (range != 0 && vm.library.films.any { it.added.isBlank() }) Label("入库日期未知的影视仅在全部中显示",12,muted)
-        Column(Modifier.padding(top = 6.dp)) {
-            Metrics(states.map { status -> status to db.films.count { it.status == status } })
-        }
-        Heading("观影趋势") { Label("近 12 个月 · 部",12,subtle) }
-        Box {
-            Column(Modifier.height(122.dp),verticalArrangement = Arrangement.SpaceBetween) {
-                repeat(4) { HorizontalDivider(color = line) }
-            }
-            Row(Modifier.fillMaxWidth().height(145.dp),verticalAlignment = Alignment.Bottom) {
-                trend.forEach { (month,ids) ->
-                    Column(Modifier.weight(1f).clickable(enabled = ids.isNotEmpty()) { vm.show("统计片单","${month.monthValue} 月观影片单",ids) },
-                        horizontalAlignment = Alignment.CenterHorizontally) {
-                        if (ids.isNotEmpty()) Label(ids.size.toString(),11,muted)
-                        Box(Modifier.width(16.dp).height((1+96*ids.size/high).dp)
-                            .clip(RoundedCornerShape(topStart = 5.dp,topEnd = 5.dp))
-                            .background(if (month == now) Orange else Orange.copy(.55f)))
-                        Label(month.monthValue.toString(),11,muted,modifier = Modifier.padding(top = 5.dp))
-                    }
-                }
+        StatusOverview(db.films) { title,ids -> vm.show("统计片单",title,ids) }
+        Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            Heading("观影趋势") { Label("近 12 个月 · 部",12,subtle) }
+            TrendOverview(trend,now) { title,ids -> vm.show("统计片单",title,ids) }
+            Row(verticalAlignment = Alignment.Top,horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Icon(UiIcon.Info,null,Modifier.padding(top = 2.dp).size(14.dp),subtle)
+                Label("按进度增加或看完统计，同一部影视每月只计一次。手动记录不增加部数。时长按已看完的影视估算。",12,muted,
+                    modifier = Modifier.weight(1f),lines = 5)
             }
         }
-        Label("按进度增加或看完统计，同一部影视每月只计一次。手动记录不增加部数。时长按已看完的影视估算。",12,muted,lines = 5)
-        val dimensions = listOf("类型分布","影视形式","国家和地区","公众评分","观看状态")
-        dimensions.forEachIndexed { i,title ->
-            Heading(title)
-            val groups = db.films.flatMap { f ->
-                val value = when (i) {
-                    0 -> f.genre
-                    1 -> f.type
-                    2 -> f.country
-                    4 -> f.status
-                    else -> if (f.rating > 0) "${f.rating.toInt()} 分段" else "未评分"
-                }
-                value.split("/","、",",","，").map { it.trim().ifBlank { "未填写" } }.distinct().map { it to f.id }
-            }.groupBy({ it.first },{ it.second }).entries.sortedByDescending { it.value.size }
-            groups.forEach { (name,ids) ->
-                Row(Modifier.fillMaxWidth().clickable(onClick = { vm.show("统计片单",name,ids) }).padding(vertical = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically) {
-                    Label(name,14,modifier = Modifier.width(85.dp))
-                    Box(Modifier.weight(1f).height(7.dp).clip(CircleShape).background(soft)) {
-                        Box(Modifier.fillMaxHeight().fillMaxWidth(ids.size.toFloat()/groups.first().value.size).background(Orange))
+        Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            Heading("偏好分布") { Label("点击条目查看片单",12,subtle) }
+            Segments(dimensionLabels,dimension) { dimension = it }
+            if (groups.isEmpty()) {
+                Box(Modifier.fillMaxWidth().clip(cardShape).background(soft).padding(vertical = 32.dp),
+                    contentAlignment = Alignment.Center) { Label("暂无数据",14,muted) }
+            } else Column(Modifier.fillMaxWidth().clip(cardShape).background(soft).padding(horizontal = 20.dp,vertical = 6.dp)) {
+                val visible = if (expanded) groups else groups.take(5)
+                visible.forEachIndexed { index,(name,ids) ->
+                    if (index > 0) HorizontalDivider(color = line)
+                    Column(Modifier.fillMaxWidth().clickable(onClickLabel = "查看片单") { vm.show("统计片单",name,ids) }
+                        .padding(vertical = 14.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Label(name,14,ink,true,modifier = Modifier.weight(1f))
+                            Label(ids.size.toString(),14,ink,true)
+                            Spacer(Modifier.width(2.dp))
+                            Icon(UiIcon.ChevronRight,null,Modifier.size(16.dp),muted)
+                        }
+                        Spacer(Modifier.height(8.dp))
+                        Box(Modifier.fillMaxWidth().height(6.dp).clip(CircleShape).background(line)) {
+                            Box(Modifier.fillMaxHeight().fillMaxWidth(ids.size.toFloat()/groups.first().value.size)
+                                .clip(CircleShape).background(if (index == 0) brandOrange else brandOrange.copy(.58f)))
+                        }
                     }
-                    Label("    ${ids.size} ›",13,muted)
+                }
+                if (groups.size > 5) {
+                    HorizontalDivider(color = line)
+                    Box(Modifier.fillMaxWidth().clickable(onClickLabel = if (expanded) "收起" else "展开全部") {
+                        expanded = !expanded
+                    }.padding(vertical = 15.dp),contentAlignment = Alignment.Center) {
+                        Label(if (expanded) "收起" else "展开全部 ${groups.size} 项",13,accentText,true)
+                    }
                 }
             }
         }
