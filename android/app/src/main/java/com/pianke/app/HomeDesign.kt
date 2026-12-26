@@ -20,6 +20,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -62,7 +63,7 @@ internal val HomeInk @Composable get() = if (cinemaDark) MovieTextPrimary else L
 internal val HomeBody @Composable get() = if (cinemaDark) MovieTextSecondary else LightBody
 private val HomeMuted @Composable get() = if (cinemaDark) MovieTextSecondary else LightMuted
 private val HomeSoft @Composable get() = if (cinemaDark) soft else LightSurface
-private val HomeArtworkBase @Composable get() = if (cinemaDark) soft else PageLight
+private val HomeArtworkBase @Composable get() = if (cinemaDark) soft else Color(0xFFF7F7F8)
 private val HomeStar = Color(0xFFE8BE5A)
 private val HomeDotIdle @Composable get() = if (cinemaDark) Color(0xFF545459) else LightBorder
 private val HomeOverlay = Color(0xFF101012)
@@ -70,6 +71,9 @@ internal val homeRatingOptions = listOf("不限", "2", "4", "6", "8", "10")
 internal fun homeRatingThreshold(option: Int) = if (option <= 0) 0 else option * 2
 internal fun homeHeaderColor(tint: Color, canvas: Color, dark: Boolean): Color =
     if (dark) lerp(canvas, tint, .26f) else lerp(canvas, tint, .42f)
+
+internal fun emptyHomeHeaderColor(orange: Color, canvas: Color, dark: Boolean): Color =
+    lerp(canvas, orange, if (dark) .16f else .26f)
 
 /**
  * Hero artwork priority: selected/collection backdrop → screenshot → poster.
@@ -112,12 +116,17 @@ fun HomeDesign(vm: PianKe) {
     var filtersOpen by rememberSaveable { mutableStateOf(false) }
     var showSort by rememberSaveable { mutableStateOf(false) }
     val recent = remember(db) { db.recent() }
-    val heroSources = remember(recent, db.photos) { recent.associate { it.id to homeHeroSource(it, db.photos) } }
+    val heroes = remember(db) { db.heroFilms() }
+    val heroSources = remember(heroes, db.photos) { heroes.associate { it.id to homeHeroSource(it, db.photos) } }
     val heroTints = vm.heroTints
     val tintRequests = vm.heroTintRequests
     val tintScope = rememberCoroutineScope()
-    val heroPager = rememberPagerState(initialPage = 0, pageCount = { recent.size })
-    val activeFilm = recent.getOrNull(heroPager.currentPage)
+    val center = heroes.size / 2
+    val latest = heroes.getOrNull(center)
+    val heroPager = key(center, latest?.id, latest?.updated) {
+        rememberPagerState(initialPage = center, pageCount = { heroes.size })
+    }
+    val activeFilm = heroes.getOrNull(heroPager.currentPage)
     val activeKey = activeFilm?.let { "${it.id}|${heroSources[it.id].orEmpty()}" }
     val dominantTint = activeKey?.let { heroTints[it] } ?: neutralBackdropTint
     val animatedTint by animateColorAsState(dominantTint, tween(480), label = "首页背景主色")
@@ -147,9 +156,10 @@ fun HomeDesign(vm: PianKe) {
 
     val dark = cinemaDark
     val canvas = paper
+    val orange = brandOrange
     Box(Modifier.fillMaxSize().drawWithCache {
-        val top = if (recent.isNotEmpty()) homeHeaderColor(animatedTint, canvas, dark)
-            else if (dark) Color(0xFF20292F) else Color(0xFFBFD4DB)
+        val top = if (db.films.isEmpty()) emptyHomeHeaderColor(orange, canvas, dark)
+            else homeHeaderColor(animatedTint, canvas, dark)
         val brush = Brush.verticalGradient(0f to top, .3706f to canvas, 1f to canvas)
         onDrawBehind { drawRect(brush) }
     }) {
@@ -164,7 +174,7 @@ fun HomeDesign(vm: PianKe) {
                 ) {
                     item(key = "hero") {
                         HomeHeroSection(
-                            recent, heroSources, heroPager,
+                            heroes, heroSources, heroPager,
                             onArtworkBitmap = { key, bitmap ->
                                 if (key !in heroTints && tintRequests.add(key)) {
                                     tintScope.launch {
@@ -244,37 +254,20 @@ private fun HomeHeader(search: () -> Unit) {
 
 @Composable
 private fun HomeHeroSection(
-    recent: List<Film>, heroSources: Map<String, String>, pager: PagerState,
+    heroes: List<Film>, heroSources: Map<String, String>, pager: PagerState,
     onArtworkBitmap: (String, ImageBitmap) -> Unit, onOpen: (Film) -> Unit
 ) {
     val heroHeight = 184.dp
     val pageInset = 32.dp
     val pageSpacing = 8.dp
     Box(Modifier.fillMaxWidth().height(210.dp)) {
-        if (recent.isEmpty()) {
-            Column(
-                Modifier.padding(start = pageInset, end = pageInset, top = 4.dp).fillMaxWidth().height(heroHeight)
-                    .clip(RoundedCornerShape(18.dp)).background(
-                        Brush.linearGradient(listOf(if (cinemaDark) Color(0xFF2C3338) else Color(0xFFE7EFF1), HomeArtworkBase))
-                    ),
-                horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center
-            ) {
-                Icon(UiIcon.History, null, Modifier.size(28.dp), HomeMuted.copy(alpha = .65f))
-                Spacer(Modifier.height(8.dp))
-                Text(
-                    "还没有最近观看的影片", color = HomeMuted, fontSize = 14.sp, lineHeight = 22.sp,
-                    fontWeight = FontWeight.Medium, fontFamily = FontFamily.SansSerif
-                )
-            }
-            return@Box
-        }
         val scope = rememberCoroutineScope()
         HorizontalPager(
             state = pager, modifier = Modifier.fillMaxWidth().height(heroHeight).offset(y = 4.dp),
             contentPadding = PaddingValues(horizontal = pageInset), pageSpacing = pageSpacing,
-            beyondViewportPageCount = 1, key = { recent[it].id }
+            beyondViewportPageCount = 1, key = { heroes[it].id }
         ) { page ->
-            val film = recent[page]
+            val film = heroes[page]
             val image = heroSources[film.id].orEmpty()
             Box(
                 Modifier.fillMaxSize().graphicsLayer {
@@ -347,7 +340,7 @@ private fun HomeHeroSection(
             Modifier.align(Alignment.BottomCenter).padding(bottom = 3.dp).height(6.dp),
             horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically
         ) {
-            repeat(recent.size) { index ->
+            repeat(heroes.size) { index ->
                 val active = index == pager.currentPage
                 val width by animateDpAsState(if (active) 17.dp else 5.dp, tween(180), label = "轮播位置")
                 Box(Modifier.width(width).height(5.dp).clip(RoundedCornerShape(3.dp)).background(if (active) HomeAccent else HomeDotIdle))
@@ -537,7 +530,7 @@ private fun HomeFilterPanel(
 @Composable
 private fun HomePosterRow(vm: PianKe, row: List<Film>, columns: Int) {
     Row(
-        Modifier.fillMaxWidth().padding(start = pageMargin, end = pageMargin, top = 4.dp),
+        Modifier.fillMaxWidth().padding(start = pageMargin, end = pageMargin, top = 4.dp, bottom = 12.dp),
         horizontalArrangement = Arrangement.spacedBy(gridGap)
     ) {
         row.forEach { film ->

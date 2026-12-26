@@ -16,7 +16,6 @@ import androidx.compose.ui.*
 import androidx.compose.ui.draw.*
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
@@ -70,22 +69,12 @@ fun Me(vm: PianKe) {
             Spacer(Modifier.height(sectionGap))
             val dark = cinemaDark
             val caption = if (dark) MovieTextPrimary else LightInk
-            Box(Modifier.fillMaxWidth().height(128.dp).clip(cardShape).clickable { vm.show("数据统计") }) {
+            // The wide artwork leaves the left side clear for the caption.
+            Box(Modifier.fillMaxWidth().aspectRatio(2117f / 743f).clip(cardShape).clickable { vm.show("数据统计") }) {
                 coil.compose.AsyncImage(
                     if (dark) R.drawable.stats_cover_dark else R.drawable.stats_cover, null,
-                    Modifier.fillMaxSize(), contentScale = ContentScale.Crop
+                    Modifier.matchParentSize(), contentScale = ContentScale.Fit
                 )
-                // Feather only the caption corner. Keep the clapperboard and chart at full brightness.
-                Box(Modifier.matchParentSize().drawWithCache {
-                    val shade = if (dark) Color(0xFF10111B) else Color(0xFFFFF9F6)
-                    val alpha = if (dark) .62f else .90f
-                    val fade = Brush.radialGradient(
-                        0f to shade.copy(alpha), .40f to shade.copy(alpha * .94f),
-                        .65f to shade.copy(alpha * .55f), .85f to shade.copy(alpha * .16f),
-                        1f to shade.copy(0f), center = Offset(0f, size.height), radius = size.height * 1.48f
-                    )
-                    onDrawBehind { drawRect(fade) }
-                })
                 Column(Modifier.align(Alignment.BottomStart).padding(16.dp)) {
                     Label("我的观影足迹",12,caption,true)
                     Label("数据统计",22,caption,true)

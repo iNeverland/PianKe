@@ -57,7 +57,7 @@ private val photoSurface @Composable get() = if (cinemaDark) soft else LightSurf
 private val photoAccentText @Composable get() = if (cinemaDark) MovieAccentText else LightAccentText
 private val photoPageBrush @Composable get() = if (cinemaDark)
     Brush.verticalGradient(listOf(paper, Color(0xFF18181B)))
-else Brush.verticalGradient(0f to Color.White, .32f to PageLight, 1f to LightSurface)
+else SolidColor(paper)
 private val photoShadowColor = InputShadowColor
 
 @Composable

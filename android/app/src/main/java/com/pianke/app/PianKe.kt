@@ -13,13 +13,13 @@ import com.google.gson.Gson
 import kotlinx.coroutines.*
 import java.io.File
 
-data class Page(val name: String, val id: String = "", val filter: List<String> = emptyList(), val video: FilmVideo? = null)
+data class Page(val name: String, val id: String = "", val filter: List<String> = emptyList())
 // A cloud refresh may remove a film while a detail child (including the player)
 // is open. Keep the longest valid prefix so back never leads to an empty page.
 internal fun List<Page>.validFor(library: Library): List<Page> {
     val invalid = indexOfFirst { page ->
         when (page.name) {
-            "详情", "演职员", "视频剧照", "预告片" -> library.film(page.id) == null
+            "详情", "演职员", "全部剧照" -> library.film(page.id) == null
             "添加剧照", "编辑" -> page.id.isNotEmpty() && library.film(page.id) == null
             "照片" -> library.photos.none { it.id == page.id }
             else -> false
@@ -80,10 +80,24 @@ class PianKe(val app: Application) : AndroidViewModel(app) {
             }
         }
     }
-    // TMDB videos are loaded on demand by the detail page. Durations come from the
-    // real in-app player once it has loaded, never from guessed demo values.
-    val trailerCache = mutableStateMapOf<String, List<FilmVideo>>()
-    val trailerDurations = mutableStateMapOf<String, Long>()
+    internal val galleries = mutableStateMapOf<String, Gallery>()
+    private val loadingGalleries = mutableSetOf<String>()
+    internal fun loadGallery(film: Film) {
+        val route = film.mediaRoute ?: return
+        if (!api.paired || route in galleries || !loadingGalleries.add(route)) return
+        viewModelScope.launch {
+            try {
+                val data = withContext(Dispatchers.IO) { api.gallery(film) }
+                if (galleries.size >= 100) galleries.remove(galleries.keys.first())
+                galleries[route] = data
+            } catch (e: Exception) {
+                if (e is CancellationException) throw e
+                // Keep synced metadata visible and retry on the next visit.
+            } finally {
+                loadingGalleries.remove(route)
+            }
+        }
+    }
     var watchTab by mutableIntStateOf(0)
     var tab by mutableIntStateOf(0)
     var draft = Film()
@@ -137,9 +151,9 @@ class PianKe(val app: Application) : AndroidViewModel(app) {
         homeSort = value
         prefs.edit { putInt("homeSort", value) }
     }
-    fun show(name: String, id: String = "", list: List<String> = emptyList(), video: FilmVideo? = null) {
+    fun show(name: String, id: String = "", list: List<String> = emptyList()) {
         panel = null
-        val destination = Page(name, id, list, video)
+        val destination = Page(name, id, list)
         if (current != destination) stack += destination
     }
     fun sheet(name: String, id: String = "", item: String = "") { panel = Panel(name, id, item) }
@@ -357,7 +371,8 @@ class PianKe(val app: Application) : AndroidViewModel(app) {
         if (busy) return
         refreshJob?.cancel()
         task({
-            val next = cloud?.applyChanges(previous, data, finish) ?: data
+            val next = cloud?.applyChanges(previous, data, finish)
+                ?: data.withLocalUpdates(previous, java.time.LocalDateTime.now().toString().replace('T', ' '))
             write(key, next)
             next
         }) {

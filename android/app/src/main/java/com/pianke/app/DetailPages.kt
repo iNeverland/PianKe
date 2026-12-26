@@ -42,7 +42,7 @@ private fun DetailPageBar(title: String, palette: MoviePalette, onBack: () -> Un
 @Composable
 fun CastPage(vm: PianKe, f: Film) {
     val p = detailPagePalette(vm, f)
-    val cast = remember(f.director, f.actors, f.media) { filmCast(f) }
+    val cast = rememberGallery(vm, f).credits
     Box(Modifier.fillMaxSize().background(movieGradient(p))) {
         Column(Modifier.fillMaxSize()) {
             DetailPageBar("演职员表", p) { vm.back() }
@@ -85,18 +85,15 @@ fun CastPage(vm: PianKe, f: Film) {
 }
 
 @Composable
-fun FilmVideosPage(vm: PianKe, f: Film) {
+fun FilmStillsPage(vm: PianKe, f: Film) {
     val p = detailPagePalette(vm, f)
-    val key = f.tmdbType + ":" + f.tmdbId
-    val videos = remember(vm.trailerCache[key], f.id, f.media) {
-        playableVideos(f.media?.videos ?: vm.trailerCache[key] ?: Edition.demoVideos(f))
-    }
+    val gallery = rememberGallery(vm, f)
     Box(Modifier.fillMaxSize().background(movieGradient(p))) {
         Column(Modifier.fillMaxSize()) {
-            DetailPageBar("视频 / 剧照", p) { vm.back() }
-            if (videos.isEmpty()) {
+            DetailPageBar("剧照", p) { vm.back() }
+            if (gallery.stills.isEmpty()) {
                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    EText("暂无可播放的预告片", 14, 22, MovieTextMuted, maxLines = 1)
+                    EText("暂无剧照", 14, 22, MovieTextMuted, maxLines = 1)
                 }
             } else {
                 LazyColumn(
@@ -104,16 +101,8 @@ fun FilmVideosPage(vm: PianKe, f: Film) {
                     contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 36.dp),
                     verticalArrangement = Arrangement.spacedBy(16.dp)
                 ) {
-                    item { EText("全部 ${videos.size} 个", 12, 18, MovieTextMuted, maxLines = 1) }
-                    itemsIndexed(videos, key = { _, v -> v.key }, contentType = { _, _ -> "video" }) { index, video ->
-                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            VideoCard(
-                                f, video, p, primary = index == 0, duration = vm.trailerDurations[video.key],
-                                modifier = Modifier.fillMaxWidth().aspectRatio(260f / 146f)
-                            ) { openTrailerFullscreen(vm, f, video) }
-                            EText(videoDisplayTitle(f, video), 14, 22, MovieTextPrimary, FontWeight.Medium, maxLines = 2)
-                            EText(videoMetaLine(f, video), 12, 18, MovieTextMuted, maxLines = 1)
-                        }
+                    itemsIndexed(gallery.stills, key = { _, source -> source }) { index, _ ->
+                        StillCard(vm, gallery.stills, index, p, Modifier.fillMaxWidth().aspectRatio(16f / 9f))
                     }
                 }
             }

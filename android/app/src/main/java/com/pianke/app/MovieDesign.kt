@@ -31,8 +31,8 @@ internal fun movieStatusColor(status: String): Color = when (status) {
 }
 
 // Soft but clearly visible lift for white inputs on PianKe's white/off-white pages.
-internal val InputShadowColor = Color(0x3D182230)
-internal val InputShadowElevation = 12.dp
+internal val InputShadowColor = Color(0x30182230)
+internal val InputShadowElevation = 11.dp
 
 internal val LightInk = Color(0xFF242426)
 internal val LightBody = Color(0xFF424247)
@@ -42,7 +42,7 @@ internal val LightAccentSoft = Color(0xFFFFECE4)
 internal val LightBorder = Color(0xFFD9D9DD)
 internal val LightSurface = Color(0xFFEFEFF1)
 internal val LightCard = Color(0xFFFFFFFF)
-internal val PageLight = Color(0xFFF7F7F8)
+internal val PageLight = Color(0xFFEFEFF1)
 
 internal data class MoviePalette(
     val backdrop1: Color,
@@ -187,77 +187,4 @@ internal fun castInitials(name: String): String {
     return name.trim().take(2).uppercase(Locale.ROOT)
 }
 
-internal fun videoTypeLabel(type: String): String = when (type.trim().lowercase(Locale.ROOT)) {
-    "trailer" -> "预告片"
-    "teaser" -> "先导预告"
-    "clip" -> "片段"
-    "featurette" -> "幕后花絮"
-    "behind the scenes" -> "幕后花絮"
-    "interview" -> "采访"
-    "bloopers" -> "花絮"
-    "opening credits" -> "片头"
-    "recap" -> "回顾"
-    "" -> "预告片"
-    else -> type.trim()
-}
-
-internal fun videoTypeRank(type: String): Int = when (type.trim().lowercase(Locale.ROOT)) {
-    "trailer" -> 0
-    "teaser" -> 1
-    "clip" -> 2
-    "featurette" -> 3
-    "behind the scenes" -> 4
-    "interview" -> 5
-    "bloopers" -> 6
-    "opening credits" -> 7
-    else -> 8
-}
-
-private val youtubeKeyPattern = Regex("^[A-Za-z0-9_-]{11}$")
-
-/** Only real, embeddable YouTube entries (and the debug build's bundled clip) reach the player. */
-internal fun playableVideos(videos: List<FilmVideo>): List<FilmVideo> =
-    videos.filter {
-        (it.site.equals("YouTube", ignoreCase = true) && youtubeKeyPattern.matches(it.key) && videoTypeRank(it.type) <= 1) ||
-            (Edition.hasExamples && it.site.equals("Asset", ignoreCase = true) && it.key == "demo_trailer.html")
-    }
-        .sortedWith(compareBy<FilmVideo>({ !it.official }, { videoTypeRank(it.type) },
-            { if (it.language.startsWith("zh")) 0 else if (it.language.startsWith("en")) 1 else 2 })
-            .thenByDescending { it.publishedAt })
-        .distinctBy { it.key }
-
-internal fun primaryVideo(videos: List<FilmVideo>): FilmVideo? = playableVideos(videos).firstOrNull()
-
-internal fun videoDisplayTitle(f: Film, video: FilmVideo): String {
-    val label = videoTypeLabel(video.type)
-    return f.title + " · " + if (video.official) "官方$label" else label
-}
-
-internal fun videoMetaLine(f: Film, video: FilmVideo): String =
-    listOf(f.original, f.release.take(4), f.type, videoTypeLabel(video.type))
-        .filter { it.isNotBlank() }.joinToString(" · ")
-
-internal fun videoWatchUrl(video: FilmVideo): String = when {
-    video.site.equals("Asset", ignoreCase = true) -> ""
-    video.site.equals("YouTube", ignoreCase = true) -> "https://www.youtube.com/watch?v=${video.key}"
-    video.site.equals("Vimeo", ignoreCase = true) -> "https://vimeo.com/${video.key}"
-    else -> "https://www.youtube.com/watch?v=${video.key}"
-}
-
-internal fun videoEmbedUrl(video: FilmVideo): String = when {
-    video.site.equals("YouTube", ignoreCase = true) -> "https://www.youtube.com/embed/${video.key}"
-    video.site.equals("Vimeo", ignoreCase = true) -> "https://player.vimeo.com/video/${video.key}"
-    else -> ""
-}
-
-internal fun trailerClock(millis: Long): String {
-    val seconds = (millis.coerceAtLeast(0) / 1000)
-    return String.format(Locale.ROOT, "%02d:%02d", seconds / 60, seconds % 60)
-}
-
-internal fun mediaCountLabel(count: Int): String = "全部 $count 个"
-
-/** Trailers always open straight into the full-screen landscape player. */
-internal fun openTrailerFullscreen(vm: PianKe, film: Film, video: FilmVideo) {
-    if (vm.current.name != "预告片") vm.show("预告片", film.id, video = video)
-}
+internal fun stillCountLabel(count: Int): String = "全部 $count 张"

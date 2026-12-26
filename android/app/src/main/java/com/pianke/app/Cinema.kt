@@ -421,10 +421,7 @@ fun Search(vm: PianKe, title: String) {
         if (lastQuery != query) results.scrollToItem(0)
         lastQuery = query
     }
-    val searchBackground: Brush = if (paper.red > .5f)
-        Brush.verticalGradient(0f to Color.White, .32f to PageLight, 1f to LightSurface)
-    else Brush.verticalGradient(listOf(paper, paper))
-    Column(Modifier.fillMaxSize().background(searchBackground).systemBarsPadding().padding(horizontal = pageMargin)) {
+    Column(Modifier.fillMaxSize().background(paper).systemBarsPadding().padding(horizontal = pageMargin)) {
         Bar(title)
         Spacer(Modifier.height(12.dp))
         SearchField(if (filmSearch) "片名、年份、标签" else "搜索片名或日记内容",q,{

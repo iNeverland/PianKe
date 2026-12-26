@@ -3,6 +3,7 @@ package com.pianke.app
 import android.app.Application
 import android.graphics.BitmapFactory
 import coil.imageLoader
+import coil.request.ImageRequest
 import androidx.core.content.edit
 import java.io.File
 import java.util.concurrent.TimeUnit
@@ -65,21 +66,41 @@ data class Hit(val id: Int,val title: String,val original: String,val type: Stri
                val poster: String, val rating: Double) {
     val format get() = if (type == "剧集") "tv" else "movie"
 }
-data class FilmVideo(
-    val key: String = "", val site: String = "", val type: String = "", val name: String = "",
-    val official: Boolean = false, val language: String = "", val size: Int = 0,
-    val publishedAt: String = ""
-)
-private fun JSONArray?.trailers(): List<FilmVideo> = playableVideos(
-    List(this?.length() ?: 0) { this?.optJSONObject(it) }.filterNotNull().map { v ->
-        FilmVideo(key = v.str("key"), site = v.str("site"), type = v.str("type"), name = v.str("name"),
-            official = v.optBoolean("official"), language = v.str("language"), size = v.optInt("size"),
-            publishedAt = v.str("publishedAt"))
-    }.filter { it.site.equals("YouTube", true) }
-)
+internal val catalogPath = Regex("/[a-zA-Z0-9_-]+[.](jpg|png|webp)", RegexOption.IGNORE_CASE)
+
+private fun JSONObject.catalogCredits(): List<CastCredit> {
+    val people = optJSONArray("credits") ?: return emptyList()
+    return (0 until minOf(24, people.length())).mapNotNull { i ->
+        val person = people.optJSONObject(i) ?: return@mapNotNull null
+        val name = person.str("name").trim().ifBlank { return@mapNotNull null }
+        val path = person.str("profile")
+        CastCredit(name, person.str("role"), if (catalogPath.matches(path)) "profile:$path" else "")
+    }
+}
+
+internal fun JSONObject.gallery(): Gallery {
+    val images = optJSONArray("stills") ?: JSONArray()
+    val stills = (0 until images.length()).asSequence().map { images.optString(it) }
+        .filter(catalogPath::matches).distinct().take(10).map { "still:$it" }.toList()
+    return Gallery(catalogCredits(), stills)
+}
 
 class Catalog(private val app: Application) {
-    val posters by lazy { app.imageLoader.newBuilder().okHttpClient(client).build() }
+    // Authorize only cache misses on the network thread. Never store short-lived tickets in URLs.
+    val posters by lazy {
+        val http = client.newBuilder().addInterceptor { chain ->
+            val request = chain.request()
+            if (!request.url.toString().startsWith("$tmdb/poster?")) throw java.io.IOException("Invalid catalog image")
+            val builder = request.newBuilder()
+            try {
+                headers().forEach { (k, v) -> builder.header(k, v) }
+            } catch (e: Exception) {
+                throw java.io.IOException("Cannot authorize catalog image", e)
+            }
+            chain.proceed(builder.build())
+        }.build()
+        app.imageLoader.newBuilder().okHttpClient(http).respectCacheHeaders(false).build()
+    }
     private val prefs = app.getSharedPreferences("device",0)
     // Optional test override (for example an emulator talking to a local proxy).
     private val tmdb get() = prefs.getString("apiBase", "")?.trimEnd('/').takeUnless { it.isNullOrBlank() } ?: TMDB
@@ -107,15 +128,30 @@ class Catalog(private val app: Application) {
                 it.str("releaseDate").take(4),it.str("posterPath"),it.optDouble("rating",0.0))
         }.distinctBy { it.format to it.id }
     }
-    private val valid = Regex("/[a-zA-Z0-9_-]+[.](jpg|png|webp)",RegexOption.IGNORE_CASE)
-    fun thumbnail(path: String): coil.request.ImageRequest? {
-        if (!valid.matches(path)) return null
-        val builder = coil.request.ImageRequest.Builder(app).data("$tmdb/poster?path=$path&width=w154")
-        headers().forEach { (k,v) -> builder.setHeader(k,v) }
-        return builder.build()
+    fun thumbnail(path: String) = catalogImage(path, "w154")
+
+    private fun catalogImage(path: String, width: String): ImageRequest? {
+        if (!catalogPath.matches(path)) return null
+        val url = "$tmdb/poster?path=$path&width=$width"
+        return ImageRequest.Builder(app).data(url).diskCacheKey(url).memoryCacheKey(url)
+            .apply {
+                if (width == "w185") size(185, 278)
+                if (width == "original") {
+                    viewerSize()
+                    placeholderMemoryCacheKey("$tmdb/poster?path=$path&width=w780")
+                }
+            }.build()
+    }
+    fun artwork(source: String, original: Boolean = false): ImageRequest? {
+        val width = when (source.substringBefore(':')) {
+            "profile" -> "w185"
+            "still" -> if (original) "original" else "w780"
+            else -> return null
+        }
+        return catalogImage(source.substringAfter(':'), width)
     }
     private fun image(path: String, width: String): String {
-        if (!valid.matches(path)) return ""
+        if (!catalogPath.matches(path)) return ""
         val req = Request.Builder().url("$tmdb/poster?path=$path&width=$width")
         headers().forEach { (k,v) -> req.header(k,v) }
         client.newCall(req.build()).execute().use { response ->
@@ -128,28 +164,20 @@ class Catalog(private val app: Application) {
     fun detail(hit: Hit): Film {
         val type = hit.format
         val r = request("$tmdb/details/$type/${hit.id}",headers = headers()).getJSONObject("result")
+        val credits = r.catalogCredits()
+        // Start the first row while poster/backdrop downloads and editing are in progress.
+        credits.take(3).forEach { person -> artwork(person.photo)?.let { posters.enqueue(it) } }
         return Film(title = r.str("title"), original = r.str("titleOriginal"), type = hit.type,
             director = r.str("director"), actors = r.names("cast"), country = r.str("country"),
             release = r.str("releaseDate"), genre = r.names("genre"), runtime = r.optInt("runtime"),
             synopsis = r.str("synopsis"),rating = r.optDouble("rating",0.0),total = r.optInt("totalEpisodes"),
-            tmdbId = hit.id, tmdbType = type,
+            tmdbId = hit.id, tmdbType = type, media = FilmMedia(credits),
             poster = image(r.str("posterPath").ifBlank { hit.poster },"w500"),
             landscape = runCatching { image(r.str("backdropPath"),"w780") }.getOrDefault(""))
     }
-    private val videoCache = java.util.concurrent.ConcurrentHashMap<String, List<FilmVideo>>()
-
-    /**
-     * TMDB 的视频信息（YouTube/Vimeo key、标题、类型）。旧片库中的影片没有
-     * 持久化这些字段，所以按需从代理读取并在进程内缓存；没有预告片时返回空表。
-     */
-    fun videos(f: Film): List<FilmVideo> {
-        if (f.tmdbId <= 0 || f.tmdbType !in setOf("tv", "movie")) return emptyList()
-        val key = f.tmdbType + ":" + f.tmdbId
-        videoCache[key]?.let { return it }
-        val response = request("$tmdb/videos/${f.tmdbType}/${f.tmdbId}", headers = headers())
-        val list = response.optJSONArray("results").trailers()
-        videoCache[key] = list
-        return list
+    internal fun gallery(f: Film): Gallery {
+        val route = requireNotNull(f.mediaRoute)
+        return request("$tmdb/media/$route", headers = headers()).gallery()
     }
 }
 
@@ -161,14 +189,16 @@ class Cloud(val id: String,val token: String,val email: String,var name: String,
     fun renew() = parse(request("$PB/collections/users/auth-refresh",token,JSONObject()),email).also { check(it.id == id) }
     private var ticket = ""
     private var ticketExpiry = 0L
-    @Synchronized fun catalogHeaders(): Map<String,String> {
+    // A refresh of the catalog ticket must not block PocketBase fileToken() for portraits.
+    private val ticketLock = Any()
+    fun catalogHeaders(): Map<String,String> = synchronized(ticketLock) {
         val now = android.os.SystemClock.elapsedRealtime()
         if (now >= ticketExpiry) {
             val reply = request("$PB/pianke/tmdb/session",token,JSONObject())
             ticket = reply.getString("token")
             ticketExpiry = now + (reply.getLong("expiresIn")-30)*1000L
         }
-        return mapOf("X-Device-Id" to "pianke-account", "Authorization" to "Bearer $ticket")
+        mapOf("X-Device-Id" to "pianke-account", "Authorization" to "Bearer $ticket")
     }
     companion object {
         fun restore(value: String) = JSONObject(value).let { Cloud(it.getString("id"),it.getString("token"),
@@ -223,8 +253,8 @@ class Cloud(val id: String,val token: String,val email: String,var name: String,
             val photo = person.str("file").takeIf { it in allowed && '/' !in it }.orEmpty()
             CastCredit(name, person.str("role"), file("movies", record.getString("id"), photo))
         }
-        // An empty list here is authoritative, especially for individual seasons.
-        return FilmMedia(credits, data.optJSONArray("videos").trailers())
+        return FilmMedia(credits,
+            data.optInt("season", -1).takeIf { it >= 0 && data.str("type") == "tv" })
     }
     suspend fun load(): Library = coroutineScope {
         // Overlap independent collections. Pagination within each stays sequential.

@@ -40,10 +40,11 @@ private fun ColorScheme.withBrand(orange: Color, text: Color): ColorScheme {
 }
 
 internal val LightCinemaColors = lightColorScheme(
-    surface = Color.White, surfaceContainer = Color(0xFFF5F5F5), onSurface = Color(0xFF262626),
+    background = PageLight, surface = PageLight,
+    surfaceContainer = Color(0xFFF5F5F5), onSurface = Color(0xFF262626),
     surfaceContainerHigh = Color.White, surfaceContainerHighest = Color.White,
     onSurfaceVariant = Color(0xFF595959), outline = Color(0xFF858585), outlineVariant = Color(0xFFE0E0E0)
-).withBrand(orange = Color(0xFFEF7800),text = Color(0xFFAE4900))
+).withBrand(orange = Color(0xFFEF7800),text = Color(0xFFAC4800))
 internal val DarkCinemaColors = darkColorScheme(
     // 8%, 12% and 14% white overlays on the dark canvas for cards, dock and sheets.
     surface = Color(0xFF141414), surfaceContainer = Color(0xFF272727), onSurface = Color(0xFFDCDCDC),

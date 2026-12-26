@@ -3,12 +3,37 @@ package com.pianke.app
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import org.json.JSONArray
+import org.json.JSONObject
 
 class MovieDesignTest {
+    @Test fun galleriesValidatePathsAndCapStillsWithoutRequiringVideo() {
+        val raw = JSONObject().put("stills", JSONArray(
+            listOf("https://invalid.test/x.jpg", "/../x.jpg", "/1.jpg") + (1..15).map { "/$it.jpg" }
+        )).put("credits", JSONArray("""[{"name":"A","profile":"/head.jpg"},{"name":"B","profile":"bad"}]"""))
+        val gallery = raw.gallery()
+        assertEquals(10, gallery.stills.size)
+        assertEquals((1..10).map { "still:/$it.jpg" }, gallery.stills)
+        assertEquals(listOf("profile:/head.jpg", ""), gallery.credits.map { it.photo })
+    }
+
+    @Test fun seasonalGalleriesKeepProtectedPhotosAndOnlyRequestImages() {
+        val stored = listOf(CastCredit("A", "主演", "protected"), CastCredit("B", "主演"))
+        val film = Film(tmdbId = 42, tmdbType = "tv", media = FilmMedia(stored, 2))
+        assertEquals("tv/42?videos=0&season=2", film.mediaRoute)
+        assertEquals("tv/42?videos=0", film.copy(media = null).mediaRoute)
+        assertNull(film.copy(tmdbId = 0).mediaRoute)
+        val remote = Gallery(listOf(CastCredit("A", "", "profile:/a.jpg"), CastCredit("B", "", "profile:/b.jpg")),
+            listOf("still:/1.jpg"))
+        val combined = film.galleryWith(remote)
+        assertEquals(listOf("protected", "profile:/b.jpg"), combined.credits.map { it.photo })
+        assertEquals(listOf("still:/1.jpg"), combined.stills)
+        assertTrue(film.galleryWith(null).stills.isEmpty())
+    }
+
     @Test fun statusColorsMatchDesktopAndKeepLabelsReadable() {
         assertEquals(Color(0xFF40BCF4), movieStatusColor("想看"))
         assertEquals(Color(0xFFEF7800), movieStatusColor("在看"))
@@ -70,56 +95,15 @@ class MovieDesignTest {
         assertTrue(filmCast(Film()).isEmpty())
     }
 
-    @Test fun onlyRealYouTubeEntriesArePlayableAndOfficialTrailerWins() {
-        val videos = listOf(
-            FilmVideo(key = "openingcred", site = "YouTube", type = "Opening Credits", official = true, language = "en", name = "Credits", size = 1080, publishedAt = "2020-06-28"),
-            FilmVideo(key = "teaserkey12", site = "YouTube", type = "Teaser", official = true, language = "en", name = "Date", size = 1080, publishedAt = "2017-10-04"),
-            FilmVideo(key = "trailerkey1", site = "YouTube", type = "Trailer", official = true, language = "en", name = "Official", size = 1080, publishedAt = "2017-03-01"),
-            FilmVideo(key = "trailerkey1", site = "YouTube", type = "Trailer", official = true, language = "zh-CN", name = "官方", size = 1080, publishedAt = "2017-04-01"),
-            FilmVideo(key = "not Youtube", site = "Vimeo", type = "Trailer", official = true),
-            FilmVideo(key = "x", site = "YouTube", type = "Trailer", official = true)
-        )
-        val ordered = playableVideos(videos)
-        assertEquals(listOf("trailerkey1", "teaserkey12"), ordered.map { it.key })
-        assertEquals("zh-CN", primaryVideo(videos)?.language)
-        assertEquals("预告片", videoTypeLabel("Trailer"))
-        assertEquals("先导预告", videoTypeLabel("Teaser"))
-        assertEquals("幕后花絮", videoTypeLabel("Behind the Scenes"))
-        assertNull(primaryVideo(videos.filter { it.site == "Vimeo" }))
-        assertTrue(playableVideos(emptyList()).isEmpty())
-        assertFalse(videoWatchUrl(FilmVideo(key = "abc12345", site = "YouTube")).isBlank())
-        assertEquals("暗黑 · 官方预告片",
-            videoDisplayTitle(Film(title = "暗黑"), FilmVideo(type = "Trailer", official = true)))
+    @Test fun oldVideoMetadataDoesNotProduceStills() {
+        val raw = JSONObject("""{"videos":[{"site":"YouTube","type":"Trailer","official":true,"key":"abcdefghijk"}]}""")
+        assertTrue(raw.gallery().stills.isEmpty())
+        assertEquals("全部 3 张", stillCountLabel(3))
     }
 
-    @Test fun clipsAndMissingTrailersDoNotCreateCards() {
-        val clip = FilmVideo(key = "abcdefghijk", site = "YouTube", type = "Clip")
-        assertTrue(playableVideos(listOf(clip, clip.copy(type = "Featurette"),
-            clip.copy(type = "Trailer", key = "short"), clip.copy(type = ""))).isEmpty())
+    @Test fun editingStatusPreservesCastPhotos() {
         val credit = CastCredit("主演甲", "主演", "portrait.jpg")
-        val film = Film(actors = "主演甲", media = FilmMedia(listOf(credit), emptyList()))
-        assertEquals(listOf(credit), filmCast(film))
-        assertTrue(film.copy(status = "在看").media!!.videos.isEmpty())
-    }
-
-    @Test fun trailerClockAndMediaCountUseStableFormatting() {
-        assertEquals("00:00", trailerClock(0))
-        assertEquals("00:12", trailerClock(12_900))
-        assertEquals("01:05", trailerClock(65_000))
-        assertEquals("全部 3 个", mediaCountLabel(3))
-    }
-
-    @Test fun seekingClampsFingerPositionToTheTrack() {
-        assertEquals(0L, trailerSeekMs(-12f, 200f, 5000L))
-        assertEquals(2500L, trailerSeekMs(100f, 200f, 5000L))
-        assertEquals(5000L, trailerSeekMs(250f, 200f, 5000L))
-        assertEquals(0L, trailerSeekMs(100f, 0f, 5000L))
-        assertEquals(0L, trailerSeekMs(100f, 100f, 0L))
-    }
-
-    @Test fun bundledDebugClipIsAcceptedButHasNoExternalLink() {
-        val clip = FilmVideo(key = "demo_trailer.html", site = "Asset", type = "Trailer", official = true, language = "zh-CN")
-        assertEquals(listOf(clip), playableVideos(listOf(clip, clip.copy(key = "other.html"))))
-        assertEquals("", videoWatchUrl(clip))
+        val film = Film(actors = "主演甲", media = FilmMedia(listOf(credit)))
+        assertEquals(listOf(credit), filmCast(film.copy(status = "在看")))
     }
 }

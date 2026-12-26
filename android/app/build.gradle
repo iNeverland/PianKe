@@ -10,8 +10,8 @@ android {
         applicationId 'com.pianke.app'
         minSdk 26
         targetSdk 36
-        versionCode 16
-        versionName 'v0.1.7'
+        versionCode 17
+        versionName 'v0.1.8'
     }
     buildTypes { debug { applicationIdSuffix '.debug' } }
     buildFeatures { compose true; buildConfig true }

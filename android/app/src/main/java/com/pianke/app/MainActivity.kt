@@ -95,8 +95,8 @@ fun App(vm: PianKe) {
             }
         }
     }
-    val overlay = vm.current.name == "照片"
-    val darkPages = listOf("详情", "照片", "预告片", "演职员", "视频剧照")
+    val overlay = vm.current.name in listOf("照片", "影片剧照")
+    val darkPages = listOf("详情", "照片", "影片剧照", "演职员", "全部剧照")
     val detail = vm.current.name in darkPages
     val signedOut = !vm.signedIn
     val auth = signedOut || vm.current.name == "登录"
@@ -124,17 +124,12 @@ fun App(vm: PianKe) {
                             // Returning to the library should not rebuild the pager and every visible poster.
                             RetainedPage(atRoot || pages.currentState.second == 0, moving) { MainTabs(vm, dark) }
                             pages.AnimatedContent(Modifier.fillMaxSize(), transitionSpec = {
-                                // Don't overlap rotation with a second animation and a resizing WebView.
-                                if (initialState.first.name == "预告片" || targetState.first.name == "预告片") {
-                                    (EnterTransition.None togetherWith ExitTransition.None).using(null)
-                                } else {
-                                    val back = targetState.second < initialState.second
-                                    val direction = if (back) AnimatedContentTransitionScope.SlideDirection.Right
-                                        else AnimatedContentTransitionScope.SlideDirection.Left
-                                    val root = initialState.second == 0 || targetState.second == 0
-                                    (slideIntoContainer(direction, tween(240)) { if (root) it else it / 8 } togetherWith
-                                        slideOutOfContainer(direction, tween(240)) { if (root) it else it / 12 }).using(null)
-                                }
+                                val back = targetState.second < initialState.second
+                                val direction = if (back) AnimatedContentTransitionScope.SlideDirection.Right
+                                    else AnimatedContentTransitionScope.SlideDirection.Left
+                                val root = initialState.second == 0 || targetState.second == 0
+                                (slideIntoContainer(direction, tween(240)) { if (root) it else it / 8 } togetherWith
+                                    slideOutOfContainer(direction, tween(240)) { if (root) it else it / 12 }).using(null)
                             }) { (p, depth) ->
                                 if (depth == 0) return@AnimatedContent Spacer(Modifier.fillMaxSize())
                                 val pageKey = vm.mode + ":" + depth + ":" + p.name + ":" + p.id
@@ -153,13 +148,12 @@ fun App(vm: PianKe) {
                                             "编辑" -> EditorDesign(vm, f)
                                             "添加" -> Add(vm)
                                             "照片" -> Viewer(vm, p.id)
+                                            "影片剧照" -> Viewer(vm, p.id, p.filter)
                                             "照片墙" -> Wall(vm)
                                             "数据统计" -> Stats(vm)
                                             "添加剧照" -> AddPhoto(vm,p.id)
-                                            "预告片" -> if (f != null && p.video != null) Trailer(vm, f, p.video)
-                                                else LaunchedEffect(p) { if (vm.current == p) vm.back() }
                                             "演职员" -> if (f != null) CastPage(vm, f)
-                                            "视频剧照" -> if (f != null) FilmVideosPage(vm, f)
+                                            "全部剧照" -> if (f != null) FilmStillsPage(vm, f)
                                             "搜索影视","搜索日记" -> Search(vm, p.name)
                                             "统计片单" -> FilmList(vm, p)
                                             "登录" -> AuthFlow(vm)
@@ -203,7 +197,7 @@ private fun Modifier.pageLayer(moving: Boolean) = graphicsLayer {
 private fun RetainedPage(visible: Boolean, moving: Boolean, content: @Composable () -> Unit) {
     Layout(content = { Box(Modifier.fillMaxSize().pageLayer(moving && visible)) { content() } },
         modifier = Modifier.fillMaxSize()) { children, constraints ->
-        // An unplaced subtree does not draw, receive taps or resize during video rotation.
+        // An unplaced subtree does not draw or receive taps.
         val page = if (visible) children.single().measure(constraints) else null
         layout(constraints.maxWidth, constraints.maxHeight) { page?.place(0, 0) }
     }
@@ -272,7 +266,7 @@ fun Glass(
             translate(-pos.x, -pos.y) { drawLayer(layer!!) }
         })
         Box(Modifier.matchParentSize().background(fill)
-            .border(outlineWidth, outline, shape))
+            .then(if (outlineWidth > 0.dp) Modifier.border(outlineWidth, outline, shape) else Modifier))
         body()
     }
 }
@@ -340,8 +334,8 @@ private fun BoxScope.HomeTabDock(vm: PianKe, tabs: List<String>, icons: List<UiI
                 Glass(
                     Modifier.matchParentSize(), shape = capsule,
                     fillColor = if (dark) Color(0xFF242428) else Color.White, blurRadius = 36.dp,
-                    outlineColor = if (dark) Color.White.copy(.14f) else Color(0xFFE3E8EE).copy(alpha = .92f),
-                    outlineWidth = 1.3.dp, elevation = 0.dp
+                    outlineColor = Color.White.copy(.14f),
+                    outlineWidth = if (dark) 1.3.dp else 0.dp, elevation = 0.dp
                 ) {
                     Row(Modifier.fillMaxSize().padding(4.dp * k).selectableGroup()) {
                     tabs.forEachIndexed { i, title ->
@@ -512,6 +506,15 @@ fun Art(source: String, modifier: Modifier, desc: String? = null, fit: ContentSc
             if (onRatio != null) SideEffect { if (bitmap.height > 0) onRatio(bitmap.width.toFloat()/bitmap.height) }
             Image(bitmap, desc, modifier, contentScale = fit)
             if (onBitmap != null) SideEffect { onBitmap(bitmap) }
+        }
+        source.startsWith("profile:") || source.startsWith("still:") -> {
+            val api = model.api
+            var previewOnly by remember(source, size) { mutableStateOf(false) }
+            val request = remember(api, source, size, previewOnly) {
+                api.artwork(source, size == ArtSize.Original && !previewOnly)
+            }
+            AsyncImage(request, desc, api.posters, modifier, contentScale = fit, placeholder = fallback,
+                error = fallback, onSuccess = ::measured, onError = { if (size == ArtSize.Original) previewOnly = true })
         }
         source.startsWith("https://") -> {
             val vm = model

@@ -16,7 +16,7 @@ const val FINISHED = "状态变更为「已看完」"
 
 data class Segment(val period: String = "", val label: String = "")
 data class CastCredit(val name: String, val role: String, val photo: String = "")
-data class FilmMedia(val credits: List<CastCredit>, val videos: List<FilmVideo>)
+data class FilmMedia(val credits: List<CastCredit>, val season: Int? = null)
 data class Film(
     val id: String = newId(), val title: String = "", val original: String = "",
     val type: String = "电影", val status: String = "想看", val rating: Double = 0.0,
@@ -114,6 +114,31 @@ data class Library(
     }
 
     fun recent() = activity().distinctBy { it.movie }.take(5).mapNotNull { film(it.movie) }
+
+    // Cloud saves receive a server version. Stamp only changed films in local libraries.
+    fun withLocalUpdates(previous: Library, timestamp: String): Library {
+        if (films === previous.films) return this
+        return copy(films = films.map { film ->
+            if (previous.film(film.id) == film) film else film.copy(updated = timestamp)
+        })
+    }
+
+    fun heroFilms(): List<Film> {
+        // Older local libraries have no modification time. Use the last activity or import date.
+        val lastActivity = mutableMapOf<String, String>()
+        if (films.any { it.updated.isBlank() }) {
+            for (entry in logs) {
+                val time = "${entry.day} ${entry.time}"
+                if (time > lastActivity[entry.movie].orEmpty()) lastActivity[entry.movie] = time
+            }
+        }
+        val latest = films.sortedByDescending { film ->
+            film.updated.ifBlank { maxOf(film.added, lastActivity[film.id].orEmpty()) }
+        }.take(5)
+        // Newest in the center, then alternate left and right, e.g. ranks 4, 2, 1, 3, 5.
+        return latest.filterIndexed { i, _ -> i % 2 == 1 }.asReversed() +
+            latest.filterIndexed { i, _ -> i % 2 == 0 }
+    }
     fun trend(end: YearMonth) = activity().groupBy { it.day.take(7) }.let { grouped ->
         (11 downTo 0).associate { i ->
             val month = end.minusMonths(i.toLong())

@@ -8,6 +8,25 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class CinemaThemeTest {
+    @Test fun lightPagesShareOneBackgroundAndKeepCardColors() {
+        val page = Color(0xFFEFEFF1)
+        assertEquals(page, LightCinemaColors.background)
+        assertEquals(page, LightCinemaColors.surface)
+        assertEquals(Color(0xFFF5F5F5), LightCinemaColors.surfaceContainer)
+        assertEquals(Color.White, LightCard)
+        assertEquals(Color(0xFF141414), DarkCinemaColors.surface)
+    }
+
+    @Test fun emptyLibraryUsesASoftOrangeHeaderInBothThemes() {
+        for ((colors, dark) in listOf(LightCinemaColors to false, DarkCinemaColors to true)) {
+            val top = emptyHomeHeaderColor(colors.primary, colors.surface, dark)
+            assertTrue(top.red > top.green && top.green > top.blue)
+            val text = colors.onSurface.luminance()
+            val background = top.luminance()
+            assertTrue((maxOf(text, background) + .05f) / (minOf(text, background) + .05f) >= 4.5f)
+        }
+    }
+
     @Test fun darkHeaderKeepsBrightArtworkBehindLightText() {
         val canvas = DarkCinemaColors.surface
         val bright = homeHeaderColor(Color.White, canvas, dark = true)

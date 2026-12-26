@@ -12,7 +12,6 @@ internal object Edition {
     @Composable fun LibraryButton(vm: PianKe) = Unit
     @Composable fun LibraryOption(vm: PianKe) = Unit
     fun trimImages() = Unit
-    fun demoVideos(film: Film): List<FilmVideo> = emptyList()
     fun exampleLibrary(app: Application,gson: Gson) = Library()
     @Composable fun exampleBitmap(source: String): ImageBitmap? = null
     @Composable

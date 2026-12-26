@@ -262,6 +262,48 @@ function normalizeSearch(results) {
     }));
 }
 
+const mediaPath = (value) => typeof value === 'string' && /^\/[A-Za-z0-9_-]+\.(jpg|png|webp)$/i.test(value) ? value : '';
+
+function normalizeCredits(item) {
+  const crew = item.credits?.crew || [];
+  const people = [
+    ...(item.created_by || []).map(p => [p, '主创']),
+    ...crew.filter(p => p.job === 'Director').map(p => [p, '导演']),
+    ...(item.credits?.cast || []).map(p => [p, p.character || '主演']),
+  ];
+  const seen = new Set();
+  const credits = [];
+  for (const [person, role] of people) {
+    const id = person.id || person.name;
+    if (!person.name || seen.has(id)) continue;
+    seen.add(id);
+    credits.push({ name: person.name, role, profile: mediaPath(person.profile_path) });
+    if (credits.length === 24) break;
+  }
+  return credits;
+}
+
+function normalizeMedia(item, season, withVideos) {
+  // A season's episode stills belong to that season. Never mix in another season's art.
+  const images = season === null
+    ? (item.images?.backdrops || []).filter(p => p.width > p.height)
+        .sort((a, b) => Number(!!a.iso_639_1) - Number(!!b.iso_639_1))
+        .map(p => p.file_path)
+    : (item.episodes || []).map(e => e.still_path);
+  const stills = [...new Set(images.map(mediaPath).filter(Boolean))].slice(0, 10);
+  if (!withVideos) return { credits: normalizeCredits(item), stills };
+  const languageRank = v => v.iso_639_1 === 'zh' ? 0 : v.iso_639_1 === 'en' ? 1 : 2;
+  const videos = (item.videos?.results || [])
+    .filter(v => v.type === 'Trailer' && v.official === true && v.site === 'YouTube' &&
+      typeof v.key === 'string' && /^[a-zA-Z0-9_-]{11}$/.test(v.key))
+    .sort((a, b) => languageRank(a) - languageRank(b) ||
+      (b.published_at || '').localeCompare(a.published_at || ''))
+    .slice(0, 1)
+    .map(v => ({ key: v.key, site: v.site, type: v.type, name: v.name, official: true,
+      language: v.iso_639_1, size: v.size, publishedAt: v.published_at }));
+  return { credits: normalizeCredits(item), videos, stills };
+}
+
 function normalizeDetails(item, mediaType) {
   const isTv = mediaType === 'tv';
   const crew = (item.credits && item.credits.crew) || [];
@@ -276,6 +318,7 @@ function normalizeDetails(item, mediaType) {
     title: isTv ? item.name : item.title,
     titleOriginal: isTv ? item.original_name : item.original_title,
     director,
+    credits: normalizeCredits(item),
     cast: cast.slice(0, 10).map((p) => p.name),
     releaseDate: isTv ? item.first_air_date || '' : item.release_date || '',
     country: (item.production_countries || [])
@@ -385,6 +428,28 @@ const server = http.createServer(async (req, res) => {
       return sendJson(res, 200, body);
     }
 
+    // One upstream request for the detail gallery, including new films without synced media.
+    if (pathname.startsWith('/api/media/') && req.method === 'GET') {
+      const match = /^\/api\/media\/(movie|tv)\/([1-9]\d{0,11})$/.exec(pathname);
+      const season = url.searchParams.get('season');
+      if (!match || (season !== null && (match[1] !== 'tv' || !/^(0|[1-9]\d{0,3})$/.test(season)))) {
+        return sendJson(res, 400, { error: '无效的影视编号或季数' });
+      }
+      const route = `/${match[1]}/${match[2]}` + (season === null ? '' : '/season/' + season);
+      // Stills-only clients never fetch video metadata, even on a shared cache hit.
+      const withVideos = url.searchParams.get('videos') !== '0';
+      const cacheKey = (withVideos ? 'media:' : 'stills:') + route;
+      const cached = cache.get(cacheKey);
+      if (cached) return sendJson(res, 200, cached);
+      const data = await proxyToTmdb(route, {
+        append_to_response: (season === null ? 'credits,images' : 'credits') + (withVideos ? ',videos' : ''),
+        include_image_language: 'null,zh,en', include_video_language: withVideos ? 'zh,en,null' : undefined,
+      });
+      const body = normalizeMedia(data, season, withVideos);
+      cache.set(cacheKey, body);
+      return sendJson(res, 200, body);
+    }
+
     // 预告片等视频元数据：GET /api/videos/:mediaType/:id
     // TMDB 的公网视频记录只给出站点（YouTube / Vimeo）和 key，不提供时长。
     // 不按单一 language 过滤，优先取中文或英文官方条目，交由客户端选择。
@@ -423,7 +488,7 @@ const server = http.createServer(async (req, res) => {
       const imgPath = url.searchParams.get('path');
       const width = url.searchParams.get('width') || 'w500';
       if (!imgPath) return sendJson(res, 400, { error: '缺少 path 参数' });
-      if (!/^\/[A-Za-z0-9_-]+\.(?:jpg|png|webp)$/i.test(imgPath) || !['w154', 'w342', 'w500', 'w780', 'original'].includes(width)) {
+      if (!mediaPath(imgPath) || !['w154', 'w185', 'w342', 'w500', 'w780', 'original'].includes(width)) {
         return sendJson(res, 400, { error: '海报参数无效' });
       }
       const cacheKey = 'poster:' + width + ':' + imgPath;

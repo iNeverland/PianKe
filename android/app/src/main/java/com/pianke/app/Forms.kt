@@ -319,17 +319,13 @@ fun Add(vm: PianKe) {
             if (results?.isEmpty() == true) item { Empty("未找到影视") }
             items(results.orEmpty(), key = { "hit:" + it.format + ":" + it.id }, contentType = { "hit" }) { hit ->
                 val existing = vm.library.imported(hit.format, hit.id)
-                val poster by produceState<coil.request.ImageRequest?>(null,hit.poster,vm.session) {
-                    value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-                        runCatching { vm.api.thumbnail(hit.poster) }.getOrNull()
-                    }
-                }
+                val poster = remember(hit.poster, vm.session) { vm.api.thumbnail(hit.poster) }
                 Row(Modifier.fillMaxWidth().clip(small).clickable(onClick = {
                     if (existing != null) vm.show("详情",existing.id)
                     else {
                         val origin = vm.current
                         vm.task({ vm.api.detail(hit) }) {
-                            if (vm.current === origin) { vm.draft = it; vm.show("编辑") }
+                            if (vm.current === origin) { vm.draft = it; vm.loadGallery(it); vm.show("编辑") }
                         }
                     }
                 }).padding(vertical = 12.dp),verticalAlignment = Alignment.CenterVertically) {

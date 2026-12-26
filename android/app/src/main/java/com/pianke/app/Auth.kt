@@ -53,11 +53,14 @@ import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.ColorMatrix
 import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
@@ -98,16 +101,19 @@ private val AuthPlaceholder = Color(0xFF58585E)
 private val AuthAccent = Color(0xFF9C3100)
 private val AuthPrimary = Color(0xFFFF4F00)
 private val AuthTint = Color(0xFFFFECE4)
-private val AuthSurface = Color(0xFFF7F7F8)
+private val AuthArtworkBase = Color(0xFFF7F7F8)
+private val authSurface @Composable get() = if (cinemaDark) AuthArtworkBase else PageLight
 private val AuthWarm = Color(0xFFF8D9CB)
 private val AuthSheetSurface = Color(0xFFEFEFF1)
 private val AuthHandle = Color(0xFF777780)
 private val AuthWhite = Color.White
 private val AuthStartBackground = Color(0xFF0A0A12)
 private val AuthShape = RoundedCornerShape(16.dp)
-private val AuthFieldBrush = Brush.verticalGradient(
-    0f to AuthSurface, 0.75f to AuthSurface, 1f to AuthWarm
-)
+// The header PNG fades to an opaque #F7F7F8. Match its edge to the page.
+private val AuthBackdropFilter = ColorFilter.colorMatrix(ColorMatrix().apply {
+    setToScale(PageLight.red / AuthArtworkBase.red, PageLight.green / AuthArtworkBase.green,
+        PageLight.blue / AuthArtworkBase.blue, 1f)
+})
 private val EmailPattern = Regex("^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$")
 
 private enum class AuthStep { Welcome, Login, Register, Forgot, Reset, RegisterDone, PasswordDone }
@@ -496,7 +502,7 @@ fun AuthFlow(vm: PianKe) {
                                 AuthAvatarImage(registerAvatar, registerAvatarPath, 56.dp, "已选头像")
                                 Box(
                                     Modifier.align(Alignment.BottomEnd).size(20.dp).background(AuthPrimary, CircleShape)
-                                        .border(2.dp, AuthSurface, CircleShape),
+                                        .border(2.dp, authSurface, CircleShape),
                                     contentAlignment = Alignment.Center
                                 ) {
                                     Icon(UiIcon.Plus, null, Modifier.size(14.dp), AuthWhite)
@@ -719,17 +725,18 @@ private fun AuthLayout(
     val imeVisible = WindowInsets.ime.getBottom(density) > 0
     val headerReveal = authSmooth(authPhase(reveal, 250f, 585f))
     val tone = authSmooth(authPhase(reveal, 135f, 570f))
-    val paperTone = Color(
-        red = (255f - 8f * tone) / 255f,
-        green = (255f - 8f * tone) / 255f,
-        blue = (255f - 7f * tone) / 255f
-    )
+    val surface = authSurface
+    val paperTone = lerp(Color.White, surface, tone)
+    val fieldBrush = remember(surface) {
+        Brush.verticalGradient(0f to surface, .75f to surface, 1f to AuthWarm)
+    }
     Box(Modifier.fillMaxSize().background(paperTone)) {
         if (headerReveal > 0f) {
-            Box(Modifier.fillMaxSize().graphicsLayer { alpha = headerReveal }.background(AuthFieldBrush)) {
+            Box(Modifier.fillMaxSize().graphicsLayer { alpha = headerReveal }.background(fieldBrush)) {
                 AsyncImage(
                     R.drawable.auth_backdrop, null,
                     Modifier.fillMaxWidth().aspectRatio(402f / 284f).align(Alignment.TopCenter),
+                    colorFilter = if (cinemaDark) null else AuthBackdropFilter,
                     contentScale = ContentScale.FillWidth
                 )
             }

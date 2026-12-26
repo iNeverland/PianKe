@@ -323,10 +323,13 @@ fun Wall(vm: PianKe) {
 }
 
 @Composable
-fun Viewer(vm: PianKe, id: String) {
+fun Viewer(vm: PianKe, id: String, stills: List<String> = emptyList()) {
+    val readOnly = stills.isNotEmpty()
     val all = vm.library.photos
-    val movie = all.find { it.id == id }?.movie ?: return
-    val photos = remember(all,movie) { all.filter { it.movie == movie } }
+    val movie = if (readOnly) "" else all.find { it.id == id }?.movie ?: return
+    val photos = remember(all, movie, stills) {
+        if (readOnly) stills.map { Photo(id = it, image = it) } else all.filter { it.movie == movie }
+    }
     if (photos.isEmpty()) return
     val pager = rememberPagerState(photos.indexOfFirst { it.id == id }) { photos.size }
     val p = photos[pager.currentPage.coerceIn(photos.indices)]
@@ -335,9 +338,10 @@ fun Viewer(vm: PianKe, id: String) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 6.dp),verticalAlignment = Alignment.CenterVertically) {
             Tool(UiIcon.X,"关闭",Color.White) { vm.back() }
             Box(Modifier.weight(1f),contentAlignment = Alignment.Center) {
-                Label(vm.library.film(p.movie)?.title.orEmpty(),17,Color.White,true)
+                Label(if (readOnly) "剧照" else vm.library.film(p.movie)?.title.orEmpty(),17,Color.White,true)
             }
-            Tool(UiIcon.Trash2,"删除剧照",Color.White) { vm.sheet("删除剧照",p.movie,p.id) }
+            if (readOnly) Spacer(Modifier.size(48.dp))
+            else Tool(UiIcon.Trash2,"删除剧照",Color.White) { vm.sheet("删除剧照",p.movie,p.id) }
         }
         HorizontalPager(pager,Modifier.weight(1f).fillMaxWidth(),key = { photos[it].id }) { i ->
             val shot = photos[i]
@@ -355,7 +359,7 @@ fun Viewer(vm: PianKe, id: String) {
                     },"查看剧照",fit = ContentScale.Fit,
                         size = ArtSize.Original,onRatio = { ratio = it })
                 }
-                Row(Modifier.offset { IntOffset(0,-zoom.bottomGap) }.clip(small)
+                if (!readOnly) Row(Modifier.offset { IntOffset(0,-zoom.bottomGap) }.clip(small)
                     .clickable { vm.sheet("截图时间戳",shot.movie,shot.id) }.padding(16.dp),
                     verticalAlignment = Alignment.CenterVertically) {
                     Icon(UiIcon.Clock,null,Modifier.size(16.dp),Color.White)

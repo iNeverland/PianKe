@@ -56,13 +56,6 @@ internal object Edition {
         Option(UiIcon.Clapperboard,switchLabel(vm)) { switchLibrary(vm) }
     }
 
-    /** A bundled CC0 clip lets the debug build exercise the real player without network access. */
-    fun demoVideos(film: Film): List<FilmVideo> =
-        if (film.id == "sample0") listOf(
-            FilmVideo(key = "demo_trailer.html", site = "Asset", type = "Trailer",
-                name = "示例预告片", official = true, language = "zh-CN")
-        ) else emptyList()
-
     @Composable
     fun exampleBitmap(source: String): ImageBitmap? {
         val res = LocalResources.current

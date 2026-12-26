@@ -136,7 +136,7 @@ fun EditorDesign(vm: PianKe, existing: Film?) {
     val style = remember(dark, p) { editStyle(dark, p) }
     val rootBrush = if (dark) Brush.verticalGradient(
         0f to p.backdrop1, .17f to p.backdrop2, .38f to p.backdrop3, .68f to p.backdrop4, 1f to p.backdrop5
-    ) else Brush.verticalGradient(0f to Color.White, .32f to PageLight, 1f to LightSurface)
+    ) else SolidColor(paper)
 
     fun leave() {
         if (f != source || (rating.toDoubleOrNull() ?: 0.0) != source.rating ||

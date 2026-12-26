@@ -57,6 +57,29 @@ class LibraryTest {
         db = db.save(f.copy(id = "4",ep = 2),"2026-10-09")
         assertEquals(listOf("4","6","5","3","2"),db.recent().map { it.id })
     }
+    @Test fun heroCentersTheNewestUpdateWithoutReorderingWatchHistory() {
+        val films = (1..7).map { f.copy(id = "$it", updated = "2026-10-01 0$it:00:00.000Z") }
+        val db = Library(films, listOf(Entry(movie = "2", kind = "status", text = FINISHED)))
+        assertEquals(listOf("4","6","7","5","3"), db.heroFilms().map { it.id })
+        assertEquals("2", db.recent().single().id)
+        for (count in 0..5) {
+            val heroes = Library(films.take(count)).heroFilms()
+            assertEquals(count, heroes.distinctBy { it.id }.size)
+            if (count > 0) assertEquals(count.toString(), heroes[count / 2].id)
+        }
+    }
+
+    @Test fun localEditsSupersedeLegacyActivityAndPreserveUntouchedFilms() {
+        val a = f.copy(id = "a", added = "2026-09-01")
+        val b = f.copy(id = "b", added = "2026-10-01")
+        val db = Library(listOf(b, a), listOf(Entry(movie = "a", day = "2026-10-02", kind = "status", text = FINISHED)))
+        assertEquals(a, db.heroFilms()[1])
+        val edited = db.save(b.copy(title = "新片名")).withLocalUpdates(db, "2026-10-03 12:00:00")
+        assertEquals("b", edited.heroFilms()[1].id)
+        assertEquals(a, edited.film("a"))
+        assertEquals(db.recent(), edited.recent())
+    }
+
     @Test fun filterByAdditionDateKeepsActivityWithItsMovie() {
         val old = f.copy(id = "a",added = "2025-12-31")
         val current = f.copy(id = "b",added = "2026-02-03")
@@ -105,8 +128,8 @@ class LibraryTest {
 
     @Test fun cloudDeletionPrunesFilmAndAllItsChildren() {
         val root = Page("搜索影视")
-        val path = listOf(root, Page("详情", f.id), Page("视频剧照", f.id),
-            Page("预告片", f.id, video = FilmVideo(key = "trailer")))
+        val path = listOf(root, Page("详情", f.id), Page("全部剧照", f.id),
+            Page("影片剧照", "still:/1.jpg", listOf("still:/1.jpg")))
         assertSame(path, path.validFor(Library(listOf(f))))
         assertEquals(listOf(root), path.validFor(Library()))
         assertTrue(listOf(Page("演职员", f.id)).validFor(Library()).isEmpty())
