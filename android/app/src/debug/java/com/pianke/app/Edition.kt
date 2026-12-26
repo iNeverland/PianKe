@@ -5,8 +5,10 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.produceState
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.painter.BitmapPainter
 import androidx.compose.ui.platform.LocalResources
@@ -15,7 +17,29 @@ import java.time.LocalDate
 
 internal object Edition {
     const val hasExamples = true
-    private val images = mutableMapOf<Int, ImageBitmap>()
+    const val mockAuth = true
+    // Two fixed atlases, 12 posters and four stills. Split once off the UI thread,
+    // retain only the cropped images and reuse their GPU uploads across screens.
+    @Volatile private var images = java.util.concurrent.ConcurrentHashMap<Int, List<ImageBitmap>>()
+
+    fun trimImages() {
+        // Never wait for a worker holding a computeIfAbsent lock on the UI thread.
+        images = java.util.concurrent.ConcurrentHashMap()
+    }
+    private fun splitAtlas(res: android.content.res.Resources, id: Int): List<ImageBitmap> {
+        val poster = id == R.drawable.posters
+        val atlas = BitmapFactory.decodeResource(res, id) ?: return emptyList()
+        val x = if (poster) intArrayOf(0,288,590,879,1182) else intArrayOf(0,836,1672)
+        val columns = x.size - 1
+        val rows = if (poster) 3 else 2
+        val height = atlas.height / rows
+        val inset = if (poster) 9 else 3
+        return List(rows * columns) { n ->
+            val col = n % columns
+            Bitmap.createBitmap(atlas, x[col] + inset, height * (n / columns) + 3,
+                x[col+1] - x[col] - 2 * inset, height - 6).asImageBitmap()
+        }
+    }
 
     private fun switchLabel(vm: PianKe) = if (vm.sample) "返回本机片库" else "体验示例片库"
     private fun switchLibrary(vm: PianKe) = vm.switch(if (vm.sample) "local" else "sample")
@@ -32,25 +56,29 @@ internal object Edition {
         Option(UiIcon.Clapperboard,switchLabel(vm)) { switchLibrary(vm) }
     }
 
+    /** A bundled CC0 clip lets the debug build exercise the real player without network access. */
+    fun demoVideos(film: Film): List<FilmVideo> =
+        if (film.id == "sample0") listOf(
+            FilmVideo(key = "demo_trailer.html", site = "Asset", type = "Trailer",
+                name = "示例预告片", official = true, language = "zh-CN")
+        ) else emptyList()
+
     @Composable
     fun exampleBitmap(source: String): ImageBitmap? {
         val res = LocalResources.current
-        return remember(source) {
-            val poster = source.startsWith("p")
-            val n = source.drop(2).toIntOrNull() ?: return@remember null
-            if (n < 0) return@remember null
-            val resource = if (poster) R.drawable.posters else R.drawable.stills
-            val atlas = images.getOrPut(resource) { BitmapFactory.decodeResource(res,resource).asImageBitmap() }.asAndroidBitmap()
-            val cols = if (poster) 4 else 2
-            val x = if (poster) listOf(0,288,590,879,1182) else listOf(0,836,1672)
-            val h = atlas.height / if (poster) 3 else 2
-            val inset = if (poster) 9 else 3
-            val left = x[n%cols] + inset
-            val top = h * (n/cols) + 3
-            val width = x[n%cols+1] - x[n%cols] - 2*inset
-            val height = h - 6
-            if (left + width > atlas.width || top + height > atlas.height) return@remember null
-            Bitmap.createBitmap(atlas,left,top,width,height).asImageBitmap()
+        val id = if (source.startsWith("p:")) R.drawable.posters else R.drawable.stills
+        val index = source.drop(2).toIntOrNull() ?: return null
+        return androidx.compose.runtime.key(id, index) {
+            // Each slot retains one bitmap, not both complete poster and still atlases.
+            val image = produceState(images[id]?.getOrNull(index)) {
+                if (value == null) {
+                    val cache = images
+                    value = withContext(Dispatchers.Default) {
+                        cache.computeIfAbsent(id) { splitAtlas(res, it) }.getOrNull(index)
+                    }
+                }
+            }
+            image.value
         }
     }
 

@@ -15,6 +15,8 @@ val states = listOf("想看", "在看", "已看完")
 const val FINISHED = "状态变更为「已看完」"
 
 data class Segment(val period: String = "", val label: String = "")
+data class CastCredit(val name: String, val role: String, val photo: String = "")
+data class FilmMedia(val credits: List<CastCredit>, val videos: List<FilmVideo>)
 data class Film(
     val id: String = newId(), val title: String = "", val original: String = "",
     val type: String = "电影", val status: String = "想看", val rating: Double = 0.0,
@@ -23,7 +25,8 @@ data class Film(
     val director: String = "", val actors: String = "", val tags: String = "",
     val pin: Boolean = false, val poster: String = "", val landscape: String = "",
     val fallback: String = "", val custom: String = "", val segments: List<Segment> = emptyList(),
-    val tmdbId: Int = 0, val tmdbType: String = "", val updated: String = "", val added: String = ""
+    val tmdbId: Int = 0, val tmdbType: String = "", val updated: String = "", val added: String = "",
+    val media: FilmMedia? = null
 ) {
     val backdrop get() = custom.ifBlank { landscape }.ifBlank { fallback }.ifBlank { poster }
     val fraction get() = if (total > 0) (ep.toFloat()/total).coerceIn(0f,1f) else 0f
@@ -46,7 +49,17 @@ data class Library(
     val films: List<Film> = emptyList(), val logs: List<Entry> = emptyList(),
     val photos: List<Photo> = emptyList()
 ) {
-    fun film(id: String) = films.find { it.id == id }
+    // Derived indexes belong to this immutable snapshot only. Never persist them in the library JSON.
+    @delegate:Transient
+    private val filmsById by lazy(LazyThreadSafetyMode.PUBLICATION) { films.associateBy { it.id } }
+    @delegate:Transient
+    private val filmsByTmdb by lazy(LazyThreadSafetyMode.PUBLICATION) {
+        buildMap {
+            for (film in films) if (film.tmdbId > 0) putIfAbsent(film.tmdbType to film.tmdbId, film)
+        }
+    }
+    fun film(id: String) = filmsById[id]
+    fun imported(type: String, id: Int) = filmsByTmdb[type to id]
     fun remove(f: Film) = Library(films - f, logs.filterNot { it.movie == f.id }, photos.filterNot { it.movie == f.id })
     fun record(e: Entry) = copy(logs = listOf(e) + logs.filterNot { it.id == e.id })
     fun photo(p: Photo) = copy(photos = listOf(p) + photos.filterNot { it.id == p.id })
@@ -80,7 +93,7 @@ data class Library(
 
     // 手记和标为在看不代表实际观看。旧版集数日记需要比较前后两次进度。
     fun activity(): List<Entry> {
-        val index = films.associateBy { it.id }
+        val index = filmsById
         val progress = mutableMapOf<String, Int>()
         return logs.sortedBy { it.moment }.filter { e ->
             val f = index[e.movie] ?: return@filter false

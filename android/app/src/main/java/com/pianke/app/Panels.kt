@@ -45,10 +45,7 @@ fun Panels(vm: PianKe, p: Panel) {
     fun hide(after: () -> Unit = {}) {
         scope.launch { state.hide(); vm.panel = null; after() }
     }
-    ModalBottomSheet(dragHandle = { Box(Modifier.padding(top = 10.dp,bottom = 4.dp).size(40.dp,4.dp).clip(CircleShape).background(line)) },
-        onDismissRequest = { vm.panel = null }, sheetState = state,
-        containerColor = dialogPaper, contentColor = ink, shape = sheetShape,scrimColor = modalShade) {
-        GlassWindow()
+    PianKeSheet(onDismissRequest = { vm.panel = null }, sheetState = state) {
         Column(Modifier.fillMaxWidth().behindDialog(vm.dateOpen).imePadding().verticalScroll(rememberScrollState()).padding(start = pageMargin,end = pageMargin,bottom = 32.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -61,7 +58,7 @@ fun Panels(vm: PianKe, p: Panel) {
                     "删除剧照" -> "删除后无法恢复这张剧照。"
                     "删除日记" -> "将删除这条观影日记。此操作无法撤销。"
                     "放弃修改" -> "离开后，本次填写的内容将丢失。"
-                    "退出登录" -> "退出后将返回本机片库，下次使用时需要重新登录。"
+                    "退出登录" -> "退出后将返回起始页，下次使用时需要重新登录。"
                     else -> "删除后无法恢复这条记录。"
                 },14,muted,lines = 6)
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {

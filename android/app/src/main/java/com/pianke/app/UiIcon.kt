@@ -1,54 +1,86 @@
 package com.pianke.app
 
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.res.vectorResource
+import androidx.compose.runtime.Immutable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import com.citypulso.pulsoicon.PulsoIcon
+import com.citypulso.pulsoicon.PulsoIconSpec
+import com.citypulso.pulsoicon.PulsoIcons
+import com.citypulso.pulsoicon.icons.*
+import com.citypulso.pulsoicon.rememberPulsoIconHandle
 
-// Lucide paths from the approved mobile prototype. See assets/lucide-LICENSE.txt.
-object UiIcon {
-    val ArrowRight @Composable get() = ImageVector.vectorResource(R.drawable.ic_arrowright)
-    val ArrowUpDown @Composable get() = ImageVector.vectorResource(R.drawable.ic_arrowupdown)
-    val ArrowUpRight @Composable get() = ImageVector.vectorResource(R.drawable.ic_arrowupright)
-    val BookOpen @Composable get() = ImageVector.vectorResource(R.drawable.ic_bookopen)
-    val BookOpenFilled @Composable get() = ImageVector.vectorResource(R.drawable.ic_bookopen_filled)
-    val Bookmark @Composable get() = ImageVector.vectorResource(R.drawable.ic_bookmark)
-    val CalendarDays @Composable get() = ImageVector.vectorResource(R.drawable.ic_calendardays)
-    val CalendarRange @Composable get() = ImageVector.vectorResource(R.drawable.ic_calendarrange)
-    val Check @Composable get() = ImageVector.vectorResource(R.drawable.ic_check)
-    val ChevronLeft @Composable get() = ImageVector.vectorResource(R.drawable.ic_chevronleft)
-    val ChevronRight @Composable get() = ImageVector.vectorResource(R.drawable.ic_chevronright)
-    val CircleCheck @Composable get() = ImageVector.vectorResource(R.drawable.ic_circlecheck)
-    val Clapperboard @Composable get() = ImageVector.vectorResource(R.drawable.ic_clapperboard)
-    val ClapperboardFilled @Composable get() = ImageVector.vectorResource(R.drawable.ic_clapperboard_filled)
-    val Clock @Composable get() = ImageVector.vectorResource(R.drawable.ic_clock)
-    val Ellipsis @Composable get() = ImageVector.vectorResource(R.drawable.ic_ellipsis)
-    val FileSpreadsheet @Composable get() = ImageVector.vectorResource(R.drawable.ic_filespreadsheet)
-    val Film @Composable get() = ImageVector.vectorResource(R.drawable.ic_film)
-    val Heart @Composable get() = ImageVector.vectorResource(R.drawable.ic_heart)
-    val History @Composable get() = ImageVector.vectorResource(R.drawable.ic_history)
-    val Image @Composable get() = ImageVector.vectorResource(R.drawable.ic_image)
-    val ImagePlus @Composable get() = ImageVector.vectorResource(R.drawable.ic_imageplus)
-    val Info @Composable get() = ImageVector.vectorResource(R.drawable.ic_info)
-    val LayoutGrid @Composable get() = ImageVector.vectorResource(R.drawable.ic_layoutgrid)
-    val LockKeyhole @Composable get() = ImageVector.vectorResource(R.drawable.ic_lockkeyhole)
-    val Minus @Composable get() = ImageVector.vectorResource(R.drawable.ic_minus)
-    val PenLine @Composable get() = ImageVector.vectorResource(R.drawable.ic_penline)
-    val Pencil @Composable get() = ImageVector.vectorResource(R.drawable.ic_pencil)
-    val Pin @Composable get() = ImageVector.vectorResource(R.drawable.ic_pin)
-    val PinOff @Composable get() = ImageVector.vectorResource(R.drawable.ic_pinoff)
-    val Plus @Composable get() = ImageVector.vectorResource(R.drawable.ic_plus)
-    val RefreshCw @Composable get() = ImageVector.vectorResource(R.drawable.ic_refreshcw)
-    val RotateCcw @Composable get() = ImageVector.vectorResource(R.drawable.ic_rotateccw)
-    val Search @Composable get() = ImageVector.vectorResource(R.drawable.ic_search)
-    val Settings @Composable get() = ImageVector.vectorResource(R.drawable.ic_settings)
-    val SlidersHorizontal @Composable get() = ImageVector.vectorResource(R.drawable.ic_slidershorizontal)
-    val Stamp @Composable get() = ImageVector.vectorResource(R.drawable.ic_stamp)
-    val Star @Composable get() = ImageVector.vectorResource(R.drawable.ic_star)
-    val StarOutline @Composable get() = ImageVector.vectorResource(R.drawable.ic_staroutline)
-    val Trash2 @Composable get() = ImageVector.vectorResource(R.drawable.ic_trash2)
-    val TvMinimalPlay @Composable get() = ImageVector.vectorResource(R.drawable.ic_tvminimalplay)
-    val TvMinimalPlayFilled @Composable get() = ImageVector.vectorResource(R.drawable.ic_tvminimalplay_filled)
-    val UserRound @Composable get() = ImageVector.vectorResource(R.drawable.ic_userround)
-    val UserRoundFilled @Composable get() = ImageVector.vectorResource(R.drawable.ic_userround_filled)
-    val X @Composable get() = ImageVector.vectorResource(R.drawable.ic_x)
+@Immutable
+class UiIcon private constructor(val spec: PulsoIconSpec, val solid: Boolean = false) {
+    companion object {
+        val ArrowRight = UiIcon(PulsoIcons.ArrowRight)
+        val ArrowUpDown = UiIcon(PulsoIcons.ArrowUpDown)
+        val ArrowUpRight = UiIcon(PulsoIcons.ArrowUpRight)
+        val BookOpen = UiIcon(PulsoIcons.BookOpen)
+        val BookOpenFilled = UiIcon(PulsoIcons.BookOpen, solid = true)
+        val Bookmark = UiIcon(PulsoIcons.Bookmark)
+        val CalendarDays = UiIcon(PulsoIcons.CalendarDays)
+        val CalendarRange = UiIcon(PulsoIcons.CalendarRange)
+        val Check = UiIcon(PulsoIcons.Check)
+        val ChevronLeft = UiIcon(PulsoIcons.ChevronLeft)
+        val ChevronRight = UiIcon(PulsoIcons.ChevronRight)
+        val CircleCheck = UiIcon(PulsoIcons.CircleCheck)
+        val Clapperboard = UiIcon(PulsoIcons.Clapperboard)
+        val ClapperboardFilled = UiIcon(PulsoIcons.Clapperboard, solid = true)
+        val Clock = UiIcon(PulsoIcons.Clock)
+        val Ellipsis = UiIcon(PulsoIcons.Ellipsis)
+        val FileSpreadsheet = UiIcon(PulsoIcons.FileSpreadsheet)
+        val Film = UiIcon(PulsoIcons.Film)
+        val Heart = UiIcon(PulsoIcons.Heart)
+        val History = UiIcon(PulsoIcons.RotateCcwClock)
+        val Image = UiIcon(PulsoIcons.Image)
+        val ImagePlus = UiIcon(PulsoIcons.ImagePlus)
+        val Info = UiIcon(PulsoIcons.Info)
+        val LayoutGrid = UiIcon(PulsoIcons.LayoutGrid)
+        val LockKeyhole = UiIcon(PulsoIcons.LockKeyhole)
+        val Maximize2 = UiIcon(PulsoIcons.Maximize2)
+        val Minimize2 = UiIcon(PulsoIcons.Minimize2)
+        val Minus = UiIcon(PulsoIcons.Minus)
+        val Pause = UiIcon(PulsoIcons.Pause)
+        val PenLine = UiIcon(PulsoIcons.PenLine)
+        val Pencil = UiIcon(PulsoIcons.Pencil)
+        val Pin = UiIcon(PulsoIcons.Pin)
+        val PinOff = UiIcon(PulsoIcons.PinOff)
+        val Play = UiIcon(PulsoIcons.Play)
+        val Plus = UiIcon(PulsoIcons.Plus)
+        val RefreshCw = UiIcon(PulsoIcons.RefreshCw)
+        val RotateCcw = UiIcon(PulsoIcons.RotateCcw)
+        val Search = UiIcon(PulsoIcons.Search)
+        val Settings = UiIcon(PulsoIcons.Settings)
+        val Share2 = UiIcon(PulsoIcons.Share2)
+        val SlidersHorizontal = UiIcon(PulsoIcons.SlidersHorizontal)
+        val SquarePen = UiIcon(PulsoIcons.SquarePen)
+        val Stamp = UiIcon(PulsoIcons.Stamp)
+        val Star = UiIcon(PulsoIcons.Star, solid = true)
+        val StarOutline = UiIcon(PulsoIcons.Star)
+        val Trash2 = UiIcon(PulsoIcons.Trash)
+        val TvMinimalPlay = UiIcon(PulsoIcons.TvMinimalPlay)
+        val TvMinimalPlayFilled = UiIcon(PulsoIcons.TvMinimalPlay, solid = true)
+        val UserRound = UiIcon(PulsoIcons.UserRound)
+        val UserRoundFilled = UiIcon(PulsoIcons.UserRound, solid = true)
+        val Volume2 = UiIcon(PulsoIcons.Volume2)
+        val X = UiIcon(PulsoIcons.X)
+        val ChevronsRight = UiIcon(PulsoIcons.ChevronsRight)
+        val ChevronDown = UiIcon(PulsoIcons.ChevronDown)
+        val Eye = UiIcon(PulsoIcons.Eye)
+        val EyeOff = UiIcon(PulsoIcons.EyeOff)
+    }
+}
+
+@Composable
+internal fun Icon(
+    icon: UiIcon,
+    contentDescription: String?,
+    modifier: Modifier = Modifier,
+    tint: Color = LocalContentColor.current
+) {
+    val handle = rememberPulsoIconHandle()
+    PulsoIcon(icon.spec, contentDescription, modifier.pulsoTarget(handle),
+        color = tint, solid = icon.solid, handle = handle)
 }

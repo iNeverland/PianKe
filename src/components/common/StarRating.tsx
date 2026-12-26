@@ -52,7 +52,7 @@ export default function StarRating({ value, onChange, size = 20, readOnly = fals
                   { id: 'star-pop', duration: 220, easing: 'ease-out' },
                 );
               }}
-              className={`${readOnly ? 'cursor-default' : 'cursor-pointer hover:scale-110'} transition-transform bg-transparent border-none p-0 flex items-center justify-center`}
+              className={`${readOnly ? 'cursor-default' : 'cursor-pointer'} bg-transparent border-none p-0 flex items-center justify-center`}
               style={{ width: hit, height: hit }}
               aria-label={readOnly ? undefined : `${star / 2} 星，${star} 分`}
               title={readOnly ? undefined : star + ' 分'}

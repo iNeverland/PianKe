@@ -9,9 +9,6 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
 import androidx.compose.foundation.pager.*
 import androidx.compose.foundation.shape.*
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.*
-import androidx.compose.material.icons.automirrored.outlined.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.*
@@ -44,7 +41,7 @@ fun Diary(vm: PianKe) {
     fun move(delta: Int) { offset = if (delta == 0) 0 else offset + delta * if (year) 12 else 1; selected = "" }
     LazyColumn(Modifier.fillMaxSize().systemBarsPadding(),contentPadding = mainPad) {
         item {
-            Bar("观影日记",false) {
+            TabHeader("观影日记") {
                 Tool(UiIcon.Search,"搜索日记") { vm.show("搜索日记") }
                 Tool(if (year) UiIcon.CalendarDays else UiIcon.CalendarRange,if (year) "月历" else "年度日历") {
                     year = !year
@@ -52,14 +49,14 @@ fun Diary(vm: PianKe) {
                     folded = false
                 }
             }
-            Row(Modifier.padding(top = 8.dp,bottom = 4.dp),verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.padding(bottom = 4.dp),verticalAlignment = Alignment.CenterVertically) {
                 Row(Modifier.weight(1f).heightIn(min = 48.dp).semantics { stateDescription = if (folded) "已收起" else "已展开" }
                     .clickable(role = Role.Button,onClickLabel = if (folded) "展开日历" else "收起日历") { folded = !folded },
                     verticalAlignment = Alignment.CenterVertically) {
                     val angle by animateFloatAsState(if (folded) 0f else 180f,CinemaMotion.fastSpatial(),label = "日历箭头")
                     Label("${month.year} 年" + if (year) "" else " ${month.monthValue} 月",16,bold = true,
                         modifier = Modifier.weight(1f,fill = false),lines = 2)
-                    Icon(Icons.Outlined.ExpandMore,null,Modifier.size(22.dp).graphicsLayer { rotationZ = angle },muted)
+                    Icon(UiIcon.ChevronDown,null,Modifier.size(22.dp).graphicsLayer { rotationZ = angle },muted)
                 }
                 Tool(UiIcon.ChevronLeft,if (year) "上一年" else "上个月") { move(-1) }
                 PressTextButton({ move(0) },Modifier.widthIn(min = 48.dp),contentPadding = PaddingValues(0.dp)) {
@@ -110,9 +107,10 @@ fun Diary(vm: PianKe) {
             Heading(if (selected.isBlank()) { if (year) "全年记录" else "本月记录" }
                 else "${month.monthValue} 月 ${selected.takeLast(2).toInt()} 日") {
                 if (selected.isNotBlank()) PressTextButton({ selected = "" }) { Text("全部") }
-                PressTextButton({ if (year) year = false else vm.show("数据统计") }) {
-                    Label(if (year) "月历 " else "数据统计 ",13,muted,true)
-                    Icon(UiIcon.ChevronRight,null,Modifier.size(15.dp),muted)
+                PressTextButton({ if (year) year = false else vm.show("数据统计") }, contentPadding = PaddingValues(0.dp)) {
+                    Label(if (year) "月历" else "数据统计",13,muted,true)
+                    Spacer(Modifier.width(4.dp))
+                    Icon(UiIcon.ChevronRight,null,Modifier.size(16.dp),muted)
                 }
             }
             Spacer(Modifier.height(8.dp))
@@ -173,7 +171,7 @@ internal fun List<Entry>.byDiaryDay() = sortedByDescending { it.moment }.groupBy
 
 fun LazyListScope.timeline(vm: PianKe, days: Map<String,List<Entry>>, showDates: Boolean = true) {
     days.forEach { (day,entries) ->
-        itemsIndexed(entries,key = { _,e -> e.kind+e.id }) { index,e ->
+        itemsIndexed(entries,key = { _,e -> e.kind+e.id }, contentType = { _,e -> e.kind }) { index,e ->
             val f = vm.library.film(e.movie) ?: return@itemsIndexed
             Box(Modifier.fillMaxWidth()) {
                 if (showDates) {
@@ -199,7 +197,7 @@ fun LazyListScope.timeline(vm: PianKe, days: Map<String,List<Entry>>, showDates:
 @Composable
 private fun DiaryCard(vm: PianKe, f: Film, e: Entry) {
     val subtitle = when {
-        e.manual -> e.text.ifBlank { "★ ${e.stars} 分" }
+        e.manual -> e.text.ifBlank { "${e.stars} 分" }
         e.text == FINISHED -> "已看完   ·   ${f.type}"
         e.kind == "progress" && f.type != "综艺" -> e.text.substringBefore(" · 进度") + "   ·   ${f.type}"
         else -> e.text
@@ -209,7 +207,10 @@ private fun DiaryCard(vm: PianKe, f: Film, e: Entry) {
         Art(f.poster,Modifier.size(48.dp,72.dp).clip(cardShape))
         Column(Modifier.weight(1f).padding(horizontal = 12.dp),verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Label(f.title,15,bold = true)
-            Label(subtitle,13,muted,lines = 2)
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                if (e.manual && e.text.isBlank()) Icon(UiIcon.Star, "评分", Modifier.size(13.dp), muted)
+                Label(subtitle,13,muted,lines = 2)
+            }
             if (e.time.isNotBlank()) Label(e.time.take(5),12,subtle)
         }
         var open by remember { mutableStateOf(false) }
@@ -242,7 +243,7 @@ fun Metrics(values: List<Pair<String,Any>>, compact: Boolean = false) {
     HorizontalDivider(color = muted.copy(.16f))
 }
 @Composable
-private fun RowScope.StatCard(icon: androidx.compose.ui.graphics.vector.ImageVector, title: String, value: String, unit: String = "") {
+private fun RowScope.StatCard(icon: UiIcon, title: String, value: String, unit: String = "") {
     Column(Modifier.weight(1f).clip(cardShape).background(soft).padding(16.dp).heightIn(min = 98.dp),
         verticalArrangement = Arrangement.SpaceBetween) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -364,12 +365,16 @@ fun Stats(vm: PianKe) {
     val db = remember(vm.library,range,now) {
         vm.library.addedDuring(listOf("",now.year.toString(),now.toString())[range])
     }
-    val done = db.films.filter { it.status == "已看完" }
-    val minutes = done.sumOf { it.runtime.toLong() * maxOf(1,it.total) }
-    val rating = db.logs.filter { it.manual && it.stars > 0 }
-    val favorites = db.films.flatMap { f -> f.genre.split("/","、",",","，").map { it.trim() }.distinct() }
-        .filter { it.isNotEmpty() }.groupingBy { it }.eachCount().entries.sortedByDescending { it.value }
-        .take(2).joinToString(" · ") { it.key }
+    val minutes = remember(db.films) {
+        db.films.asSequence().filter { it.status == "已看完" }.sumOf { it.runtime.toLong() * maxOf(1,it.total) }
+    }
+    val rating = remember(db.logs) { db.logs.filter { it.manual && it.stars > 0 }.map { it.stars } }
+    val average = remember(rating) { if (rating.isEmpty()) "—" else "%.1f".format(rating.average()) }
+    val favorites = remember(db.films) {
+        db.films.flatMap { f -> f.genre.split("/","、",",","，").map { it.trim() }.distinct() }
+            .filter { it.isNotEmpty() }.groupingBy { it }.eachCount().entries.sortedByDescending { it.value }
+            .take(2).joinToString(" · ") { it.key }
+    }
     val trend = remember(db,now) { db.trend(now) }
     val dimensionLabels = listOf("类型分布","影视形式","国家和地区","公众评分")
     val groups = remember(db,dimension) {
@@ -397,7 +402,7 @@ fun Stats(vm: PianKe) {
             StatCard(UiIcon.Clock,"估算时长","%.1f".format(minutes/60.0),"小时")
         }
         Row(horizontalArrangement = Arrangement.spacedBy(gridGap)) {
-            StatCard(UiIcon.StarOutline,"平均评分",if (rating.isEmpty()) "—" else "%.1f".format(rating.map { it.stars }.average()),
+            StatCard(UiIcon.StarOutline,"平均评分",average,
                 if (rating.isEmpty()) "" else "${rating.size} 次")
             StatCard(UiIcon.Heart,"片库偏好",favorites.ifEmpty { "—" })
         }

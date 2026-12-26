@@ -1,6 +1,7 @@
 package com.pianke.app
 
 import android.graphics.Bitmap
+import androidx.core.graphics.get
 import androidx.compose.ui.graphics.Color
 import kotlin.math.PI
 import kotlin.math.abs
@@ -24,18 +25,19 @@ internal fun backdropTint(bitmap: Bitmap): Color {
         bitmap.copy(Bitmap.Config.ARGB_8888,false) ?: return neutralBackdropTint
     } else bitmap
     try {
-        val step = max(1,min(width,height) / 36)
-        val samples = ArrayList<Int>(48 * 48)
-        var y = step / 2
-        while (y < height) {
-            var x = step / 2
-            while (x < width) {
-                samples.add(readable.getPixel(x,y))
-                x += step
+        // Keep the sample count bounded even for panoramic or very tall artwork.
+        val stepX = max(1, max(min(width, height) / 36, width / 96))
+        val stepY = max(1, max(min(width, height) / 36, height / 96))
+        val columns = (width + stepX - 1 - stepX / 2) / stepX
+        val rows = (height + stepY - 1 - stepY / 2) / stepY
+        val samples = IntArray(columns * rows)
+        var index = 0
+        for (y in stepY / 2 until height step stepY) {
+            for (x in stepX / 2 until width step stepX) {
+                samples[index++] = readable[x, y]
             }
-            y += step
         }
-        return backdropTint(samples.toIntArray())
+        return backdropTint(samples)
     } finally {
         if (readable !== bitmap) readable.recycle()
     }

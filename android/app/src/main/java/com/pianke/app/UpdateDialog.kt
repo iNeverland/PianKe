@@ -40,7 +40,11 @@ internal fun UpdateDialog(updates: AppUpdates) {
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 val size = String.format(Locale.ROOT,"%.1f MB",update.size / 1048576.0)
-                Label("${BuildConfig.VERSION_NAME}  →  ${update.version}    ·    $size",14,muted)
+                Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Label(BuildConfig.VERSION_NAME,14,muted)
+                    Icon(UiIcon.ArrowRight, null, Modifier.size(16.dp), muted)
+                    Label("${update.version}    ·    $size",14,muted)
+                }
                 Column(Modifier.heightIn(max = 190.dp).verticalScroll(rememberScrollState()),
                     verticalArrangement = Arrangement.spacedBy(7.dp)) {
                     update.notes.forEach { Label("·  $it",14,lines = Int.MAX_VALUE) }

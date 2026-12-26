@@ -87,6 +87,39 @@ class LibraryTest {
         assertEquals("c",db.films.single().backdrop)
         assertEquals("d",db.remove(p).films.single().backdrop)
     }
+    @Test fun indexesBelongToEachSnapshotAndStayOutOfJson() {
+        val tv = f.copy(tmdbId = 42, tmdbType = "tv")
+        val movie = Film(title = "电影", tmdbId = 42, tmdbType = "movie")
+        val snapshot = Library(listOf(tv, movie))
+        assertEquals(tv, snapshot.film(tv.id))
+        assertEquals(tv, snapshot.imported("tv", 42))
+        assertEquals(movie, snapshot.imported("movie", 42))
+        assertNull(snapshot.remove(tv).imported("tv", 42))
+        val gson = com.google.gson.Gson()
+        val json = gson.toJson(snapshot)
+        assertFalse(json.contains("filmsBy"))
+        val restored = gson.fromJson(json, Library::class.java)
+        assertEquals(tv, restored.film(tv.id))
+        assertEquals(movie, restored.imported("movie", 42))
+    }
+
+    @Test fun cloudDeletionPrunesFilmAndAllItsChildren() {
+        val root = Page("搜索影视")
+        val path = listOf(root, Page("详情", f.id), Page("视频剧照", f.id),
+            Page("预告片", f.id, video = FilmVideo(key = "trailer")))
+        assertSame(path, path.validFor(Library(listOf(f))))
+        assertEquals(listOf(root), path.validFor(Library()))
+        assertTrue(listOf(Page("演职员", f.id)).validFor(Library()).isEmpty())
+    }
+
+    @Test fun removedPhotoClosesOnlyViewerAndNewDraftHasNoRequiredFilm() {
+        val detail = Page("详情", f.id)
+        val pages = listOf(detail, Page("照片", "removed"))
+        assertEquals(listOf(detail), pages.validFor(Library(listOf(f))))
+        val draft = listOf(Page("添加"), Page("编辑"))
+        assertSame(draft, draft.validFor(Library()))
+    }
+
     @Test fun workbookIsWellFormed() {
         val out = ByteArrayOutputStream()
         excel(Library().save(f.copy(title = "A & <B>")),out)

@@ -23,8 +23,20 @@ import kotlinx.coroutines.*
 
 class UpdateFiles : FileProvider()
 
-class PianKeApp : Application() {
+class PianKeApp : Application(), coil.ImageLoaderFactory {
     internal val updates by lazy { AppUpdates(this) }
+    @Volatile private var images: coil.ImageLoader? = null
+
+    override fun newImageLoader() = coil.ImageLoader.Builder(this).build().also { images = it }
+
+    override fun onTrimMemory(level: Int) {
+        super.onTrimMemory(level)
+        if (level >= android.content.ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN) {
+            // The Coil 2 loaders share the default memory cache. Keep the offline disk cache intact.
+            images?.memoryCache?.clear()
+            Edition.trimImages()
+        }
+    }
 }
 
 private const val UPDATE_JOB = 1201

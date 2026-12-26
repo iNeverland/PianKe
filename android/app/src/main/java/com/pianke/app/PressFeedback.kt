@@ -20,6 +20,12 @@ import androidx.compose.ui.graphics.drawscope.ContentDrawScope
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.node.DrawModifierNode
+import androidx.compose.ui.node.ModifierNodeElement
+import androidx.compose.ui.node.TraversableNode
+import androidx.compose.ui.node.traverseChildren
+import androidx.compose.ui.platform.InspectorInfo
+import androidx.compose.runtime.withFrameNanos
+import com.citypulso.pulsoicon.PulsoIconHandle
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
@@ -61,8 +67,31 @@ private data object PressScale : IndicationNodeFactory {
     override fun create(interactionSource: InteractionSource) = ScaleNode(interactionSource)
 }
 
-// Draw only: keep hit targets, layout, and gesture arbitration with scroll containers intact.
-private class ScaleNode(private val source: InteractionSource) : Modifier.Node(), DrawModifierNode {
+private object ControlKey
+
+// Both controls and icons are boundaries. A row tap reaches its own icons, never nested buttons.
+private class IconTarget(var handle: PulsoIconHandle) : Modifier.Node(), TraversableNode {
+    override val traverseKey = ControlKey
+    fun play() {
+        coroutineScope.launch {
+            // Toggling a tab or revealing a password swaps the underlying drawing on this frame.
+            withFrameNanos { }
+            handle.startAnimation()
+        }
+    }
+}
+
+private data class IconTargetElement(val handle: PulsoIconHandle) : ModifierNodeElement<IconTarget>() {
+    override fun create() = IconTarget(handle)
+    override fun update(node: IconTarget) { node.handle = handle }
+    override fun InspectorInfo.inspectableProperties() { name = "pulsoTarget" }
+}
+
+internal fun Modifier.pulsoTarget(handle: PulsoIconHandle) = then(IconTargetElement(handle))
+
+// Observe the existing interactions without adding another gesture recognizer.
+private class ScaleNode(private val source: InteractionSource) : Modifier.Node(), DrawModifierNode, TraversableNode {
+    override val traverseKey = ControlKey
     private val factor = Animatable(1f, visibilityThreshold = .0005f)
 
     override fun onAttach() {
@@ -80,6 +109,10 @@ private class ScaleNode(private val source: InteractionSource) : Modifier.Node()
                     }
                     is PressInteraction.Release -> if (event.press == active) {
                         active = null
+                        if (isAttached) traverseChildren(ControlKey) { child ->
+                            if (child is IconTarget) child.play()
+                            true
+                        }
                         // A quick tap may deliver both events in a single frame.
                         val press = down
                         rebound = launch {

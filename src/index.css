@@ -809,7 +809,6 @@ select:focus-visible,
 .nav-item:hover {
   color: #5f594f;
   background: rgba(95, 89, 79, 0.07);
-  transform: scale(1.04);
 }
 
 .nav-item.active {
@@ -845,7 +844,6 @@ select:focus-visible,
   flex-shrink: 0;
   stroke-linecap: round;
   stroke-linejoin: round;
-  transition: opacity 140ms ease;
 }
 .nav-item:not(.active, :hover, :focus-visible, :active) > svg {
   opacity: 0.7;
@@ -1717,6 +1715,21 @@ select:focus-visible,
    ╚══════════════════════════════════════════ */
 
 /* ═══ MOVIE DETAIL ═══ */
+.detail-backdrop, .detail-portrait {
+  display: block;
+  overflow: hidden;
+  background: var(--bg-elevated);
+  border-radius: 11px;
+}
+.detail-backdrop { height: clamp(150px, 20vw, 290px); margin-bottom: 24px; }
+.detail-portrait { aspect-ratio: 5 / 6; }
+.detail-backdrop img, .detail-portrait img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center 32%;
+}
+
 .detail-hero {
   display: grid;
   grid-template-columns: 260px 1fr;
@@ -2287,11 +2300,9 @@ button.back-to-top:hover:not(:disabled) {
 }
 .form-poster-empty svg {
   opacity: 0.45;
-  transition: opacity 0.3s ease, transform 0.3s ease;
 }
 .form-poster-zone:hover .form-poster-empty svg {
   opacity: 0.7;
-  transform: translateY(-2px);
 }
 
 .form-poster-actions { display: flex; gap: 8px; justify-content: center; }
@@ -2429,16 +2440,6 @@ input[type="date"].form-input:focus::-webkit-calendar-picker-indicator {
   line-height: var(--line-height-body);
 }
 
-select.form-input {
-  appearance: none;
-  -webkit-appearance: none;
-  padding-right: 28px;
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%238c8c8c' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='6 9 12 15 18 9'/%3E%3C/svg%3E");
-  background-repeat: no-repeat;
-  background-position: right 10px center;
-  background-size: 14px;
-}
-
 /* ═══ 评分星级预览 ═══ */
 
 .rating-input-wrap {
@@ -2452,10 +2453,6 @@ select.form-input {
 }
 .rating-stars-preview svg {
   width: 16px; height: 16px;
-  transition: transform 0.2s ease;
-}
-.rating-input-wrap:hover .rating-stars-preview svg {
-  transform: scale(1.08);
 }
 
 /* ═══ 自定义标签输入框 ═══ */
@@ -2746,7 +2743,6 @@ select.form-input {
   margin-left: 6px;
   color: var(--text-muted);
   opacity: 0.5;
-  transition: opacity var(--transition);
 }
 .custom-datepicker-trigger:hover .custom-datepicker-icon {
   opacity: 0.8;

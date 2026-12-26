@@ -112,7 +112,7 @@ private fun HomeContent(vm: PianKe) {
     }
     LazyColumn(Modifier.fillMaxSize().systemBarsPadding(), contentPadding = mainPad) {
         item {
-            Bar("我的影院", false) { Tool(UiIcon.Search,"搜索影视") { vm.show("搜索影视") } }
+            TabHeader("我的影院") { Tool(UiIcon.Search,"搜索影视") { vm.show("搜索影视") } }
             if (recent.isNotEmpty()) {
                 Spacer(Modifier.height(12.dp))
                 Hero(vm, recent)
@@ -147,7 +147,7 @@ private fun HomeContent(vm: PianKe) {
                     Label("影院里还没有影视",18,bold = true)
                     Label("把想看和看过的作品收藏在这里",14,muted)
                     Action("添加第一部影视", icon = UiIcon.Plus) { vm.show("添加") }
-                    if (vm.session == null) {
+                    if (!vm.signedIn) {
                         PressTextButton({ vm.show("登录") }) { Text("登录片刻账号") }
                         if (Edition.hasExamples && !vm.sample) Edition.LibraryButton(vm)
                     }
@@ -161,15 +161,18 @@ private fun HomeContent(vm: PianKe) {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun SortSheet(orders: List<String>, sort: Int, onDismiss: () -> Unit, onSelect: (Int) -> Unit) {
+internal fun SortSheet(orders: List<String>, sort: Int, onDismiss: () -> Unit, onSelect: (Int) -> Unit) {
     val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val scope = rememberCoroutineScope()
     fun close() {
         scope.launch { sheet.hide(); onDismiss() }
     }
-    ModalBottomSheet(onDismissRequest = onDismiss,sheetState = sheet,shape = sheetShape,
-        scrimColor = modalShade,containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,contentColor = ink,
-        dragHandle = { Box(Modifier.padding(top = 10.dp,bottom = 4.dp).size(40.dp,4.dp).clip(CircleShape).background(line)) }) {
+    PianKeSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheet,
+        backgroundColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+        blurWindow = false
+    ) {
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState())
             .padding(start = pageMargin,end = pageMargin,bottom = 24.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -270,10 +273,12 @@ private fun HeroPages(vm: PianKe, films: List<Film>, modifier: Modifier) {
 
 private val Film.hasEpisodeSegments get() = type == "综艺" && segments.isNotEmpty()
 
+internal val Film.canStepForward get() = !hasEpisodeSegments && ep + 1 < total
+
 fun stepTitle(f: Film) = when {
     f.hasEpisodeSegments -> "更新进度"
     f.ep + 1 >= f.total -> "标记看完"
-    else -> "＋ 下一${f.unit}"
+    else -> "下一${f.unit}"
 }
 @Composable
 fun Progress(f: Film) {
@@ -326,8 +331,8 @@ fun Watching(vm: PianKe) {
     val films = remember(db,tab) { db.films.filter { it.status == states[1-tab] }.sortedByDescending { it.pin } }
     val lists = rememberSaveableStateHolder()
     Column(Modifier.fillMaxSize().systemBarsPadding().padding(horizontal = pageMargin)) {
-        Bar(if (watching) "追剧中" else "想看清单",false) { Tool(UiIcon.Search,"搜索") { vm.show("搜索影视") } }
-        Spacer(Modifier.height(12.dp))
+        TabHeader(if (watching) "追剧中" else "想看清单") { Tool(UiIcon.Search,"搜索") { vm.show("搜索影视") } }
+        Spacer(Modifier.height(8.dp))
         Segments(listOf("在看","想看"),tab) { vm.watchTab = it }
         lists.SaveableStateProvider(tab) {
             LazyColumn(contentPadding = PaddingValues(bottom = dockClearance)) {
@@ -342,7 +347,7 @@ fun Watching(vm: PianKe) {
                 itemsIndexed(films, key = { _, f -> f.id }) { index, f ->
                     Column(Modifier.animateItem(fadeInSpec = null, placementSpec = CinemaMotion.spatial(), fadeOutSpec = null)) {
                         if (index > 0) HorizontalDivider(color = line)
-                        Row(Modifier.fillMaxWidth().clickable { vm.show("详情",f.id) }.padding(vertical = 20.dp),
+                        Row(Modifier.fillMaxWidth().clickable { vm.show("详情",f.id) }.padding(vertical = 16.dp),
                             horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                             Art(f.poster,Modifier.size(88.dp,132.dp).clip(cardShape).background(soft))
                             Column(Modifier.weight(1f).heightIn(min = 132.dp).padding(bottom = if (watching) 0.dp else 4.dp),verticalArrangement = Arrangement.SpaceBetween) {
@@ -373,6 +378,10 @@ fun Watching(vm: PianKe) {
                                         if (watching) vm.step(f) else vm.commit(vm.library.save(f.copy(status = "在看")))
                                     },Modifier.pressScale(stepPress),interactionSource = stepPress,
                                         shape = small, contentPadding = PaddingValues(16.dp,8.dp)) {
+                                        if (watching && f.canStepForward) {
+                                            Icon(UiIcon.Plus, null, Modifier.size(14.dp), accentText)
+                                            Spacer(Modifier.width(4.dp))
+                                        }
                                         Label(if (watching) stepTitle(f) else "开始观看",14,accentText,true)
                                     }
                                 }
@@ -412,7 +421,10 @@ fun Search(vm: PianKe, title: String) {
         if (lastQuery != query) results.scrollToItem(0)
         lastQuery = query
     }
-    Column(Modifier.fillMaxSize().systemBarsPadding().padding(horizontal = pageMargin)) {
+    val searchBackground: Brush = if (paper.red > .5f)
+        Brush.verticalGradient(0f to Color.White, .32f to PageLight, 1f to LightSurface)
+    else Brush.verticalGradient(listOf(paper, paper))
+    Column(Modifier.fillMaxSize().background(searchBackground).systemBarsPadding().padding(horizontal = pageMargin)) {
         Bar(title)
         Spacer(Modifier.height(12.dp))
         SearchField(if (filmSearch) "片名、年份、标签" else "搜索片名或日记内容",q,{

@@ -451,7 +451,7 @@ export default function Stats() {
 
       {/* 概览卡片（方案 D：数值 + 变化量 + 上下文）。
           卡片内的图标尺寸由 .stat-card-icon 的 font-size 统一控制，
-          AppIcon 渲染的 Arco 图标尺寸随字号缩放，
+          AppIcon 渲染的 PulsoIcon 图标尺寸随字号缩放，
           因此这里不再逐个指定 w/h，避免混用导致四个图标大小不一。 */}
       <div className="stats-row mb-5">
         <Panel className="stat-card">

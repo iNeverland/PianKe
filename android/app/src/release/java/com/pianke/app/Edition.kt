@@ -8,8 +8,11 @@ import com.google.gson.Gson
 
 internal object Edition {
     const val hasExamples = false
+    const val mockAuth = false
     @Composable fun LibraryButton(vm: PianKe) = Unit
     @Composable fun LibraryOption(vm: PianKe) = Unit
+    fun trimImages() = Unit
+    fun demoVideos(film: Film): List<FilmVideo> = emptyList()
     fun exampleLibrary(app: Application,gson: Gson) = Library()
     @Composable fun exampleBitmap(source: String): ImageBitmap? = null
     @Composable

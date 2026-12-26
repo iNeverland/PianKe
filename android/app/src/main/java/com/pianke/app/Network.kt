@@ -3,8 +3,12 @@ package com.pianke.app
 import android.app.Application
 import android.graphics.BitmapFactory
 import coil.imageLoader
+import androidx.core.content.edit
 import java.io.File
 import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import okhttp3.*
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.RequestBody.Companion.asRequestBody
@@ -61,40 +65,58 @@ data class Hit(val id: Int,val title: String,val original: String,val type: Stri
                val poster: String, val rating: Double) {
     val format get() = if (type == "剧集") "tv" else "movie"
 }
+data class FilmVideo(
+    val key: String = "", val site: String = "", val type: String = "", val name: String = "",
+    val official: Boolean = false, val language: String = "", val size: Int = 0,
+    val publishedAt: String = ""
+)
+private fun JSONArray?.trailers(): List<FilmVideo> = playableVideos(
+    List(this?.length() ?: 0) { this?.optJSONObject(it) }.filterNotNull().map { v ->
+        FilmVideo(key = v.str("key"), site = v.str("site"), type = v.str("type"), name = v.str("name"),
+            official = v.optBoolean("official"), language = v.str("language"), size = v.optInt("size"),
+            publishedAt = v.str("publishedAt"))
+    }.filter { it.site.equals("YouTube", true) }
+)
+
 class Catalog(private val app: Application) {
     val posters by lazy { app.imageLoader.newBuilder().okHttpClient(client).build() }
     private val prefs = app.getSharedPreferences("device",0)
+    // Optional test override (for example an emulator talking to a local proxy).
+    private val tmdb get() = prefs.getString("apiBase", "")?.trimEnd('/').takeUnless { it.isNullOrBlank() } ?: TMDB
     @Volatile var account: Cloud? = null
     val paired get() = account != null || prefs.contains("deviceToken")
     private fun headers() = account?.catalogHeaders() ?: listOf("deviceId","deviceToken").associate { key ->
         (if (key == "deviceId") "X-Device-Id" else "X-Device-Token") to prefs.getString(key,"").orEmpty()
     }
     fun register(code: String) {
-        val response = request("$TMDB/device/register",data = json("label" to "PianKe Android"),headers = mapOf("X-App-Token" to code))
-        prefs.edit().putString("deviceId",response.getString("deviceId")).putString("deviceToken",response.getString("deviceToken")).apply()
+        val response = request("$tmdb/device/register",data = json("label" to "PianKe Android"),headers = mapOf("X-App-Token" to code))
+        prefs.edit {
+            putString("deviceId", response.getString("deviceId"))
+            putString("deviceToken", response.getString("deviceToken"))
+        }
     }
     fun search(q: String): List<Hit> {
         val response = try {
-            request("$TMDB/search?q=${android.net.Uri.encode(q)}",headers = headers())
+            request("$tmdb/search?q=${android.net.Uri.encode(q)}",headers = headers())
         } catch (e: ApiError) {
-            if (account == null && e.status == 401) prefs.edit().clear().apply()
+            if (account == null && e.status == 401) prefs.edit { clear() }
             throw e
         }
         return response.getJSONArray("results").rows().map {
             Hit(it.getInt("id"),it.str("title"),it.str("titleOriginal"),it.str("mediaType"),
                 it.str("releaseDate").take(4),it.str("posterPath"),it.optDouble("rating",0.0))
-        }
+        }.distinctBy { it.format to it.id }
     }
     private val valid = Regex("/[a-zA-Z0-9_-]+[.](jpg|png|webp)",RegexOption.IGNORE_CASE)
     fun thumbnail(path: String): coil.request.ImageRequest? {
         if (!valid.matches(path)) return null
-        val builder = coil.request.ImageRequest.Builder(app).data("$TMDB/poster?path=$path&width=w154")
+        val builder = coil.request.ImageRequest.Builder(app).data("$tmdb/poster?path=$path&width=w154")
         headers().forEach { (k,v) -> builder.setHeader(k,v) }
         return builder.build()
     }
     private fun image(path: String, width: String): String {
         if (!valid.matches(path)) return ""
-        val req = Request.Builder().url("$TMDB/poster?path=$path&width=$width")
+        val req = Request.Builder().url("$tmdb/poster?path=$path&width=$width")
         headers().forEach { (k,v) -> req.header(k,v) }
         client.newCall(req.build()).execute().use { response ->
             if (!response.isSuccessful) throw UserError("图片下载失败，请重试")
@@ -105,7 +127,7 @@ class Catalog(private val app: Application) {
     }
     fun detail(hit: Hit): Film {
         val type = hit.format
-        val r = request("$TMDB/details/$type/${hit.id}",headers = headers()).getJSONObject("result")
+        val r = request("$tmdb/details/$type/${hit.id}",headers = headers()).getJSONObject("result")
         return Film(title = r.str("title"), original = r.str("titleOriginal"), type = hit.type,
             director = r.str("director"), actors = r.names("cast"), country = r.str("country"),
             release = r.str("releaseDate"), genre = r.names("genre"), runtime = r.optInt("runtime"),
@@ -113,6 +135,21 @@ class Catalog(private val app: Application) {
             tmdbId = hit.id, tmdbType = type,
             poster = image(r.str("posterPath").ifBlank { hit.poster },"w500"),
             landscape = runCatching { image(r.str("backdropPath"),"w780") }.getOrDefault(""))
+    }
+    private val videoCache = java.util.concurrent.ConcurrentHashMap<String, List<FilmVideo>>()
+
+    /**
+     * TMDB 的视频信息（YouTube/Vimeo key、标题、类型）。旧片库中的影片没有
+     * 持久化这些字段，所以按需从代理读取并在进程内缓存；没有预告片时返回空表。
+     */
+    fun videos(f: Film): List<FilmVideo> {
+        if (f.tmdbId <= 0 || f.tmdbType !in setOf("tv", "movie")) return emptyList()
+        val key = f.tmdbType + ":" + f.tmdbId
+        videoCache[key]?.let { return it }
+        val response = request("$tmdb/videos/${f.tmdbType}/${f.tmdbId}", headers = headers())
+        val list = response.optJSONArray("results").trailers()
+        videoCache[key] = list
+        return list
     }
 }
 
@@ -174,18 +211,38 @@ class Cloud(val id: String,val token: String,val email: String,var name: String,
         name = r.str("displayName")
         avatarFile = r.str("avatar")
     }
-    fun load(): Library {
+    private fun media(record: JSONObject): FilmMedia? {
+        val data = record.optJSONObject("tmdbMedia") ?: return null
+        if (data.optInt("id") != record.optInt("tmdbId") || data.str("type") != record.str("tmdbType")) return null
+        val files = record.optJSONArray("tmdbProfiles") ?: JSONArray()
+        val allowed = List(files.length()) { files.optString(it) }.toSet()
+        val people = data.optJSONArray("credits") ?: JSONArray()
+        val credits = (0 until people.length()).mapNotNull { i ->
+            val person = people.optJSONObject(i) ?: return@mapNotNull null
+            val name = person.str("name").trim().ifEmpty { return@mapNotNull null }
+            val photo = person.str("file").takeIf { it in allowed && '/' !in it }.orEmpty()
+            CastCredit(name, person.str("role"), file("movies", record.getString("id"), photo))
+        }
+        // An empty list here is authoritative, especially for individual seasons.
+        return FilmMedia(credits, data.optJSONArray("videos").trailers())
+    }
+    suspend fun load(): Library = coroutineScope {
+        // Overlap independent collections. Pagination within each stays sequential.
+        val filmRows = async(Dispatchers.IO) { list("movies") }
+        val history = listOf("diary_entries","watch_records").associateWith { table ->
+            async(Dispatchers.IO) { list(table) }
+        }
         val photos = list("screenshots").map { r ->
             Photo(r.getString("id"),r.str("movie"),file("screenshots",r.getString("id"),r.str("image")),
                 r.optInt("episode"),"%02d:%02d:%02d".format(java.util.Locale.ROOT,r.optInt("hours"),r.optInt("minutes"),r.optInt("seconds")))
         }
         val byId = photos.associateBy { it.id }
-        val movies = list("movies").map { r ->
+        val movies = filmRows.await().map { r ->
             val key = r.getString("id")
             val progress = r.optJSONObject("progress")
             Film(id = key,title = r.str("title"),original = r.str("titleOriginal"),type = r.str("mediaType"),
                 added = r.str("created").take(10),updated = r.str("updated"),pin = r.optBoolean("pinned"),
-                tmdbId = r.optInt("tmdbId"),tmdbType = r.str("tmdbType"),
+                tmdbId = r.optInt("tmdbId"),tmdbType = r.str("tmdbType"), media = media(r),
                 landscape = file("movies",key,r.str("tmdbBackdrop")),
                 custom = file("movies",key,r.str("customBackdrop")),
                 fallback = byId[r.str("fallbackShot")]?.takeIf { it.movie == key }?.image.orEmpty(),
@@ -195,11 +252,11 @@ class Cloud(val id: String,val token: String,val email: String,var name: String,
                 total = progress?.optInt("totalEpisodes") ?: 0,ep = progress?.optInt("episode") ?: 0,
                 segments = progress?.optJSONArray("segments")?.rows()?.map { Segment(it.str("period"),it.str("label")) }.orEmpty())
         }
-        val logs = listOf("diary_entries","watch_records").flatMap { table ->
-            list(table).map { r -> Entry(r.getString("id"),r.str("movie"),r.str("watchDate").take(10),r.str("watchTime"),
+        val logs = history.flatMap { (table, rows) ->
+            rows.await().map { r -> Entry(r.getString("id"),r.str("movie"),r.str("watchDate").take(10),r.str("watchTime"),
                 if (table == "watch_records") "record" else r.str("kind"),r.str("review"),r.optInt("rating").coerceAtLeast(0)) }
         }
-        return Library(movies,logs,photos)
+        Library(movies,logs,photos)
     }
     private fun Film.fields() = json("title" to title,"titleOriginal" to original,"director" to director,"cast" to actors.parts(),
         "genre" to genre.parts(),"tags" to tags.parts(),"country" to country,"mediaType" to type,"releaseDate" to release,
@@ -218,7 +275,7 @@ class Cloud(val id: String,val token: String,val email: String,var name: String,
         val current = request("${base("movies")}/${f.id}?fields=updated",token)
         if (current.str("updated") != f.updated) throw UserError("其他设备已修改这部影视，请先刷新云端片库")
     }
-    fun applyChanges(old: Library, next: Library, finish: String?): Library {
+    suspend fun applyChanges(old: Library, next: Library, finish: String?): Library {
         if (finish != null) {
             old.film(finish)?.let { checkVersion(it) }
             val e = next.logs.first { it.movie == finish && it.text == FINISHED && it !in old.logs }

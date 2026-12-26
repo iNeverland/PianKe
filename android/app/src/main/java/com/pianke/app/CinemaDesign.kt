@@ -62,6 +62,7 @@ private fun type(size: Int, height: Int, weight: FontWeight = FontWeight.Normal)
         lineHeight = height.sp,letterSpacing = 0.sp)
 
 internal val cinemaType = Typography(
+    headlineMedium = type(28,36,FontWeight.Bold),
     headlineSmall = type(24,32,FontWeight.Medium),
     titleLarge = type(20,28,FontWeight.Medium),
     titleMedium = type(18,26,FontWeight.Medium),

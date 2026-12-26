@@ -21,6 +21,40 @@ import ScreenshotThumbnail from '@/components/common/ScreenshotThumbnail';
 import FinishWatchingModal, { type FinishWatchingData } from '@/components/movie/FinishWatchingModal';
 import AppIcon from '@/components/common/AppIcon';
 
+type DetailMedia = Awaited<ReturnType<typeof cloudApi.movie.getDetailMedia>>;
+
+function DetailImage({ id, file, portrait = false }: { id: string; file: string; portrait?: boolean }) {
+  const ref = useRef<HTMLSpanElement>(null);
+  const [src, setSrc] = useState<string | null>(null);
+  const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    let active = true;
+    const load = () => {
+      void cloudApi.movie.getDetailImage(id, file).catch(() => null).then(url => {
+        if (active) {
+          setSrc(url);
+          setFailed(!url);
+        }
+      });
+    };
+    const observer = new IntersectionObserver(entries => {
+      if (entries.some(entry => entry.isIntersecting)) {
+        observer.disconnect();
+        load();
+      }
+    }, { rootMargin: '120px' });
+    if (portrait && ref.current) observer.observe(ref.current);
+    else load();
+    return () => { active = false; observer.disconnect(); };
+  }, [id, file, portrait]);
+  if (failed && !portrait) return null;
+  return (
+    <span ref={ref} className={portrait ? 'detail-portrait' : 'detail-backdrop'}>
+      {src && !failed && <img src={src} alt="" decoding="async" onError={() => setFailed(true)} />}
+    </span>
+  );
+}
+
 /**
  * 追剧记录按「观看时间倒序」排列，与云端返回的顺序保持一致。
  * 撤销删除与失败回滚都是把记录塞回列表，必须重新排序，
@@ -39,6 +73,7 @@ export default function MovieDetail() {
   const [entries, setEntries] = useState<WatchRecord[]>([]);
   const [diaryEntries, setDiaryEntries] = useState<DiaryEntry[]>([]);
   const [posterUrl, setPosterUrl] = useState<string | null>(null);
+  const [media, setMedia] = useState<DetailMedia | null>(null);
   const [showAddDiary, setShowAddDiary] = useState(false);
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
   const [showProgress, setShowProgress] = useState(false);
@@ -230,6 +265,9 @@ export default function MovieDetail() {
       const movieData = await cloudApi.movie.getById(id);
       if (!isActive()) return;
       setMovie(movieData);
+      void cloudApi.movie.getDetailMedia(id).then(data => {
+        if (isActive()) setMedia(data);
+      }).catch(() => {});
       // 加载海报
       if (movieData.posterPath) {
         void cloudApi.movie.getPosterUrl(id, true).then((url) => {
@@ -593,6 +631,9 @@ export default function MovieDetail() {
       />
 
       {/* Hero section */}
+      {media?.id === movie.id && media.backdrop && (
+        <DetailImage key={movie.id + media.backdrop} id={movie.id} file={media.backdrop} />
+      )}
       <Panel className="detail-hero">
         {/* Poster */}
         <div className="detail-poster">
@@ -734,6 +775,41 @@ export default function MovieDetail() {
             <p key={i} className="detail-synopsis">{para}</p>
           ))}
         </div>
+      )}
+
+      {media?.id === movie.id && media.credits.length > 0 && (
+        <section className="mt-9">
+          <h3 className="section-title">演职员</h3>
+          <div className="flex gap-4 overflow-x-auto pb-2" aria-label="演职员照片" tabIndex={0}>
+            {media.credits.map(person => (
+              <figure key={movie.id + person.file} className="w-24 shrink-0">
+                <DetailImage id={movie.id} file={person.file} portrait />
+                <figcaption className="mt-2 text-sm truncate" title={person.name}>{person.name}</figcaption>
+                <span className="text-xs text-text-muted">{person.role}</span>
+              </figure>
+            ))}
+          </div>
+        </section>
+      )}
+      {media?.id === movie.id && media.videos.length > 0 && (
+        <section className="mt-9">
+          <div className="flex justify-between items-baseline gap-4">
+            <h3 className="section-title">预告片</h3>
+            <a className="text-xs text-text-muted hover:text-accent" target="_blank" rel="noopener noreferrer"
+              href={`https://search.bilibili.com/all?keyword=${encodeURIComponent([movie.title, movie.releaseDate?.slice(0, 4), '预告片'].join(' '))}`}>
+              在 B 站搜预告
+            </a>
+          </div>
+          <div className="flex gap-3 overflow-x-auto pb-2">
+            {media.videos.map(video => (
+              <a key={video.key} className="flex gap-2 items-center p-3 rounded-lg border border-border hover:text-accent shrink-0 max-w-full"
+                title={video.name} href={`https://www.youtube.com/watch?v=${video.key}`} target="_blank" rel="noopener noreferrer">
+                <AppIcon name="watching" className="w-5 h-5 shrink-0" />
+                <span className="truncate text-sm max-w-60">{video.name}</span>
+              </a>
+            ))}
+          </div>
+        </section>
       )}
 
       {/* Screenshots Photo Wall */}

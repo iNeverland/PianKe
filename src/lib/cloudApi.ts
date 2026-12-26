@@ -111,7 +111,7 @@ function mediaObjectUrlFor(key: string, blob: Blob): string {
 }
 
 // 首次同步保存完整文本资料，离线时才能浏览详情、日记和追剧记录。
-const SNAPSHOT_MOVIE_FIELDS = 'id,title,titleOriginal,mediaType,director,cast,releaseDate,country,genre,tags,runtime,synopsis,rating,poster,status,progress,created,updated,rewatchCount';
+const SNAPSHOT_MOVIE_FIELDS = 'id,title,titleOriginal,mediaType,director,cast,releaseDate,country,genre,tags,runtime,synopsis,rating,poster,status,progress,created,updated,rewatchCount,tmdbId,tmdbType,tmdbBackdrop,customBackdrop,tmdbProfiles,tmdbMedia';
 const DIARY_FIELDS = 'id,movie,watchDate,watchTime,rating,review,kind,created';
 const WATCH_RECORD_FIELDS = 'id,movie,watchDate,watchTime,rating,review,created';
 const SCREENSHOT_FIELDS = 'id,movie,image,episode,hours,minutes,seconds,created';
@@ -737,12 +737,30 @@ async function getProtectedFileToken(): Promise<string> {
   return fileTokenRequest;
 }
 
-async function fileUrl(record: CloudRecord, field: 'poster' | 'image', thumb?: string): Promise<string | null> {
+export function detailMedia(record: CloudRecord) {
+  const raw = record.tmdbMedia;
+  const media = raw && raw.id === record.tmdbId && raw.type === record.tmdbType ? raw : null;
+  const profiles = new Set(arrayField(record, 'tmdbProfiles'));
+  const credits: { name: string; role: string; file: string }[] = [];
+  const videos: { key: string; name: string }[] = [];
+  for (const p of Array.isArray(media?.credits) ? media.credits : []) {
+    if (typeof p?.name === 'string' && profiles.has(p.file)) {
+      credits.push({ name: p.name, role: typeof p.role === 'string' ? p.role : '', file: p.file });
+    }
+  }
+  for (const v of Array.isArray(media?.videos) ? media.videos : []) {
+    if (v?.site !== 'YouTube' || !['Trailer', 'Teaser'].includes(v.type) ||
+        typeof v.key !== 'string' || !/^[\w-]{11}$/.test(v.key) || videos.some(item => item.key === v.key)) continue;
+    videos.push({ key: v.key, name: typeof v.name === 'string' && v.name.trim() ? v.name : '预告片' });
+  }
+  return { id: record.id, backdrop: stringField(record, 'customBackdrop') || stringField(record, 'tmdbBackdrop'), credits, videos };
+}
+
+async function fileUrl(record: CloudRecord, field: 'poster' | 'image' | 'movieMedia', thumb?: string, filename = stringField(record, field)): Promise<string | null> {
   const session = getCloudSession();
-  const filename = stringField(record, field);
   if (!filename) return null;
   const ownerId = getCloudUser()?.id;
-  const collectionName = record.collectionName || (field === 'poster' ? 'movies' : 'screenshots');
+  const collectionName = record.collectionName || (field === 'image' ? 'screenshots' : 'movies');
   const key = `${collectionName}:${record.id}:${filename}`;
   const mediaKey = `${key}:${thumb || 'original'}`;
   if (ownerId) {
@@ -756,7 +774,7 @@ async function fileUrl(record: CloudRecord, field: 'poster' | 'image', thumb?: s
       return mediaObjectUrlFor(`${ownerId}:${mediaKey}`, localBlob);
     }
     // 离线查看大图时，允许使用已同步的缩略图。
-    if (!thumb) {
+    if (!thumb && field !== 'movieMedia') {
       const size = field === 'image' ? SCREENSHOT_THUMB_SIZE : POSTER_THUMB_SIZE;
       const thumbnail = await getOfflineMedia(ownerId, `${key}:${size}`).catch(() => null);
       assertCloudSession(session);
@@ -769,12 +787,13 @@ async function fileUrl(record: CloudRecord, field: 'poster' | 'image', thumb?: s
   // 仍可根据字段所属集合稳定生成，避免优化后缩略图退化为空白。
   const remoteUrl = pocketbase.files.getURL({ ...record, collectionName }, filename, { token, ...(thumb ? { thumb } : {}) });
   if (ownerId) {
-    if (thumb) {
+    if (thumb || field === 'movieMedia') {
       // 缩略图直接下载成 Blob 再交给 <img>：只发一次请求，避免
       // 「cacheRemoteMedia 预取 + <img src=remoteUrl>」重复下载同一张图。
-      const blob = await cacheRemoteMedia(ownerId, mediaKey, remoteUrl);
+      const blob = await cacheRemoteMedia(ownerId, mediaKey, remoteUrl, field === 'movieMedia' ? 8000 : 20000);
       assertCloudSession(session);
       if (blob) return mediaObjectUrlFor(`${ownerId}:${mediaKey}`, blob);
+      if (field === 'movieMedia') return null;
     } else {
       // 原图（截图灯箱/海报原图）保持后台缓存，不阻塞大图的渐进显示。
       void cacheRemoteMedia(ownerId, mediaKey, remoteUrl);
@@ -783,7 +802,7 @@ async function fileUrl(record: CloudRecord, field: 'poster' | 'image', thumb?: s
   return remoteUrl;
 }
 
-async function cacheRemoteMedia(ownerId: string, mediaKey: string, remoteUrl: string): Promise<Blob | null> {
+async function cacheRemoteMedia(ownerId: string, mediaKey: string, remoteUrl: string, timeout = 20_000): Promise<Blob | null> {
   const session = getCloudSession();
   if (session.ownerId !== ownerId) return null;
   const fetchKey = `${ownerId}:${mediaKey}`;
@@ -794,7 +813,7 @@ async function cacheRemoteMedia(ownerId: string, mediaKey: string, remoteUrl: st
     try {
       // 不让单张缩略图无限等待：失败后 fileUrl 会退回远程 URL，由 <img> 自己
       // 继续加载/报错，至少不会让整张卡片永久停在骨架屏。
-      const response = await fetch(remoteUrl, { signal: AbortSignal.timeout(20_000) });
+      const response = await fetch(remoteUrl, { signal: AbortSignal.timeout(timeout) });
       if (!response.ok) return null;
       const blob = await response.blob();
       // 请求期间可能已登出/切换账号：不要把旧账号的图片写进新账号缓存。
@@ -879,6 +898,14 @@ function shareRequest<T>(pending: Map<string, Promise<T>>, id: string, load: () 
   return request;
 }
 
+// A detail page reads the film, screenshots and both history collections.
+// Reuse the same fresh snapshot across pages, including empty galleries.
+function refreshDetailSnapshot(ownerId: string) {
+  if (!snapshotCache || snapshotCache.expiresAt <= Date.now()) {
+    void fetchRemoteSnapshot(ownerId).catch(() => {});
+  }
+}
+
 function getMediaRecord(kind: 'movies' | 'movieDetail' | 'screenshots', id: string): Promise<CloudRecord> {
   const collection = kind === 'movieDetail' ? 'movies' : kind;
   const cache = kind === 'screenshots' ? screenshotRecordCache : kind === 'movieDetail' ? movieDetailCache : movieRecordCache;
@@ -895,7 +922,7 @@ function getMediaRecord(kind: 'movies' | 'movieDetail' | 'screenshots', id: stri
       assertCloudSession(session);
       if (saved) {
         cache.set(id, saved);
-        void fetchRemoteSnapshot(ownerId).catch(() => {});
+        refreshDetailSnapshot(ownerId);
         return saved;
       }
     }
@@ -937,7 +964,7 @@ async function getScreenshotsForMovie(movieId: string): Promise<CloudRecord[]> {
     if (stored) {
       const offline = stored.screenshots.filter((record) => stringField(record, 'movie') === movieId);
       screenshotListCache.set(movieId, { value: offline, expiresAt: Date.now() + SCREENSHOT_CACHE_TTL_MS });
-      void fetchRemoteSnapshot(ownerId).catch(() => {});
+      refreshDetailSnapshot(ownerId);
       return offline;
     }
   }
@@ -975,7 +1002,7 @@ function getMovieHistory(movieId: string, collection: 'diary_entries' | 'watch_r
       const stored = await restoreOfflineSnapshot(ownerId);
       assertCloudSession(session);
       if (stored) {
-        void fetchRemoteSnapshot(ownerId).catch(() => {});
+        refreshDetailSnapshot(ownerId);
         return forMovie(stored);
       }
     }
@@ -1244,6 +1271,21 @@ export const cloudApi = {
   movie: {
     list: (filters?: { status: WatchStatus }) => filters ? listMoviesByStatus(filters.status) : summaries(),
     getById: async (id: string): Promise<MovieMetadata> => toMetadata(await getMediaRecord('movieDetail', id)),
+    getDetailMedia: async (id: string) => {
+      const record = await getMediaRecord('movieDetail', id);
+      // An offline snapshot from an older client omitted even the backdrop fields.
+      if (!('tmdbBackdrop' in record) && snapshotRequest) {
+        const fresh = await snapshotRequest.catch(() => null);
+        return detailMedia(fresh?.movies.find(movie => movie.id === id) ?? record);
+      }
+      return detailMedia(record);
+    },
+    getDetailImage: async (id: string, filename: string) => {
+      const record = await getMediaRecord('movieDetail', id);
+      if (!/^[\w.-]+\.(?:jpg|jpeg|webp|png)$/i.test(filename) ||
+          ![record.tmdbBackdrop, record.customBackdrop, ...arrayField(record, 'tmdbProfiles')].includes(filename)) return null;
+      return fileUrl(record, 'movieMedia', undefined, filename);
+    },
     create: async (data: Record<string, unknown>): Promise<MovieMetadata> => {
       const session = getCloudSession();
       const userId = requireUserId();

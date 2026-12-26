@@ -385,6 +385,38 @@ const server = http.createServer(async (req, res) => {
       return sendJson(res, 200, body);
     }
 
+    // 预告片等视频元数据：GET /api/videos/:mediaType/:id
+    // TMDB 的公网视频记录只给出站点（YouTube / Vimeo）和 key，不提供时长。
+    // 不按单一 language 过滤，优先取中文或英文官方条目，交由客户端选择。
+    if (pathname.startsWith('/api/videos/') && req.method === 'GET') {
+      const parts = pathname.split('/').filter(Boolean);
+      const mediaType = parts[2];
+      const id = parts[3];
+      if (!mediaType || !/^\d{1,12}$/.test(id || '') || parts.length !== 4) return sendJson(res, 400, { error: '无效的影视编号' });
+      if (mediaType !== 'movie' && mediaType !== 'tv') {
+        return sendJson(res, 400, { error: 'mediaType 仅支持 movie 或 tv' });
+      }
+      const cacheKey = 'videos:' + mediaType + ':' + id;
+      const cached = cache.get(cacheKey);
+      if (cached) return sendJson(res, 200, cached);
+      const data = await proxyToTmdb(`/${mediaType}/${id}/videos`, { include_video_language: 'zh-CN,en,null' });
+      const results = (data.results || [])
+        .filter((v) => typeof v.key === 'string' && /^[A-Za-z0-9_-]{6,24}$/.test(v.key))
+        .map((v) => ({
+          key: v.key,
+          site: v.site || '',
+          type: v.type || '',
+          name: v.name || '',
+          official: Boolean(v.official),
+          language: v.iso_639_1 || '',
+          size: Number.isFinite(v.size) ? v.size : 0,
+          publishedAt: v.published_at || '',
+        }));
+      const body = { results };
+      cache.set(cacheKey, body);
+      return sendJson(res, 200, body);
+    }
+
     // 海报代理：GET /api/poster?path=/xxx.jpg&width=w500
     // 让客户端也免直接访问 image.tmdb.org，海报请求统一走服务器缓存。
     if (pathname === '/api/poster' && req.method === 'GET') {

@@ -8,6 +8,28 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class CinemaThemeTest {
+    @Test fun darkHeaderKeepsBrightArtworkBehindLightText() {
+        val canvas = DarkCinemaColors.surface
+        val bright = homeHeaderColor(Color.White, canvas, dark = true)
+        assertTrue(bright.luminance() > canvas.luminance())
+        assertTrue((MovieTextPrimary.luminance() + .05f) / (bright.luminance() + .05f) >= 4.5f)
+        assertEquals(Color.White, homeHeaderColor(Color.White, Color.White, dark = false))
+    }
+
+    @Test fun dockKeepsPulsoMotionForBothSelectionStates() {
+        for ((normal, selected) in listOf(
+            UiIcon.Clapperboard to UiIcon.ClapperboardFilled,
+            UiIcon.TvMinimalPlay to UiIcon.TvMinimalPlayFilled,
+            UiIcon.BookOpen to UiIcon.BookOpenFilled,
+            UiIcon.UserRound to UiIcon.UserRoundFilled
+        )) {
+            assertEquals(normal.spec.key, selected.spec.key)
+            assertTrue(!normal.solid && selected.solid)
+            assertTrue(normal.spec.duration(false) > 0f)
+            assertTrue(selected.spec.duration(true) > 0f)
+        }
+    }
+
     @Test fun posterGridAdaptsToWidthAndFontScale() {
         assertEquals(2, posterColumns(300f, 1f))
         assertEquals(3, posterColumns(360f, 1f))

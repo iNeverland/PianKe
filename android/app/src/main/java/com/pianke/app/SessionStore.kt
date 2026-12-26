@@ -23,7 +23,8 @@ class SessionStore(app: Application) {
             .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE).build())
         return gen.generateKey()
     }
-    fun clear() { prefs.edit().clear().commit() }
+    // Called on IO. Do not finish logout until the session has been removed from disk.
+    fun clear() { check(prefs.edit().clear().commit()) }
     fun save(session: Cloud) {
         val cipher = Cipher.getInstance("AES/GCM/NoPadding")
         cipher.init(Cipher.ENCRYPT_MODE,key())

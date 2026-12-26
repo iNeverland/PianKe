@@ -59,7 +59,7 @@ private val heroBlurMask: Brush = run {
 }
 
 @Composable
-fun Detail(vm: PianKe, f: Film) {
+private fun LegacyDetail(vm: PianKe, f: Film) {
     val db = vm.library
     val photos = db.photos.filter { it.movie == f.id }
     val records = db.logs.filter { it.movie == f.id && it.manual }.sortedByDescending { it.moment }
@@ -220,7 +220,7 @@ fun Detail(vm: PianKe, f: Film) {
             Glass(Modifier.fillMaxWidth(),RectangleShape) { Spacer(Modifier.fillMaxWidth().statusBarsPadding().height(60.dp)) }
         }
         Row(Modifier.statusBarsPadding().padding(10.dp,6.dp),verticalAlignment = Alignment.CenterVertically) {
-            @Composable fun control(icon: androidx.compose.ui.graphics.vector.ImageVector, name: String, action: () -> Unit) {
+            @Composable fun control(icon: UiIcon, name: String, action: () -> Unit) {
                 PressIconButton(onClick = action) {
                     Box(Modifier.size(40.dp).clip(CircleShape).background(if (scrolled) Color.Transparent else Color.Black.copy(.37f)),
                         contentAlignment = Alignment.Center) { Icon(icon,name,Modifier.size(24.dp),if (scrolled) ink else Color.White) }
@@ -273,14 +273,14 @@ fun Wall(vm: PianKe) {
         db.films.filter { it.title.contains(q.trim(),true) || it.original.contains(q.trim(),true) }
             .sortedWith(compareBy(java.text.Collator.getInstance(java.util.Locale.CHINA)) { it.title })
     }
-    val ids = films.map { it.id }.toSet()
+    val ids = remember(films) { films.mapTo(mutableSetOf()) { it.id } }
     val index = remember { android.icu.text.AlphabeticIndex<Film>(java.util.Locale.CHINA)
         .addLabels(java.util.Locale.ENGLISH).buildImmutableIndex() }
     var letter by rememberSaveable(q) { mutableStateOf("") }
     val posters = remember(films) { films.filter { it.poster.isNotBlank() }.groupBy { film ->
         index.getBucket(index.getBucketIndex(film.title))?.label?.takeIf { it != "…" } ?: "#"
     } }
-    val groups = db.photos.filter { it.movie in ids }.groupBy { it.movie }
+    val groups = remember(db.photos, ids) { db.photos.filter { it.movie in ids }.groupBy { it.movie } }
     val columns = currentPosterColumns()
     Column(Modifier.fillMaxSize().systemBarsPadding().padding(horizontal = pageMargin)) {
         Bar("照片墙") { Tool(UiIcon.ImagePlus,"添加剧照") { choose() } }
@@ -289,7 +289,7 @@ fun Wall(vm: PianKe) {
         LazyColumn(contentPadding = PaddingValues(top = 16.dp,bottom = 32.dp)) {
             if (groups.isEmpty()) item { Empty(if (q.isBlank()) "还没有剧照" else "没有匹配的剧照") }
             groups.forEach { (id,pics) ->
-                item {
+                item(key = "film:$id", contentType = "heading") {
                     Row(Modifier.fillMaxWidth().clickable { vm.show("详情",id) }.padding(vertical = 14.dp),
                         verticalAlignment = Alignment.CenterVertically) {
                         Label(db.film(id)?.title.orEmpty(),17,bold = true,modifier = Modifier.weight(1f))
@@ -297,7 +297,7 @@ fun Wall(vm: PianKe) {
                         Icon(UiIcon.ChevronRight,null,Modifier.size(16.dp),muted)
                     }
                 }
-                items(pics.chunked(2)) { pair ->
+                items(pics.chunked(2), key = { "photos:" + it.first().id }, contentType = { "pair" }) { pair ->
                     Row(Modifier.padding(bottom = gridGap),horizontalArrangement = Arrangement.spacedBy(gridGap)) {
                         pair.forEach { p -> Shot(p,Modifier.weight(1f)) { vm.show("照片",p.id) } }
                         if (pair.size == 1) Spacer(Modifier.weight(1f))

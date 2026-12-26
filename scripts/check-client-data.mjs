@@ -48,6 +48,25 @@ const apiUrl = await sourceModule('src/lib/cloudApi.ts', {
 const authToken = `a.${Buffer.from(JSON.stringify({ exp: Math.floor(Date.now() / 1000) + 600 })).toString('base64url')}.a`;
 const loginFixture = (id) => pocketbase.authStore.save(authToken, { id, collectionName: 'users' });
 
+test('detail media requires the matching record, protected profile files and genuine trailers', async () => {
+  const { detailMedia } = await import(apiUrl);
+  const video = { key: 'abcdefghijk', site: 'YouTube', type: 'Trailer', name: 'Preview' };
+  const row = {
+    id: 'film', tmdbId: 7, tmdbType: 'tv', customBackdrop: 'mine.jpg', tmdbBackdrop: 'banner.jpg',
+    tmdbProfiles: ['person.jpg'],
+    tmdbMedia: { id: 7, type: 'tv', season: 2, credits: [
+      { name: 'A', role: '主演', file: 'person.jpg' }, { name: 'B', file: 'other.jpg' },
+    ], videos: [video, video, { ...video, key: 'unsafe URL' }, { ...video, type: 'Clip', key: 'a1234567890' }] },
+  };
+  const media = detailMedia(row);
+  assert.equal(media.backdrop, 'mine.jpg');
+  assert.deepEqual(media.credits.map(person => person.name), ['A']);
+  assert.deepEqual(media.videos.map(v => v.key), [video.key]);
+  assert.deepEqual(detailMedia({ ...row, tmdbId: 8 }).videos, []);
+  assert.deepEqual(detailMedia({ ...row, tmdbMedia: null }).videos, []);
+  assert.deepEqual(detailMedia({ ...row, tmdbMedia: { ...row.tmdbMedia, videos: [{ ...video, type: 'Featurette' }] } }).videos, []);
+});
+
 test('session changes discard queued responses and preserve the new session', async () => {
   loginFixture('previous');
   const oldSession = getCloudSession();

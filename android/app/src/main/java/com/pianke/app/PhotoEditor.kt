@@ -12,7 +12,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.unit.dp
 
 @Composable
-fun AddPhoto(vm: PianKe, id: String) {
+private fun LegacyAddPhoto(vm: PianKe, id: String) {
     var movie by rememberSaveable { mutableStateOf(id) }
     var image by rememberSaveable { mutableStateOf("") }
     var selecting by rememberSaveable { mutableStateOf(false) }

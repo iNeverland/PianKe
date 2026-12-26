@@ -16,7 +16,9 @@ import androidx.compose.ui.*
 import androidx.compose.ui.draw.*
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.*
@@ -24,15 +26,13 @@ import androidx.activity.compose.*
 import java.time.*
 
 import androidx.activity.result.contract.ActivityResultContracts.CreateDocument
-import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.input.*
 import java.io.OutputStream
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
 
 @Composable
-fun Option(icon: ImageVector, title: String, hint: String = "", action: () -> Unit) {
+fun Option(icon: UiIcon, title: String, hint: String = "", action: () -> Unit) {
     Row(Modifier.fillMaxWidth().clickable(role = Role.Button,onClick = action).heightIn(min = 64.dp)
         .padding(vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically) {
@@ -45,47 +45,62 @@ fun Option(icon: ImageVector, title: String, hint: String = "", action: () -> Un
 }
 
 @Composable
+private fun ProfileAvatar(source: String) {
+    Art(source.ifBlank { "avatar" }, Modifier.size(64.dp).clip(CircleShape),
+        fallback = painterResource(R.drawable.auth_avatar_default))
+}
+
+@Composable
 fun Me(vm: PianKe) {
     val db = vm.library
     val account = vm.session
     LazyColumn(Modifier.fillMaxSize().systemBarsPadding(),contentPadding = mainPad) {
         item {
-            Bar("我的",false) { Tool(UiIcon.Settings,"设置") { vm.show("设置") } }
-            Row(Modifier.fillMaxWidth().clip(round).clickable { vm.show("个人中心") }.padding(vertical = 20.dp),
+            TabHeader("我的") { Tool(UiIcon.Settings,"设置") { vm.show("设置") } }
+            Row(Modifier.fillMaxWidth().clip(round).clickable { vm.show("个人中心") }.padding(top = 8.dp, bottom = 20.dp),
                 verticalAlignment = Alignment.CenterVertically) {
-                Art(account?.avatar?.ifBlank { "avatar" } ?: vm.avatar,Modifier.size(64.dp).clip(CircleShape))
+                ProfileAvatar(account?.avatar ?: vm.avatar)
                 Column(Modifier.weight(1f).padding(horizontal = 16.dp),verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Label(vm.name,20,bold = true)
-                    Label(account?.email ?: if (Edition.hasExamples && vm.sample) "仅供体验，与个人片库隔离" else "本机片库",12,subtle)
+                    Label(if (vm.signedIn) vm.email else if (Edition.hasExamples && vm.sample) "仅供体验，与个人片库隔离" else "本机片库",12,subtle)
                 }
                 Icon(UiIcon.ChevronRight,null,Modifier.size(16.dp),ink)
             }
             Metrics(states.map { status -> status to db.films.count { it.status == status } })
             Spacer(Modifier.height(sectionGap))
+            val dark = cinemaDark
+            val caption = if (dark) MovieTextPrimary else LightInk
             Box(Modifier.fillMaxWidth().height(128.dp).clip(cardShape).clickable { vm.show("数据统计") }) {
-                val photo = if (Edition.hasExamples && vm.sample) "s:3" else db.photos.firstOrNull()?.image
-                val film = if (photo == null) db.films.firstOrNull { it.backdrop.isNotBlank() } else null
-                val banner = photo ?: film?.backdrop
-                Box(Modifier.fillMaxSize().background(Brush.linearGradient(
-                    listOf(Color(0xFF243945),Color(0xFF94624E),Color(0xFFFFA654)))))
-                if (banner != null) Art(banner,Modifier.fillMaxSize(),size = film?.backdropSize ?: ArtSize.Preview)
-                else Icon(UiIcon.Clapperboard,null,Modifier.align(Alignment.CenterEnd).padding(end = 36.dp)
-                    .size(84.dp),Color.White.copy(.22f))
-                Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color.Black.copy(.06f),Color.Black.copy(.68f)))))
+                coil.compose.AsyncImage(
+                    if (dark) R.drawable.stats_cover_dark else R.drawable.stats_cover, null,
+                    Modifier.fillMaxSize(), contentScale = ContentScale.Crop
+                )
+                // Feather only the caption corner. Keep the clapperboard and chart at full brightness.
+                Box(Modifier.matchParentSize().drawWithCache {
+                    val shade = if (dark) Color(0xFF10111B) else Color(0xFFFFF9F6)
+                    val alpha = if (dark) .62f else .90f
+                    val fade = Brush.radialGradient(
+                        0f to shade.copy(alpha), .40f to shade.copy(alpha * .94f),
+                        .65f to shade.copy(alpha * .55f), .85f to shade.copy(alpha * .16f),
+                        1f to shade.copy(0f), center = Offset(0f, size.height), radius = size.height * 1.48f
+                    )
+                    onDrawBehind { drawRect(fade) }
+                })
                 Column(Modifier.align(Alignment.BottomStart).padding(16.dp)) {
-                    Label("我的观影足迹",12,Color.White,true)
-                    Label("数据统计",22,Color.White,true)
+                    Label("我的观影足迹",12,caption,true)
+                    Label("数据统计",22,caption,true)
                 }
-                Icon(UiIcon.ArrowUpRight,null,Modifier.align(Alignment.BottomEnd).padding(16.dp).size(20.dp),Color.White)
+                Icon(UiIcon.ArrowUpRight,null,Modifier.align(Alignment.BottomEnd).padding(16.dp).size(20.dp),caption)
             }
-            Spacer(Modifier.height(20.dp))
+            Spacer(Modifier.height(16.dp))
             Heading("照片墙") {
                 Row(Modifier.clickable { vm.show("照片墙") }.padding(vertical = 12.dp),verticalAlignment = Alignment.CenterVertically) {
-                    Label("全部 ",13,muted,true)
+                    Label("全部",13,muted,true)
+                    Spacer(Modifier.width(4.dp))
                     Icon(UiIcon.ChevronRight,null,Modifier.size(16.dp),muted)
                 }
             }
-            Spacer(Modifier.height(8.dp))
+            Spacer(Modifier.height(4.dp))
             if (db.photos.isEmpty()) {
                 Box(Modifier.fillMaxWidth().height(88.dp).clickable { vm.show("照片墙") }.clip(small).background(soft),
                     contentAlignment = Alignment.Center) { Label("还没有剧照，去添加",13,muted) }
@@ -99,7 +114,7 @@ fun Me(vm: PianKe) {
             Option(UiIcon.BookOpen,"观影日记") { vm.tab = 2 }
             Option(UiIcon.UserRound,"个人中心") { vm.show("个人中心") }
             Option(UiIcon.Settings,"设置") { vm.show("设置") }
-            if (account == null) {
+            if (!vm.signedIn) {
                 Option(UiIcon.UserRound,"登录片刻账号") { vm.show("登录") }
                 if (Edition.hasExamples) Edition.LibraryOption(vm)
             }
@@ -111,8 +126,9 @@ fun Me(vm: PianKe) {
 fun Account(vm: PianKe, page: String) {
     val account = vm.session
     if (page == "个人中心") {
-        var name by remember { mutableStateOf(account?.name ?: vm.nickname) }
+        var name by remember { mutableStateOf(account?.name ?: vm.debugUser?.name ?: vm.nickname) }
         var avatar by remember { mutableStateOf(account?.avatar ?: vm.avatar) }
+        var avatarSheet by remember { mutableStateOf(false) }
         val pick = photoPicker(vm) { avatar = it }
         Screen(page,tools = {
             PressTextButton({
@@ -120,26 +136,43 @@ fun Account(vm: PianKe, page: String) {
                     vm.nickname = name.trim()
                     vm.avatar = avatar
                     vm.settings()
+                    if (vm.debugUser != null) vm.renameDebugUser(name.trim())
                     vm.back()
-                } else vm.task({ account.profile(name.trim(),avatar) }) { vm.back() }
+                } else vm.updateProfile(name.trim(), avatar)
             },enabled = name.isNotBlank() && !vm.busy) { Text("保存") }
         }) {
-            Column(Modifier.align(Alignment.CenterHorizontally).padding(top = 18.dp).clip(small).clickable { pick() },
+            Column(Modifier.align(Alignment.CenterHorizontally).padding(top = 18.dp).clip(small).clickable { avatarSheet = true },
                 horizontalAlignment = Alignment.CenterHorizontally) {
-                Art(avatar.ifBlank { "avatar" },Modifier.size(64.dp).clip(CircleShape))
+                ProfileAvatar(avatar)
                 Label("更换头像",12,accentText,true,Modifier.padding(12.dp))
             }
             Field("昵称",name) { name = it }
-            if (account != null) {
+            if (vm.signedIn) {
                 Row(Modifier.fillMaxWidth().padding(vertical = 13.dp)) {
                     Label("邮箱",modifier = Modifier.weight(1f))
-                    Label(account.email,14,muted)
+                    Label(vm.email,14,muted)
                 }
                 HorizontalDivider(color = line)
-                Heading("账号与安全")
-                Option(UiIcon.LockKeyhole,"修改密码") { vm.show("修改密码") }
+                if (account != null) {
+                    Heading("账号与安全")
+                    Option(UiIcon.LockKeyhole,"修改密码") { vm.show("修改密码") }
+                }
                 LogoutButton(vm)
-            } else Option(UiIcon.UserRound,"登录片刻账号") { vm.show("登录") }
+            }
+        }
+        if (avatarSheet) {
+            AuthAvatarSheet(
+                selected = avatar.substringAfterLast('/').removePrefix("avatar-").removeSuffix(".png"),
+                onDismiss = { avatarSheet = false },
+                onSelect = { key ->
+                    vm.task({ vm.builtInAvatarPath(key) ?: throw UserError("无法读取内置头像") }) { avatar = it }
+                    avatarSheet = false
+                },
+                onUpload = {
+                    avatarSheet = false
+                    pick()
+                }
+            )
         }
         return
     }
@@ -214,7 +247,7 @@ private fun LogoutButton(vm: PianKe) {
 private fun ColumnScope.Logo(about: Boolean = false) {
     Column(Modifier.align(Alignment.CenterHorizontally).padding(top = if (about) 70.dp else 28.dp,bottom = 12.dp),
         horizontalAlignment = Alignment.CenterHorizontally) {
-        Image(painterResource(R.drawable.pianke),"片刻",Modifier.size(if (about) 82.dp else 64.dp).clip(round))
+        coil.compose.AsyncImage(R.drawable.pianke,"片刻",Modifier.size(if (about) 82.dp else 64.dp).clip(round))
         Label("PianKe",28,bold = true,modifier = Modifier.padding(top = 10.dp))
         Label(if (about) "记录每一次观影" else "片刻 · 记录每一次观影",14,muted)
     }

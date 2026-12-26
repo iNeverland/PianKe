@@ -505,10 +505,10 @@ export default function Home() {
 
       {(filterType || filterStatus || filterRating || sortBy !== 'updated') && (
         <div className="filter-summary">
-          {filterType && <button onClick={() => setFilterType('')}>{filterType} ×</button>}
-          {filterStatus && <button onClick={() => setFilterStatus('')}>{filterStatus} ×</button>}
-          {filterRating && <button onClick={() => setFilterRating('')}>我的评分 · {filterRating === 'none' ? '未评分' : filterRating + ' 分'} ×</button>}
-          {sortBy !== 'updated' && <button onClick={() => setSortBy('updated')}>{SORT_OPTIONS.find(item => item.value === sortBy)?.label} ×</button>}
+          {filterType && <button onClick={() => setFilterType('')}>{filterType} <AppIcon name="close" className="inline-block align-middle" /></button>}
+          {filterStatus && <button onClick={() => setFilterStatus('')}>{filterStatus} <AppIcon name="close" className="inline-block align-middle" /></button>}
+          {filterRating && <button onClick={() => setFilterRating('')}>我的评分 · {filterRating === 'none' ? '未评分' : filterRating + ' 分'} <AppIcon name="close" className="inline-block align-middle" /></button>}
+          {sortBy !== 'updated' && <button onClick={() => setSortBy('updated')}>{SORT_OPTIONS.find(item => item.value === sortBy)?.label} <AppIcon name="close" className="inline-block align-middle" /></button>}
           <button className="inline-action" onClick={() => {
             setFilterType(''); setFilterStatus(''); setFilterRating(''); setSortBy('updated'); setVisibleCount(PAGE_SIZE);
           }}>重置筛选和排序</button>
