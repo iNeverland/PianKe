@@ -37,7 +37,7 @@ import androidx.compose.ui.semantics.*
 @Composable
 fun Home(vm: PianKe) {
     if (vm.session == null && !vm.sample) {
-        HomeContent(vm)
+        HomeDesign(vm)
         return
     }
     // Gesture state belongs to this visit to Home, never to a background sync.
@@ -45,7 +45,7 @@ fun Home(vm: PianKe) {
     val scope = rememberCoroutineScope()
     var pulling by remember { mutableStateOf(false) }
     PullToRefreshBox(
-        state = state, isRefreshing = pulling, modifier = Modifier.fillMaxSize().statusBarsPadding(),
+        state = state, isRefreshing = pulling, modifier = Modifier.fillMaxSize(),
         onRefresh = {
             if (!pulling) scope.launch {
                 pulling = true
@@ -56,8 +56,8 @@ fun Home(vm: PianKe) {
                 } finally { pulling = false }
             }
         },
-        indicator = { FilmRefreshIndicator(state,pulling,Modifier.align(Alignment.TopCenter)) }
-    ) { HomeContent(vm) }
+        indicator = { FilmRefreshIndicator(state,pulling,Modifier.align(Alignment.TopCenter).statusBarsPadding()) }
+    ) { HomeDesign(vm) }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)

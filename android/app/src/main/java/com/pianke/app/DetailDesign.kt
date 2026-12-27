@@ -58,7 +58,6 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.layout.ContentScale
@@ -92,7 +91,7 @@ private fun MovieText(
     textAlign: TextAlign = TextAlign.Start,
 ) {
     Text(
-        text = text, modifier = modifier, color = color, maxLines = maxLines, overflow = overflow,
+        text = text, modifier = modifier.centerLabel(text, size.sp), color = color, maxLines = maxLines, overflow = overflow,
         textAlign = textAlign,
         style = TextStyle(
             fontFamily = FontFamily.SansSerif, fontWeight = weight, fontSize = size.sp,
@@ -117,9 +116,7 @@ fun Detail(vm: PianKe, f: Film) {
     val scrolled by remember { derivedStateOf {
         scroll.firstVisibleItemIndex > 0 || scroll.firstVisibleItemScrollOffset > 10
     } }
-    val tintKey = f.id + "|" + f.poster.ifBlank { f.backdrop }
-    val sampledTone = vm.detailTints[tintKey]
-    val requestTone: (ImageBitmap) -> Unit = { vm.sampleDetailTint(tintKey, it.asAndroidBitmap()) }
+    val sampledTone = f.detailTint(vm.detailTints)
     val animatedTone by animateColorAsState(sampledTone ?: neutralBackdropTint, CinemaMotion.slowEffects(), label = "影片主题")
     val p = remember(animatedTone) { moviePalette(animatedTone) }
     val navBottom = with(LocalDensity.current) { WindowInsets.navigationBars.getBottom(this).toDp() }
@@ -133,7 +130,7 @@ fun Detail(vm: PianKe, f: Film) {
                 Modifier.fillMaxSize().background(movieGradient(p)), state = scroll,
                 contentPadding = PaddingValues(bottom = 124.dp + navBottom)
             ) {
-                item("hero") { DetailHero(f, p, requestTone) }
+                item("hero") { DetailHero(vm, f, p) }
                 item("status") {
                     Spacer(Modifier.height(sectionGap))
                     StatusPills(f.status, p) { i ->
@@ -210,7 +207,7 @@ private data class DetailTitleSize(val compact: Boolean) : TextAutoSize {
 }
 
 @Composable
-private fun DetailHero(f: Film, p: MoviePalette, onArtwork: (ImageBitmap) -> Unit) {
+private fun DetailHero(vm: PianKe, f: Film, p: MoviePalette) {
     BoxWithConstraints(Modifier.fillMaxWidth()) {
         val compact = maxWidth < 360.dp
         // Blend the artwork into the page gradient, including when it scrolls behind the poster.
@@ -226,7 +223,11 @@ private fun DetailHero(f: Film, p: MoviePalette, onArtwork: (ImageBitmap) -> Uni
             }) {
             Art(
                 f.backdrop, Modifier.fillMaxSize(), null, fit = ContentScale.Crop, size = f.backdropSize,
-                onBitmap = if (f.poster.isBlank()) onArtwork else null
+                onBitmap = { image ->
+                    if (f.posterTintKey !in vm.detailTints) {
+                        vm.sampleDetailTint(f.backdropTintKey, image.asAndroidBitmap())
+                    }
+                }
             )
             Box(Modifier.matchParentSize().background(
                 Brush.verticalGradient(0f to MovieScrim.copy(alpha = .90f), .5f to MovieScrim.copy(alpha = .45f), 1f to MovieScrim.copy(alpha = 0f))
@@ -240,7 +241,7 @@ private fun DetailHero(f: Film, p: MoviePalette, onArtwork: (ImageBitmap) -> Uni
             Art(
                 f.poster, Modifier.size(104.dp, 160.dp).shadow(14.dp, RoundedCornerShape(8.dp), clip = false)
                     .clip(RoundedCornerShape(8.dp)).border(1.5.dp, MovieTextPrimary, RoundedCornerShape(8.dp)),
-                "海报", onBitmap = if (f.poster.isNotBlank()) onArtwork else null
+                "海报", onBitmap = { vm.sampleDetailTint(f.posterTintKey, it.asAndroidBitmap()) }
             )
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(if (compact) 8.dp else gridGap)) {

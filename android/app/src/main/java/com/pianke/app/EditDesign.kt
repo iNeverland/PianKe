@@ -109,7 +109,7 @@ private fun editStyle(dark: Boolean, p: MoviePalette): EditStyle = if (dark) Edi
 internal fun EText(text: String, size: Int, line: Int, color: Color, weight: FontWeight = FontWeight.Normal,
                   modifier: Modifier = Modifier, maxLines: Int = Int.MAX_VALUE,
                   align: TextAlign = TextAlign.Start) {
-    Text(text, modifier, color = color, maxLines = maxLines, overflow = TextOverflow.Ellipsis, textAlign = align,
+    Text(text, modifier.centerLabel(text, size.sp), color = color, maxLines = maxLines, overflow = TextOverflow.Ellipsis, textAlign = align,
         style = TextStyle(fontFamily = FontFamily.SansSerif, fontWeight = weight, fontSize = size.sp,
             lineHeight = line.sp, letterSpacing = 0.sp))
 }
@@ -128,8 +128,8 @@ fun EditorDesign(vm: PianKe, existing: Film?) {
     val dark = when (vm.theme) { 1 -> false; 2 -> true; else -> androidx.compose.foundation.isSystemInDarkTheme() }
 
     // The dark editor follows the film's poster-derived palette just like the detail page.
-    val tintKey = f.id + "|" + f.poster.ifBlank { f.backdrop }
-    val sampledTone = vm.detailTints[tintKey]
+    val tintKey = f.posterTintKey
+    val sampledTone = f.detailTint(vm.detailTints)
     val requestTone: (ImageBitmap) -> Unit = { vm.sampleDetailTint(tintKey, it.asAndroidBitmap()) }
     val tone by animateColorAsState(sampledTone ?: neutralBackdropTint, CinemaMotion.slowEffects(), label = "编辑主题")
     val p = remember(tone) { moviePalette(tone) }

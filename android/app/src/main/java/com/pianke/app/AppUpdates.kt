@@ -27,7 +27,11 @@ class PianKeApp : Application(), coil.ImageLoaderFactory {
     internal val updates by lazy { AppUpdates(this) }
     @Volatile private var images: coil.ImageLoader? = null
 
-    override fun newImageLoader() = coil.ImageLoader.Builder(this).build().also { images = it }
+    override fun newImageLoader() = coil.ImageLoader.Builder(this)
+        .diskCache {
+            coil.disk.DiskCache.Builder().directory(cacheDir.resolve("image_cache"))
+                .maxSizePercent(.06).maximumMaxSizeBytes(2L shl 30).build()
+        }.build().also { images = it }
 
     override fun onTrimMemory(level: Int) {
         super.onTrimMemory(level)

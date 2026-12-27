@@ -59,6 +59,14 @@ internal data class MoviePalette(
     val highlight: Color,
 )
 
+internal val Film.posterTintKey get() = "$id|$poster"
+internal val Film.backdropTintKey get() = "$id|$backdrop"
+
+// A late backdrop result must never overwrite a successful poster sample.
+internal fun Film.detailTint(colors: Map<String, Color>): Color? =
+    poster.takeIf { it.isNotBlank() }?.let { colors[posterTintKey] }
+        ?: colors[backdropTintKey]
+
 private data class MovieHsv(val hue: Float, val saturation: Float, val value: Float)
 
 private fun movieRgbToHsv(color: Color): MovieHsv {
@@ -100,7 +108,7 @@ private fun movieHsvColor(hue: Float, saturation: Float, value: Float): Color {
 internal fun moviePalette(seed: Color): MoviePalette {
     val hsv = movieRgbToHsv(seed)
     val hue = hsv.hue
-    val sat = hsv.saturation.coerceIn(.18f, .38f)
+    val sat = if (hsv.saturation < .035f) 0f else hsv.saturation.coerceIn(.18f, .42f)
     val value = hsv.value.coerceIn(.30f, .46f)
     fun tone(satFactor: Float, valueFactor: Float, maxSat: Float = .72f) =
         movieHsvColor(hue, (sat * satFactor).coerceAtMost(maxSat), value * valueFactor)

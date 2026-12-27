@@ -90,7 +90,7 @@ class Catalog(private val app: Application) {
     val posters by lazy {
         val http = client.newBuilder().addInterceptor { chain ->
             val request = chain.request()
-            if (!request.url.toString().startsWith("$tmdb/poster?")) throw java.io.IOException("Invalid catalog image")
+            if (!request.url.toString().startsWith("$catalogBase/poster?")) throw java.io.IOException("Invalid catalog image")
             val builder = request.newBuilder()
             try {
                 headers().forEach { (k, v) -> builder.header(k, v) }
@@ -103,14 +103,14 @@ class Catalog(private val app: Application) {
     }
     private val prefs = app.getSharedPreferences("device",0)
     // Optional test override (for example an emulator talking to a local proxy).
-    private val tmdb get() = prefs.getString("apiBase", "")?.trimEnd('/').takeUnless { it.isNullOrBlank() } ?: TMDB
+    internal val catalogBase get() = prefs.getString("apiBase", "")?.trimEnd('/').takeUnless { it.isNullOrBlank() } ?: TMDB
     @Volatile var account: Cloud? = null
     val paired get() = account != null || prefs.contains("deviceToken")
     private fun headers() = account?.catalogHeaders() ?: listOf("deviceId","deviceToken").associate { key ->
         (if (key == "deviceId") "X-Device-Id" else "X-Device-Token") to prefs.getString(key,"").orEmpty()
     }
     fun register(code: String) {
-        val response = request("$tmdb/device/register",data = json("label" to "PianKe Android"),headers = mapOf("X-App-Token" to code))
+        val response = request("$catalogBase/device/register",data = json("label" to "PianKe Android"),headers = mapOf("X-App-Token" to code))
         prefs.edit {
             putString("deviceId", response.getString("deviceId"))
             putString("deviceToken", response.getString("deviceToken"))
@@ -118,7 +118,7 @@ class Catalog(private val app: Application) {
     }
     fun search(q: String): List<Hit> {
         val response = try {
-            request("$tmdb/search?q=${android.net.Uri.encode(q)}",headers = headers())
+            request("$catalogBase/search?q=${android.net.Uri.encode(q)}",headers = headers())
         } catch (e: ApiError) {
             if (account == null && e.status == 401) prefs.edit { clear() }
             throw e
@@ -132,13 +132,13 @@ class Catalog(private val app: Application) {
 
     private fun catalogImage(path: String, width: String): ImageRequest? {
         if (!catalogPath.matches(path)) return null
-        val url = "$tmdb/poster?path=$path&width=$width"
+        val url = "$catalogBase/poster?path=$path&width=$width"
         return ImageRequest.Builder(app).data(url).diskCacheKey(url).memoryCacheKey(url)
             .apply {
                 if (width == "w185") size(185, 278)
                 if (width == "original") {
                     viewerSize()
-                    placeholderMemoryCacheKey("$tmdb/poster?path=$path&width=w780")
+                    placeholderMemoryCacheKey("$catalogBase/poster?path=$path&width=w780")
                 }
             }.build()
     }
@@ -152,7 +152,7 @@ class Catalog(private val app: Application) {
     }
     private fun image(path: String, width: String): String {
         if (!catalogPath.matches(path)) return ""
-        val req = Request.Builder().url("$tmdb/poster?path=$path&width=$width")
+        val req = Request.Builder().url("$catalogBase/poster?path=$path&width=$width")
         headers().forEach { (k,v) -> req.header(k,v) }
         client.newCall(req.build()).execute().use { response ->
             if (!response.isSuccessful) throw UserError("图片下载失败，请重试")
@@ -163,7 +163,7 @@ class Catalog(private val app: Application) {
     }
     fun detail(hit: Hit): Film {
         val type = hit.format
-        val r = request("$tmdb/details/$type/${hit.id}",headers = headers()).getJSONObject("result")
+        val r = request("$catalogBase/details/$type/${hit.id}",headers = headers()).getJSONObject("result")
         val credits = r.catalogCredits()
         // Start the first row while poster/backdrop downloads and editing are in progress.
         credits.take(3).forEach { person -> artwork(person.photo)?.let { posters.enqueue(it) } }
@@ -177,7 +177,7 @@ class Catalog(private val app: Application) {
     }
     internal fun gallery(f: Film): Gallery {
         val route = requireNotNull(f.mediaRoute)
-        return request("$tmdb/media/$route", headers = headers()).gallery()
+        return request("$catalogBase/media/$route", headers = headers()).gallery()
     }
 }
 

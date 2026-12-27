@@ -10,6 +10,18 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 class MovieDesignTest {
+    @Test fun backgroundCanArriveFirstButNeverReplaceThePoster() {
+        val film = Film(id = "film", poster = "poster", landscape = "backdrop")
+        val colors = mutableMapOf(film.backdropTintKey to Color.Blue)
+        assertEquals(Color.Blue, film.detailTint(colors))
+        colors[film.posterTintKey] = Color.Red
+        colors[film.backdropTintKey] = Color.Green
+        assertEquals(Color.Red, film.detailTint(colors))
+        assertEquals(Color.Green, film.copy(poster = "").detailTint(colors))
+        assertEquals(Color.Green, film.copy(poster = "replacement").detailTint(colors))
+        assertNull(film.copy(poster = "", landscape = "").detailTint(colors))
+    }
+
     @Test fun galleriesValidatePathsAndCapStillsWithoutRequiringVideo() {
         val raw = JSONObject().put("stills", JSONArray(
             listOf("https://invalid.test/x.jpg", "/../x.jpg", "/1.jpg") + (1..15).map { "/$it.jpg" }

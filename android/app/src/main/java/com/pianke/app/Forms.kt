@@ -269,6 +269,7 @@ fun Add(vm: PianKe) {
                 PressTextButton({
                     val code = token.trim()
                     vm.task({ vm.api.register(code) }) {
+                        vm.details.warm(vm.library)
                         dismiss()
                         search()
                     }

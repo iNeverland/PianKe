@@ -63,7 +63,7 @@ class PianKe(val app: Application) : AndroidViewModel(app) {
     // recreate the home tint and flash through the neutral fallback.
     val heroTints = mutableStateMapOf<String, Color>()
     val heroTintRequests = mutableSetOf<String>()
-    // Detail-page poster themes use the same sampled color language as the home hero.
+    // Cache poster and fallback artwork independently.
     val detailTints = mutableStateMapOf<String, Color>()
     private val detailTintRequests = mutableSetOf<String>()
     fun sampleDetailTint(key: String, bitmap: android.graphics.Bitmap) {
@@ -71,33 +71,18 @@ class PianKe(val app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             try {
                 val tone = withContext(Dispatchers.Default) {
-                    runCatching { backdropTint(bitmap) }.getOrNull()
+                    runCatching { posterTint(bitmap) }.getOrNull()
                 } ?: return@launch
-                if (detailTints.size >= 64) detailTints.remove(detailTints.keys.first())
+                if (detailTints.size >= 128) detailTints.remove(detailTints.keys.first())
                 detailTints[key] = tone
             } finally {
                 detailTintRequests.remove(key)
             }
         }
     }
-    internal val galleries = mutableStateMapOf<String, Gallery>()
-    private val loadingGalleries = mutableSetOf<String>()
-    internal fun loadGallery(film: Film) {
-        val route = film.mediaRoute ?: return
-        if (!api.paired || route in galleries || !loadingGalleries.add(route)) return
-        viewModelScope.launch {
-            try {
-                val data = withContext(Dispatchers.IO) { api.gallery(film) }
-                if (galleries.size >= 100) galleries.remove(galleries.keys.first())
-                galleries[route] = data
-            } catch (e: Exception) {
-                if (e is CancellationException) throw e
-                // Keep synced metadata visible and retry on the next visit.
-            } finally {
-                loadingGalleries.remove(route)
-            }
-        }
-    }
+    internal lateinit var details: DetailPreloader
+        private set
+    internal fun loadGallery(film: Film) = details.load(film)
     var watchTab by mutableIntStateOf(0)
     var tab by mutableIntStateOf(0)
     var draft = Film()
@@ -224,6 +209,9 @@ class PianKe(val app: Application) : AndroidViewModel(app) {
     private fun open(data: Library) {
         draft = Film()
         library = data
+        if (::details.isInitialized) details.close()
+        details = DetailPreloader(this, viewModelScope)
+        details.warm(data)
         panel = null
         stack = emptyList()
         searchHistory.clear()
@@ -346,6 +334,7 @@ class PianKe(val app: Application) : AndroidViewModel(app) {
                     session = renewed
                     api.account = renewed
                     library = latest
+                    details.warm(latest, retryMissing = !silent, onlyIfIdle = silent && latest == base)
                     stack = stack.validFor(latest)
                     if (!silent) message("已刷新云端片库")
                 } finally { applyingSync = false }
@@ -377,6 +366,7 @@ class PianKe(val app: Application) : AndroidViewModel(app) {
             next
         }) {
             library = it
+            if (it.films != previous.films || it.photos != previous.photos) details.warm(it)
             if (feedback && previous != it) confirmed.tryEmit(Unit)
             // An asynchronous save must not pop a different screen or close a newly opened dialog.
             if (stack === origin && panel === originPanel) done()

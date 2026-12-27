@@ -41,7 +41,6 @@ internal fun PianKeSheet(
     handleTop: Dp = 10.dp,
     handleBottom: Dp = 4.dp,
     backgroundColor: Color? = null,
-    cornerRadius: Dp = 16.dp,
     blurWindow: Boolean = true,
     content: @Composable ColumnScope.() -> Unit
 ) {
@@ -64,7 +63,7 @@ internal fun PianKeSheet(
         Column(
             Modifier.fillMaxWidth().navigationBarsPadding()
                 .padding(start = 12.dp, end = 12.dp, bottom = bottomGap)
-                .clip(RoundedCornerShape(cornerRadius)).background(backgroundColor ?: dialogPaper)
+                .clip(RoundedCornerShape(30.dp)).background(backgroundColor ?: dialogPaper)
         ) {
             Box(
                 Modifier.fillMaxWidth().padding(top = handleTop, bottom = handleBottom),

@@ -37,7 +37,7 @@ internal fun Film.galleryWith(remote: Gallery?): Gallery {
 @Composable
 internal fun rememberGallery(vm: PianKe, film: Film): Gallery {
     val route = film.mediaRoute
-    val remote = route?.let { vm.galleries[it] }
+    val remote = route?.let { vm.details.gallery(it) }
     LaunchedEffect(route, film.id, vm.session?.id) { vm.loadGallery(film) }
     return remember(film, remote) { film.galleryWith(remote) }
 }

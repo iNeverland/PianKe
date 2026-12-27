@@ -26,7 +26,6 @@ internal val dockClearance = 112.dp
 internal val mainPad = PaddingValues(start = pageMargin,end = pageMargin,bottom = dockClearance)
 internal val small = RoundedCornerShape(6.dp)
 internal val round = RoundedCornerShape(12.dp)
-internal val sheetShape = RoundedCornerShape(topStart = 16.dp,topEnd = 16.dp)
 internal val modalShade = Color.Black.copy(alpha = .40f)
 internal fun selectedTabBackground(dark: Boolean) =
     Color(0xFFEDEDED).copy(alpha = if (dark) .10f else .60f)

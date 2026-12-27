@@ -1,4 +1,7 @@
-# Run with PowerShell 7. No network upload unless -Publish is explicitly set.
+# PowerShell 7. -Build alone never commits or pushes.
+# -Publish requires Git on main and gh with Actions read access. It snapshots
+# android/ locally, then pushes only after the live feed matches the signed APK.
+# Retry -Publish with the same artifacts to resume an interrupted sync.
 [CmdletBinding()]
 param(
     [switch]$Build,
@@ -56,6 +59,8 @@ $manifest = [ordered]@{
 Write-Output "Prepared $feed"
 if (!$Publish) { return }
 if ($Server -notmatch '^[a-z_][a-z0-9_-]*@[a-zA-Z0-9.-]+$' -or $Port -lt 1 -or $Port -gt 65535) { throw 'Use -Server user@host and a valid SSH port' }
+. (Join-Path $PSScriptRoot 'release-git.ps1')
+$releaseCommit = New-AndroidReleaseCommit -Version $version -Code $code
 $sshOptions = @('-o','BatchMode=yes','-o','StrictHostKeyChecking=yes','-o','ConnectTimeout=15')
 $remote = '/var/www/pianke/updates/android'
 $stage = ".upload-$([guid]::NewGuid().ToString('N'))"
@@ -95,3 +100,8 @@ if ($LASTEXITCODE) { throw 'Release validation failed' }
 $live = Invoke-RestMethod -Uri "$base/latest.json?t=$([guid]::NewGuid())" -TimeoutSec 30
 if ($live.sha256 -ne $hash -or $live.versionCode -ne $code) { throw 'Published feed not yet visible' }
 Write-Output "Published $($live.url)"
+try {
+    Send-AndroidReleaseCommit -Commit $releaseCommit
+} catch {
+    throw "Android $version is live. GitHub sync or verification failed for $releaseCommit. Retry -Publish with the same APK. $_"
+}

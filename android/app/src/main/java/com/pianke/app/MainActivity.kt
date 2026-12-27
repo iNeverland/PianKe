@@ -302,7 +302,7 @@ fun MainTabs(vm: PianKe, dark: Boolean) {
     Layered({
         val tab = vm.tab
         Box(Modifier.fillMaxSize()) {
-            RetainedPage(tab == 0, moving = false) { HomeDesign(vm) }
+            RetainedPage(tab == 0, moving = false) { Home(vm) }
             if (tab != 0) state.SaveableStateProvider(tab) {
                 when (tab) { 1 -> Watching(vm); 2 -> Diary(vm); else -> Me(vm) }
             }
@@ -378,7 +378,8 @@ private fun BoxScope.HomeTabDock(vm: PianKe, tabs: List<String>, icons: List<UiI
 @Composable
 fun Label(s: String, size: Int = 14, color: Color = ink, bold: Boolean = false,
           modifier: Modifier = Modifier, lines: Int = 1) {
-    Text(s,modifier,color = color,style = MaterialTheme.typography.forSize(size),
+    val style = MaterialTheme.typography.forSize(size)
+    Text(s,modifier.centerLabel(s, style.fontSize),color = color,style = style,
         fontWeight = if (bold) FontWeight.Medium else FontWeight.Normal,
         maxLines = lines,overflow = TextOverflow.Ellipsis)
 }

@@ -1141,7 +1141,7 @@ internal fun AuthAvatarSheet(
     }
     PianKeSheet(onDismissRequest = onDismiss, sheetState = state,
         handleWidth = 36.dp, handleTop = 12.dp, handleBottom = 0.dp, backgroundColor = AuthSheetSurface,
-        cornerRadius = 28.dp, blurWindow = false) {
+        blurWindow = false) {
         Box(Modifier.fillMaxWidth().height(418.dp)) {
             Row(
                 Modifier.fillMaxWidth().padding(start = 24.dp, end = 24.dp).height(68.dp),

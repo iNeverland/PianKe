@@ -7,6 +7,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
@@ -421,7 +422,7 @@ private fun HomeRecentSection(
                     ),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text("查看全部", color = HomeMuted, fontSize = 12.sp, lineHeight = 18.sp, fontFamily = FontFamily.SansSerif)
+                Text("查看全部", Modifier.centerLabel("查看全部", 12.sp), color = HomeMuted, fontSize = 12.sp, lineHeight = 18.sp, fontFamily = FontFamily.SansSerif)
                 Spacer(Modifier.width(4.dp))
                 Icon(UiIcon.ChevronRight, null, Modifier.size(16.dp), HomeMuted)
             }
@@ -606,7 +607,7 @@ private fun HomeNoResults(reset: () -> Unit) {
 @Composable
 private fun HomeEmptyLibrary(add: () -> Unit) {
     Column(
-        Modifier.fillMaxSize().padding(start = 30.dp, end = 30.dp, top = 118.dp),
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(start = 30.dp, end = 30.dp, top = 118.dp),
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         Box(
@@ -625,7 +626,7 @@ private fun HomeEmptyLibrary(add: () -> Unit) {
         ) {
             Icon(UiIcon.Plus, null, Modifier.size(22.dp), Color.White)
             Spacer(Modifier.width(8.dp))
-            Text("添加第一部影视", color = Color.White, fontSize = 16.sp, lineHeight = 24.sp, fontWeight = FontWeight.Medium, fontFamily = FontFamily.SansSerif)
+            Text("添加第一部影视", Modifier.centerLabel("添加第一部影视", 16.sp), color = Color.White, fontSize = 16.sp, lineHeight = 24.sp, fontWeight = FontWeight.Medium, fontFamily = FontFamily.SansSerif)
         }
     }
 }

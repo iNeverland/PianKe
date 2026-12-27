@@ -21,7 +21,7 @@ import androidx.compose.ui.unit.dp
 
 @Composable
 private fun detailPagePalette(vm: PianKe, f: Film): MoviePalette {
-    val tint = vm.detailTints[f.id + "|" + f.poster.ifBlank { f.backdrop }] ?: neutralBackdropTint
+    val tint = f.detailTint(vm.detailTints) ?: neutralBackdropTint
     return remember(tint) { moviePalette(tint) }
 }
 
@@ -57,29 +57,40 @@ fun CastPage(vm: PianKe, f: Film) {
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     item { EText("全部 ${cast.size} 人", 12, 18, MovieTextMuted, maxLines = 1) }
-                    items(cast, contentType = { "credit" }) { credit ->
+                    items(cast.chunked(2), contentType = { "cast-row" }) { pair ->
                         Row(
-                            Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(p.surface)
-                                .border(1.dp, p.borderSoft, RoundedCornerShape(16.dp)).padding(12.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(14.dp)
+                            Modifier.fillMaxWidth().height(IntrinsicSize.Min),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
-                            Box(
-                                Modifier.size(48.dp).clip(RoundedCornerShape(14.dp))
-                                    .background(Brush.verticalGradient(listOf(p.surface2, p.backdrop4))),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                EText(castInitials(credit.name), 18, 24, MovieGold, FontWeight.Bold, maxLines = 1)
-                                if (credit.photo.isNotBlank()) Art(credit.photo, Modifier.matchParentSize(), size = ArtSize.Backdrop)
+                            pair.forEach { credit ->
+                                CastCard(credit, p, Modifier.weight(1f).fillMaxHeight())
                             }
-                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                EText(credit.name, 16, 24, MovieTextPrimary, FontWeight.Medium, maxLines = 2)
-                                EText(credit.role, 12, 18, MovieTextMuted, maxLines = 1)
-                            }
+                            if (pair.size == 1) Spacer(Modifier.weight(1f))
                         }
                     }
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun CastCard(credit: CastCredit, p: MoviePalette, modifier: Modifier) {
+    val shape = RoundedCornerShape(16.dp)
+    Column(modifier.clip(shape).background(p.surface).border(1.dp, p.borderSoft, shape)) {
+        Box(
+            Modifier.fillMaxWidth().aspectRatio(4f / 5f)
+                .background(Brush.verticalGradient(listOf(p.surface2, p.backdrop4))),
+            contentAlignment = Alignment.Center
+        ) {
+            EText(castInitials(credit.name), 32, 42, MovieGold, FontWeight.Bold, maxLines = 1)
+            if (credit.photo.isNotBlank()) {
+                Art(credit.photo, Modifier.matchParentSize(), size = ArtSize.Backdrop)
+            }
+        }
+        Column(Modifier.padding(horizontal = 12.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            EText(credit.name, 16, 24, MovieTextPrimary, FontWeight.Medium, maxLines = 2)
+            EText(credit.role, 12, 18, MovieTextSecondary, maxLines = 2)
         }
     }
 }
