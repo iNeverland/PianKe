@@ -13,7 +13,7 @@
 | 服务器 | Ubuntu 24.04（新加坡，1 vCPU / 2 GB / 25 GB） |
 | 主机与端口 | `root@<主机>:<SSH 端口>`（仅密钥登录，密码登录已关闭） |
 | 代理域名 | `https://tmdb.astara.space` |
-| 服务端代码 | `/opt/pianke/server/index.mjs`（零依赖 Node） |
+| 服务端代码 | `/opt/pianke/server/index.mjs`（Node 22.13+，使用 sharp 生成预览） |
 | 上游监听 | `127.0.0.1:8787`（**不对公网暴露**） |
 | 进程管理 | systemd `pianke-tmdb.service` |
 | 反向代理 | **Caddy**（`/etc/caddy/Caddyfile`），非 Nginx |
@@ -83,16 +83,25 @@ curl -s https://tmdb.astara.space/healthz
 
 ```powershell
 # 在开发机上
-scp -P <SSH 端口> server\index.mjs server\cache.mjs server\devices.mjs root@<主机>:/opt/pianke/server/
-ssh -p <SSH 端口> root@<主机> "systemctl restart pianke-tmdb && sleep 1 && curl -s http://127.0.0.1:8787/api/healthz"
+scp -P <SSH 端口> server\*.mjs server\package*.json root@<主机>:/opt/pianke/server/
+ssh -p <SSH 端口> root@<主机> "cd /opt/pianke/server && npm ci --omit=dev --ignore-scripts && systemctl restart pianke-tmdb && sleep 1 && curl -s http://127.0.0.1:8787/api/healthz"
 ```
+
+## 片库图片归档
+
+在 PocketBase 同机部署时，将 `server/deploy/pianke-media.service` 和 `pianke-media.timer` 安装到 `/etc/systemd/system/`，运行 `systemctl daemon-reload` 和 `systemctl enable --now pianke-media.timer`。两个服务应能访问同一个 StateDirectory。归档程序使用 Node 内置 SQLite 模块只读扫描片库，要求已应用 `1798260000_movie_tmdb_media.js`。默认数据目录为 `/var/lib/pocketbase/pb_data`。
+
+任务每次结束约两分钟后再检查一次。新关联的 TMDB 影片自动入队，完整元数据七天更新一次，空结果六小时重查。使用 `journalctl -u pianke-media.service -n 20` 核对下载失败、缺图和未关联的记录。失败任务可通过 `systemctl start pianke-media.service` 重试。不要同时运行多个写入进程。
+
+迁移和备份时包含 `/var/lib/pianke-tmdb/film-media-v1` 的索引与图片对象，目录保持私有。演员头像使用 w185，剧照保存原图。内容按 SHA-256 共享，已有 PocketBase 同内容照片尽可能使用硬链接。保留旧图片以兼容离线客户端，不自动删除。统计磁盘占用时应将片库和图片归档放在同一次 `du` 中，避免重复计算硬链接。
 
 ## 客户端侧契约
 
-客户端只通过三个接口访问，路径与响应结构是两端共同的契约，改服务端时不要破坏：
+以下接口的路径与响应结构需要保持兼容。
 
 | 接口 | 说明 |
 | --- | --- |
+| `GET /api/media/{movie或tv}/{id}?videos=0` | 按编号和可选季数优先读持久化的演职员与最多十张剧照，未归档时回源 |
 | `GET /api/search?q=` | 返回 `{ results: [...] }` |
 | `GET /api/details/:mediaType/:id` | `mediaType` 为 `movie` 或 `tv`，返回 `{ result: {...} }` |
 | `GET /api/poster?path=&width=` | `width` 限 `w154/w342/w500/original`，直接返回 `image/*` |
@@ -201,7 +210,8 @@ sed -i '/^APP_TOKEN_PREVIOUS=/d' /opt/pianke/server/.env
 
 ```bash
 # 1) 部署新服务端代码：此时两套凭据并存，旧客户端毫无感知
-scp -P 22022 server/index.mjs server/devices.mjs server/device-admin.mjs root@<主机>:/opt/pianke/server/
+scp -P 22022 server/*.mjs server/package*.json root@<主机>:/opt/pianke/server/
+ssh -p 22022 root@<主机> "cd /opt/pianke/server && npm ci --omit=dev --ignore-scripts"
 scp -P 22022 server/deploy/pianke-tmdb.service root@<主机>:/opt/pianke/server/deploy/
 ssh -p 22022 root@<主机> "install -m644 /opt/pianke/server/deploy/pianke-tmdb.service /etc/systemd/system/ \
   && systemctl daemon-reload && systemctl restart pianke-tmdb"

@@ -6,7 +6,8 @@ import { fileURLToPath } from 'node:url';
 import { createDeviceStore } from './devices.mjs';
 import { createLruCache } from './cache.mjs';
 
-const TMDB_API = 'https://api.themoviedb.org/3';
+import { mediaPath, normalizeCredits, normalizeMedia, proxyToTmdb } from './media.mjs';
+import { mediaArchive } from './media-archive.mjs';
 const TMDB_IMG = 'https://image.tmdb.org/t/p';
 const CHINESE_REGION_NAMES = new Intl.DisplayNames(['zh-CN'], { type: 'region' });
 
@@ -99,6 +100,7 @@ const DEVICE_ENROLLMENT = process.env.DEVICE_ENROLLMENT !== 'false';
 const LEGACY_TOKEN_DATA_ACCESS = process.env.LEGACY_TOKEN_DATA_ACCESS !== 'false';
 const DEVICE_STATE_DIR = process.env.STATE_DIRECTORY
   || path.join(path.dirname(fileURLToPath(import.meta.url)), 'data');
+const archive = mediaArchive(DEVICE_STATE_DIR);
 const devices = createDeviceStore({
   stateDir: DEVICE_STATE_DIR,
   maxDevices: Number(process.env.MAX_DEVICES || 200),
@@ -219,33 +221,6 @@ function sendJson(res, status, payload) {
   res.end(text);
 }
 
-async function proxyToTmdb(pathname, query) {
-  const url = new URL(`${TMDB_API}${pathname}`);
-  for (const [key, value] of Object.entries(query || {})) {
-    if (value !== undefined && value !== null && value !== '') {
-      url.searchParams.set(key, value);
-    }
-  }
-  url.searchParams.set('language', 'zh-CN');
-
-  const isV3ApiKey = /^[a-f0-9]{32}$/i.test(TMDB_TOKEN);
-  if (isV3ApiKey) url.searchParams.set('api_key', TMDB_TOKEN);
-
-  const res = await fetch(url, {
-    headers: {
-      ...(isV3ApiKey ? {} : { Authorization: `Bearer ${TMDB_TOKEN}` }),
-      accept: 'application/json',
-    },
-    signal: AbortSignal.timeout(8000),
-  });
-
-  const data = await res.json().catch(() => ({}));
-  if (!res.ok) {
-    throw new Error(`TMDB ${res.status}: ${data.status_message || '请求失败'}`);
-  }
-  return data;
-}
-
 /** 标准化搜索结果，便于前端直接使用 */
 function normalizeSearch(results) {
   return (results || [])
@@ -260,48 +235,6 @@ function normalizeSearch(results) {
       rating: item.vote_average ? Math.round(item.vote_average * 10) / 10 : 0,
       posterPath: item.poster_path || null,
     }));
-}
-
-const mediaPath = (value) => typeof value === 'string' && /^\/[A-Za-z0-9_-]+\.(jpg|png|webp)$/i.test(value) ? value : '';
-
-function normalizeCredits(item) {
-  const crew = item.credits?.crew || [];
-  const people = [
-    ...(item.created_by || []).map(p => [p, '主创']),
-    ...crew.filter(p => p.job === 'Director').map(p => [p, '导演']),
-    ...(item.credits?.cast || []).map(p => [p, p.character || '主演']),
-  ];
-  const seen = new Set();
-  const credits = [];
-  for (const [person, role] of people) {
-    const id = person.id || person.name;
-    if (!person.name || seen.has(id)) continue;
-    seen.add(id);
-    credits.push({ name: person.name, role, profile: mediaPath(person.profile_path) });
-    if (credits.length === 24) break;
-  }
-  return credits;
-}
-
-function normalizeMedia(item, season, withVideos) {
-  // A season's episode stills belong to that season. Never mix in another season's art.
-  const images = season === null
-    ? (item.images?.backdrops || []).filter(p => p.width > p.height)
-        .sort((a, b) => Number(!!a.iso_639_1) - Number(!!b.iso_639_1))
-        .map(p => p.file_path)
-    : (item.episodes || []).map(e => e.still_path);
-  const stills = [...new Set(images.map(mediaPath).filter(Boolean))].slice(0, 10);
-  if (!withVideos) return { credits: normalizeCredits(item), stills };
-  const languageRank = v => v.iso_639_1 === 'zh' ? 0 : v.iso_639_1 === 'en' ? 1 : 2;
-  const videos = (item.videos?.results || [])
-    .filter(v => v.type === 'Trailer' && v.official === true && v.site === 'YouTube' &&
-      typeof v.key === 'string' && /^[a-zA-Z0-9_-]{11}$/.test(v.key))
-    .sort((a, b) => languageRank(a) - languageRank(b) ||
-      (b.published_at || '').localeCompare(a.published_at || ''))
-    .slice(0, 1)
-    .map(v => ({ key: v.key, site: v.site, type: v.type, name: v.name, official: true,
-      language: v.iso_639_1, size: v.size, publishedAt: v.published_at }));
-  return { credits: normalizeCredits(item), videos, stills };
 }
 
 function normalizeDetails(item, mediaType) {
@@ -438,6 +371,10 @@ const server = http.createServer(async (req, res) => {
       const route = `/${match[1]}/${match[2]}` + (season === null ? '' : '/season/' + season);
       // Stills-only clients never fetch video metadata, even on a shared cache hit.
       const withVideos = url.searchParams.get('videos') !== '0';
+      if (!withVideos) {
+        const saved = await archive.gallery(route);
+        if (saved) return sendJson(res, 200, saved);
+      }
       const cacheKey = (withVideos ? 'media:' : 'stills:') + route;
       const cached = cache.get(cacheKey);
       if (cached) return sendJson(res, 200, cached);
@@ -495,6 +432,11 @@ const server = http.createServer(async (req, res) => {
       const cached = cache.get(cacheKey);
       if (cached && cached.buffer) {
         return sendImage(res, cached.buffer, cached.type);
+      }
+      const saved = await archive.image(imgPath, width);
+      if (saved) {
+        cache.set(cacheKey, saved);
+        return sendImage(res, saved.buffer, saved.type);
       }
       // 回源超时留出余量：服务器到 image.tmdb.org 偶发慢速，
       // 15 秒会在高峰期把本可成功的海报判成失败；客户端侧的超时更长（见 electron/modules/tmdb/service.ts）。

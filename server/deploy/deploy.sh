@@ -126,10 +126,12 @@ command -v nginx >/dev/null 2>&1 || apt-get install -y -qq nginx >/dev/null
 log "同步代码到 $APP_DIR"
 mkdir -p "$APP_DIR/deploy"
 if [[ "$SRC_DIR" != "$APP_DIR" ]]; then
-  cp -a "$SRC_DIR/index.mjs" "$APP_DIR/index.mjs"
+  cp -a "$SRC_DIR/"*.mjs "$APP_DIR/"
+  cp -a "$SRC_DIR/package-lock.json" "$APP_DIR/package-lock.json"
   cp -a "$SRC_DIR/package.json" "$APP_DIR/package.json" 2>/dev/null || true
   cp -a "$SRC_DIR/deploy/." "$APP_DIR/deploy/"
 fi
+(cd "$APP_DIR" && npm ci --omit=dev --ignore-scripts --no-audit --no-fund)
 
 # ── 4. 写 .env ─────────────────────────────────────────────────────────────
 log "写入 $APP_DIR/.env"

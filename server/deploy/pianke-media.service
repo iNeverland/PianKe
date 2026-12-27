@@ -1,0 +1,23 @@
+[Unit]
+Description=Archive cast portraits and stills for the PianKe library
+After=network-online.target pocketbase.service
+Wants=network-online.target
+ConditionPathExists=/var/lib/pocketbase/pb_data/data.db
+
+[Service]
+Type=oneshot
+WorkingDirectory=/opt/pianke/server
+EnvironmentFile=/opt/pianke/server/.env
+ExecStart=/usr/bin/node archive-library.mjs
+StateDirectory=pianke-tmdb
+StateDirectoryMode=0700
+UMask=0077
+TimeoutStartSec=1h
+Nice=10
+NoNewPrivileges=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectSystem=strict
+ProtectHome=true
+ReadOnlyPaths=/var/lib/pocketbase/pb_data
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX

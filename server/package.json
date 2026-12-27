@@ -6,5 +6,8 @@
   "scripts": {
     "start": "node index.mjs",
     "dev": "node --watch index.mjs"
+  },
+  "dependencies": {
+    "sharp": "0.34.5"
   }
 }
