@@ -28,6 +28,10 @@ data class Film(
     val tmdbId: Int = 0, val tmdbType: String = "", val updated: String = "", val added: String = "",
     val media: FilmMedia? = null
 ) {
+    fun changeStatus(next: String): Film =
+        if (status == "已看完" && next != status) copy(status = next, ep = 0, segments = segments.map { it.copy(label = "") })
+        else copy(status = next)
+
     val backdrop get() = custom.ifBlank { landscape }.ifBlank { fallback }.ifBlank { poster }
     val fraction get() = if (total > 0) (ep.toFloat()/total).coerceIn(0f,1f) else 0f
     val unit get() = if (type == "综艺") "段" else "集"
@@ -58,6 +62,10 @@ data class Library(
             for (film in films) if (film.tmdbId > 0) putIfAbsent(film.tmdbType to film.tmdbId, film)
         }
     }
+    // A cache written by an older client may already have overlapping pages.
+    internal fun uniqueRows() = Library(films.distinctBy { it.id }, logs.distinctBy { it.manual to it.id },
+        photos.distinctBy { it.id })
+
     fun film(id: String) = filmsById[id]
     fun imported(type: String, id: Int) = filmsByTmdb[type to id]
     fun remove(f: Film) = Library(films - f, logs.filterNot { it.movie == f.id }, photos.filterNot { it.movie == f.id })
@@ -66,6 +74,15 @@ data class Library(
     fun remove(p: Photo) = copy(photos = photos - p, films = films.map {
         if (it.fallback == p.image) it.copy(fallback = "") else it
     })
+
+    private fun addedSegments(old: Film?, film: Film): String {
+        val remaining = old?.segments.orEmpty().groupingBy { it }.eachCount().toMutableMap()
+        return film.segments.filter { segment ->
+            val count = remaining.getOrDefault(segment, 0)
+            if (count > 0) remaining[segment] = count - 1
+            segment.label.isNotBlank() && count == 0
+        }.joinToString(" · ") { "${it.period} ${it.label}".trim() }
+    }
 
     fun save(film: Film, day: String = today(), time: String = timeNow()): Library {
         val old = film(film.id)
@@ -76,7 +93,7 @@ data class Library(
         val review = when {
             done -> FINISHED
             advanced && f.type == "综艺" && f.segments.isNotEmpty() ->
-                f.segments.filter { it.label.isNotBlank() }.drop(old?.ep ?: 0).joinToString(" · ") { "${it.period} ${it.label}".trim() }
+                addedSegments(old, f)
             advanced -> "看到第${f.ep}集 · 进度 ${(f.fraction * 100).roundToInt()}%"
             f.status == "在看" && old?.status != f.status -> "状态变更为「在看」"
             else -> return next

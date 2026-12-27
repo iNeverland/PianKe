@@ -66,7 +66,7 @@ fun AddPhoto(vm: PianKe, id: String) {
     var image by rememberSaveable { mutableStateOf("") }
     var selecting by rememberSaveable { mutableStateOf(false) }
     val f = vm.library.film(movie)
-    val pick = photoPicker(vm) { image = it }
+    val pick = photoPicker(vm, SHOT_LIMIT) { image = it }
     val time = remember(movie) { ShotTime(f?.ep ?: 0, "00:00:00") }
     if (selecting) {
         AssociationPicker(vm, movie, { movie = it; selecting = false }, { selecting = false })
@@ -84,7 +84,7 @@ fun AddPhoto(vm: PianKe, id: String) {
                         .clickable(enabled = saveEnabled, role = Role.Button, onClickLabel = "保存") {
                             if (f != null && time.valid(f)) {
                                 vm.commit(vm.library.photo(time.applyTo(Photo(movie = movie, image = image))), feedback = true) { vm.back() }
-                            } else vm.message("请检查集数和时间戳")
+                            } else vm.message(f?.let(time::errorFor) ?: "请选择影视")
                         },
                     contentAlignment = Alignment.Center
                 ) {

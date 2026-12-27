@@ -83,8 +83,8 @@ private val LocalPageCoordinates = compositionLocalOf<PageCoordinates?> { null }
 @Composable
 fun App(vm: PianKe) {
     val updates = (vm.app as PianKeApp).updates
-    val showUpdate = updates.visible && vm.ready && vm.panel == null && !vm.dateOpen &&
-        (updates.release?.required == true || vm.current.name in listOf("main","关于片刻","设置"))
+    val showUpdate = updates.visible && (updates.release?.required == true ||
+        (vm.ready && vm.signedIn && vm.panel == null && !vm.dateOpen && vm.current.name in listOf("main","关于片刻","设置")))
     val dark = when (vm.theme) { 1 -> false; 2 -> true; else -> isSystemInDarkTheme() }
     val colors = if (dark) DarkCinemaColors else LightCinemaColors
     val view = LocalView.current
@@ -164,13 +164,13 @@ fun App(vm: PianKe) {
                             }
                         }
                         vm.panel?.let { key(it) { Panels(vm, it) } }
-                        if (showUpdate) UpdateDialog(updates)
                     }
                 }
+                if (showUpdate) UpdateDialog(updates)
                 if (!vm.ready && vm.startupError) Column(Modifier.fillMaxSize(),
                     horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
                     Label("无法打开片库，原文件已保留",15,muted)
-                    Action("重新读取") { vm.switch(vm.mode) }
+                    Action("重新读取") { vm.startup() }
                     if (Edition.hasExamples) Edition.LibraryButton(vm)
                 }
                 if (vm.showTaskProgress) {

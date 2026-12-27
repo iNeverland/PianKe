@@ -21,6 +21,9 @@ routerAdd('POST', '/api/pianke/movies/{id}/finish', (e) => {
     const [movie] = app.findRecordsByFilter('movies', 'id = {:movieId} && owner = {:owner}', '', 1, 0, { movieId, owner });
     if (!movie) throw new NotFoundError('找不到影视');
 
+    if (typeof body.expected === 'string' && movie.getString('updated') !== body.expected) {
+      throw new ApiError(409, '其他设备已修改这部影视，请先刷新云端片库');
+    }
     let diary = null;
     if (movie.getString('status') !== '已看完') {
       movie.set('status', '已看完');

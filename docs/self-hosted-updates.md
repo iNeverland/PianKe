@@ -84,6 +84,8 @@ ssh-keyscan -H updates.example.com
 
 本次升级请先备份 PocketBase 数据，同步 `server/pocketbase/pb_migrations` 和完整的 `server/pocketbase/pb_hooks`（含 `lib` 子目录），重启服务并确认迁移成功。新版客户端通过 `POST /api/pianke/movies/{id}/finish` 一次保存观看状态和记录。安装包工作流不会部署这些服务端文件。
 
+安卓 v0.1.9 之后的片库保存改用 `POST /api/pianke/movies/{id}/save`。发布新版 APK 前，先同步 `pb_hooks/save_movie.pb.js` 和 `pb_hooks/finish_watching.pb.js`，并用 `node scripts/check-pocketbase.mjs <PocketBase 可执行文件路径>` 在临时空库验证。新接口把版本检查、影片和自动日记放入同一事务，兼容 JSON 与带图片的表单。旧版客户端继续使用原接口。缺失新接口会导致新版无法保存影片，客户端不会回退到分步写入。
+
 将 `package.json` 的版本号升级后，提交并推送新的版本标签：
 
 ```bash

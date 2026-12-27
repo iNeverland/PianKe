@@ -87,7 +87,8 @@ fun Panels(vm: PianKe, p: Panel) {
                     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         Action("取消",Modifier.weight(1f),false) { hide() }
                         Action("保存",Modifier.weight(1f),enabled = !vm.busy) {
-                            if (!time.valid(f)) vm.message("请检查集数和时间戳")
+                            val error = time.errorFor(f)
+                            if (error != null) vm.message(error)
                             else vm.commit(db.photo(time.applyTo(photo)),feedback = true) { hide() }
                         }
                     }

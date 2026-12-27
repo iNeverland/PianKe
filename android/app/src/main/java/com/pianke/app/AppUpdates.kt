@@ -90,9 +90,9 @@ private fun Release.verifyApk(app: Application, apk: File) {
 // The activity and the scheduled job share one transfer. All UI state changes
 // run on Main; network, hashing, and package parsing run on IO.
 internal class AppUpdates(private val app: Application) {
-    private val prefs = app.getSharedPreferences("app-updates",0)
+    private val prefs by lazy { app.getSharedPreferences("app-updates",0) }
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
-    private val folder = File(app.cacheDir,"updates")
+    private val folder by lazy { File(app.cacheDir,"updates") }
     private val networks = app.getSystemService(ConnectivityManager::class.java)
     private val http = client.newBuilder().callTimeout(10,TimeUnit.MINUTES).build()
     private var transfer: Job? = null
@@ -100,10 +100,9 @@ internal class AppUpdates(private val app: Application) {
     private var automatic = false
     private var pendingManual = false
     private val installed = BuildConfig.VERSION_CODE
-    var wifi by mutableStateOf(prefs.getBoolean("wifi",false))
+    var wifi by mutableStateOf(false)
         private set
-    var release by mutableStateOf(runCatching { Release.parse(prefs.getString("feed","")!!) }
-        .getOrNull()?.takeIf { it.code > installed })
+    var release by mutableStateOf<Release?>(null)
         private set
     var visible by mutableStateOf(false)
         private set
@@ -124,8 +123,15 @@ internal class AppUpdates(private val app: Application) {
     // Some package parsers require the APK suffix even before verification.
     private fun Release.part() = File(folder,"$sha256.part.apk")
 
-    init {
-        if (!BuildConfig.DEBUG) {
+    private val initialized = scope.launch {
+        val (auto, cached) = withContext(Dispatchers.IO) {
+            val auto = prefs.getBoolean("wifi", false)
+            val cached = runCatching { Release.parse(prefs.getString("feed", "")!!) }.getOrNull()
+            auto to cached?.takeIf { it.code > installed }
+        }
+        wifi = auto
+        release = cached
+        if (!BuildConfig.DEBUG) launch(Dispatchers.IO) {
             val scheduler = app.getSystemService(JobScheduler::class.java)
             if (scheduler.getPendingJob(UPDATE_JOB) == null) {
                 scheduler.schedule(JobInfo.Builder(UPDATE_JOB,ComponentName(app,UpdateJob::class.java))
@@ -146,6 +152,7 @@ internal class AppUpdates(private val app: Application) {
     }
 
     suspend fun check(manual: Boolean) {
+        initialized.join()
         if (checking) { pendingManual = pendingManual || manual; return }
         if (downloading) return
         val age = System.currentTimeMillis() - prefs.getLong("checked",0)
@@ -194,6 +201,10 @@ internal class AppUpdates(private val app: Application) {
     }
 
     fun setWifiOnly(value: Boolean) {
+        if (!initialized.isCompleted) {
+            scope.launch { initialized.join(); setWifiOnly(value) }
+            return
+        }
         wifi = value
         prefs.edit { putBoolean("wifi",value) }
         if (!value && automatic) cancelTransfer()

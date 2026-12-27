@@ -32,25 +32,22 @@ data class Panel(val name: String, val id: String = "", val item: String = "")
 data class DebugAccount(val name: String, val email: String)
 
 class PianKe(val app: Application) : AndroidViewModel(app) {
-    private val prefs = app.getSharedPreferences("settings", 0)
+    private val prefs by lazy { app.getSharedPreferences("settings", 0) }
     private val gson = Gson()
     private val disk = Dispatchers.IO
-    var mode by mutableStateOf(if (Edition.hasExamples) prefs.getString("mode", "local") ?: "local" else "local")
+    var mode by mutableStateOf("local")
         private set
-    var theme by mutableIntStateOf(prefs.getInt("theme", 0))
-    var rounded by mutableStateOf(prefs.getBoolean("rounded", true))
-    var homeSort by mutableIntStateOf(prefs.getInt("homeSort", 0))
+    var theme by mutableIntStateOf(0)
+    var rounded by mutableStateOf(true)
+    var homeSort by mutableIntStateOf(0)
         private set
-    var nickname by mutableStateOf(prefs.getString("name", "片刻影迷")!!)
-    var avatar by mutableStateOf(prefs.getString("avatar", "avatar")!!)
-    private var pendingAvatarEmail by mutableStateOf(prefs.getString("pendingAvatarEmail", "")!!)
-    private var pendingAvatarSource by mutableStateOf(prefs.getString("pendingAvatarSource", "")!!)
+    var nickname by mutableStateOf("片刻影迷")
+    var avatar by mutableStateOf("avatar")
+    private var pendingAvatarEmail = ""
+    private var pendingAvatarSource = ""
     var session by mutableStateOf<Cloud?>(null)
-    var debugUser by mutableStateOf<DebugAccount?>(
-        if (Edition.mockAuth) prefs.getString("debugEmail", "").orEmpty().takeIf { it.isNotBlank() }?.let { email ->
-            DebugAccount(prefs.getString("debugName", "调试用户").orEmpty().ifBlank { "调试用户" }, email)
-        } else null
-    )
+        private set
+    var debugUser by mutableStateOf<DebugAccount?>(null)
         private set
     val signedIn get() = session != null || debugUser != null
     val email get() = session?.email ?: debugUser?.email.orEmpty()
@@ -98,22 +95,46 @@ class PianKe(val app: Application) : AndroidViewModel(app) {
     val name get() = session?.name ?: debugUser?.name ?: if (Edition.hasExamples && sample) "示例片库" else nickname
     private val confirmed = kotlinx.coroutines.flow.MutableSharedFlow<Unit>(extraBufferCapacity = 1)
     val confirmations: kotlinx.coroutines.flow.SharedFlow<Unit> = confirmed
-    val api = Catalog(app)
+    private val images by lazy { ImageFiles(app.filesDir) }
+    val api by lazy { Catalog(app, images) }
     val cloudImages by lazy { cloudImageLoader(app) }
-    private val vault = SessionStore(app)
+    private val vault by lazy { SessionStore(app) }
     private var backgroundAt = 0L
     private var refreshJob: Job? = null
 
-    init {
+    init { startup() }
+
+    fun startup() {
+        startupError = false
         task({
+            val settings = prefs.all
+            api.catalogBase // Also wait for the device preferences on the IO dispatcher.
             val account = vault.read()
-            val key = account?.let { "cloud-" + it.id } ?: mode
-            Triple(account,key,read(key))
-        }) { (account,key,cached) ->
+            val local = if (Edition.hasExamples && settings["mode"] == "sample") "sample" else "local"
+            val key = account?.let { "cloud-" + it.id } ?: local
+            val data = if (account == null && !Edition.hasExamples) Library() else read(key)
+            Triple(settings, account, key to data)
+        }) { (settings,account,cache) ->
+            val (key, cached) = cache
+            theme = settings["theme"] as? Int ?: 0
+            rounded = settings["rounded"] as? Boolean ?: true
+            homeSort = (settings["homeSort"] as? Int ?: 0).coerceIn(0, 4)
+            nickname = settings["name"] as? String ?: "片刻影迷"
+            avatar = settings["avatar"] as? String ?: "avatar"
+            pendingAvatarEmail = settings["pendingAvatarEmail"] as? String ?: ""
+            pendingAvatarSource = settings["pendingAvatarSource"] as? String ?: ""
+            if (Edition.mockAuth) {
+                val email = settings["debugEmail"] as? String
+                if (!email.isNullOrBlank()) debugUser = DebugAccount(
+                    (settings["debugName"] as? String).orEmpty().ifBlank { "调试用户" }, email)
+            }
             session = account
             api.account = account
             mode = key
             open(cached)
+            val profile = avatar
+            val pending = pendingAvatarSource
+            viewModelScope.launch(disk) { runCatching { images.recover(profile, pending) } }
             if (account != null) refresh(silent = true)
         }
     }
@@ -146,6 +167,17 @@ class PianKe(val app: Application) : AndroidViewModel(app) {
         if (panel != null) panel = null
         else if (stack.isNotEmpty()) stack = stack.dropLast(1)
         else tab = 0
+        collectDrafts()
+    }
+
+    private fun collectDrafts() {
+        if (!ready || busy || !signedIn || stack.any { it.name in listOf("编辑", "个人中心", "添加剧照", "登录") }) return
+        val snapshot = images.snapshot()
+        if (snapshot.isEmpty()) return
+        val db = library
+        val profile = avatar
+        val pending = pendingAvatarSource
+        viewModelScope.launch(disk) { images.collect(snapshot, db, profile, pending) }
     }
     fun message(text: String) { Toast.makeText(app, text, Toast.LENGTH_SHORT).show() }
     fun <T> task(work: suspend () -> T, failed: (Exception) -> Unit = {}, done: (T) -> Unit = {}) {
@@ -162,7 +194,7 @@ class PianKe(val app: Application) : AndroidViewModel(app) {
                 if (!ready) startupError = true
                 message(if (e is UserError) e.message!! else "操作失败，请检查网络或存储空间后重试")
                 failed(e)
-            }
+            } finally { collectDrafts() }
         }
     }
     private fun file(key: String) = AtomicFile(File(app.filesDir, "$key.json"))
@@ -177,7 +209,7 @@ class PianKe(val app: Application) : AndroidViewModel(app) {
     private fun read(key: String): Library {
         val file = file(key)
         return try {
-            file.openRead().bufferedReader().use { gson.fromJson(it, Library::class.java) }
+            file.openRead().bufferedReader().use { gson.fromJson(it, Library::class.java) }?.uniqueRows()
                 ?: throw UserError("无法读取片库，原文件已保留")
         } catch (_: java.io.FileNotFoundException) {
             // Debug builds include a ready-to-browse sample library for both the isolated
@@ -188,24 +220,43 @@ class PianKe(val app: Application) : AndroidViewModel(app) {
             } else Library()
         }
     }
+    fun changePassword(fields: Map<String, String>) {
+        val account = session ?: return
+        if (busy) return
+        refreshJob?.cancel()
+        task({
+            auth("change-password", fields, account)
+            vault.clear()
+        }) {
+            signOut("local", Library())
+            message("密码已修改，请重新登录")
+        }
+    }
+
     fun switch(key: String) {
         if (!Edition.hasExamples && key != "local") return
         if (busy) return
         startupError = false
         refreshJob?.cancel()
-        task({ read(key).also { vault.clear() } }) {
-            session = null
-            api.account = null
-            debugUser = null
-            mode = key
-            prefs.edit {
-                putString("mode", key)
-                remove("debugName")
-                remove("debugEmail")
-            }
-            open(it)
-        }
+        task({
+            vault.clear()
+            if (Edition.hasExamples) read(key) else Library()
+        }) { signOut(key, it) }
     }
+
+    private fun signOut(key: String, data: Library) {
+        session = null
+        api.account = null
+        debugUser = null
+        mode = key
+        prefs.edit {
+            putString("mode", key)
+            remove("debugName")
+            remove("debugEmail")
+        }
+        open(data)
+    }
+
     private fun open(data: Library) {
         draft = Film()
         library = data
@@ -273,6 +324,7 @@ class PianKe(val app: Application) : AndroidViewModel(app) {
             updated
         }) { updated ->
             if (session === account) {
+                if (avatar.startsWith("/") && pendingAvatarEmail == updated.email.lowercase()) clearPendingAvatar()
                 session = updated
                 api.account = updated
                 if (current === origin) back()
@@ -300,18 +352,21 @@ class PianKe(val app: Application) : AndroidViewModel(app) {
         }
         task({
             val account = Cloud.login(email, password)
-            if (pendingAvatarEmail.isNotEmpty() && pendingAvatarEmail == email.trim().lowercase()) {
-                pendingAvatarPath(pendingAvatarSource)?.let { path -> runCatching { account.profile(account.name, path) } }
-            }
+            val uploaded = if (pendingAvatarEmail.isNotEmpty() && pendingAvatarEmail == email.trim().lowercase()) {
+                pendingAvatarPath(pendingAvatarSource)?.let { path ->
+                    runCatching { account.profile(account.name, path) }.isSuccess
+                } ?: false
+            } else null
             val data = account.load()
             write("cloud-" + account.id,data)
             vault.save(account)
-            account to data
-        }, failed = failed, done = { (account, data) ->
+            Triple(account, data, uploaded)
+        }, failed = failed, done = { (account, data, uploaded) ->
             session = account
             api.account = account
             mode = "cloud-" + account.id
-            if (pendingAvatarEmail.isNotEmpty() && pendingAvatarEmail == email.trim().lowercase()) clearPendingAvatar()
+            if (uploaded == true) clearPendingAvatar()
+            if (uploaded == false) message("头像未上传，下次登录将重试，也可在个人中心重新选择")
             open(data)
         })
     }
@@ -380,12 +435,10 @@ class PianKe(val app: Application) : AndroidViewModel(app) {
             else -> commit(library.save(f.copy(ep = f.ep + 1, status = "在看")), feedback = true)
         }
     }
-    fun image(uri: Uri, done: (String) -> Unit) {
+    fun image(uri: Uri, limit: Int, done: (String) -> Unit) {
         task({
-            val dest = File(app.filesDir, newId() + ".img")
             val input = app.contentResolver.openInputStream(uri) ?: throw UserError("无法读取图片")
-            input.use { src -> dest.outputStream().use { src.copyTo(it) } }
-            dest.absolutePath
+            input.use { images.copyFrom(it, limit) }
         }, done = done)
     }
 }

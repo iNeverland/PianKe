@@ -237,7 +237,7 @@ fun AuthFlow(vm: PianKe) {
     var openingAuto by remember { mutableStateOf(false) }
     val openingSlideMs = if (openingAuto) 635f else maxOf(0f, 190f * (1f - openingStart) / .16f)
     val openingTotalMs = openingSlideMs + AuthOpenEnd
-    val pickCustomAvatar = photoPicker(vm) { path ->
+    val pickCustomAvatar = photoPicker(vm, AVATAR_LIMIT) { path ->
         registerAvatar = "custom"
         registerAvatarPath = path
         avatarSheet = false
@@ -387,7 +387,7 @@ fun AuthFlow(vm: PianKe) {
         if (page != AuthStep.Register) avatarSheet = false
     }
 
-    BackHandler {
+    BackHandler(enabled = page != AuthStep.Welcome || vm.stack.isNotEmpty() || morphMode != AuthMorph.Idle) {
         if (morphMode == AuthMorph.Idle) {
             when {
                 avatarSheet -> avatarSheet = false

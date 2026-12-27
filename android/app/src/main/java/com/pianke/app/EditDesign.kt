@@ -150,7 +150,7 @@ fun EditorDesign(vm: PianKe, existing: Film?) {
         when {
             f.title.isBlank() -> vm.message("请输入片名")
             score == null || score !in 0.0..10.0 -> vm.message("评分需在 0 到 10 之间")
-            count == null || count !in 0..100000 || runtime == null || runtime !in 0..99999 -> vm.message("请检查集数和时长")
+            count == null || count !in 0..100000 || runtime == null || runtime !in 0..10000 -> vm.message("集数应为 0–100000，时长应为 0–10000 分钟")
             else -> {
                 val grouped = f.type == "综艺" && f.segments.isNotEmpty()
                 val size = if (grouped) f.segments.size else count
@@ -233,7 +233,7 @@ fun EditorDesign(vm: PianKe, existing: Film?) {
 
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     EText("观看状态", 20, 28, style.primary, FontWeight.Bold, maxLines = 1)
-                    EditorStatusPills(f.status, style) { f = f.copy(status = it) }
+                    EditorStatusPills(f.status, style) { f = f.changeStatus(it) }
                 }
 
                 Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {

@@ -118,7 +118,7 @@ fun Account(vm: PianKe, page: String) {
         var name by remember { mutableStateOf(account?.name ?: vm.debugUser?.name ?: vm.nickname) }
         var avatar by remember { mutableStateOf(account?.avatar ?: vm.avatar) }
         var avatarSheet by remember { mutableStateOf(false) }
-        val pick = photoPicker(vm) { avatar = it }
+        val pick = photoPicker(vm, AVATAR_LIMIT) { avatar = it }
         Screen(page,tools = {
             PressTextButton({
                 if (account == null) {
@@ -283,7 +283,8 @@ private fun ColumnScope.Login(vm: PianKe, page: String) {
             val data = mutableMapOf("password" to password,"code" to code.trim())
             if (change) data["currentPassword"] = current else data["email"] = email.trim()
             if (signup) data["displayName"] = name.trim()
-            vm.task({ auth(path,data,vm.session) }) { vm.message("操作成功，请重新登录"); vm.back() }
+            if (change) vm.changePassword(data)
+            else vm.task({ auth(path,data,vm.session) }) { vm.message("操作成功，请重新登录"); vm.back() }
         }
     }
     if (login) {

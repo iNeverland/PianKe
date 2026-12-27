@@ -17,7 +17,7 @@ private fun LegacyAddPhoto(vm: PianKe, id: String) {
     var image by rememberSaveable { mutableStateOf("") }
     var selecting by rememberSaveable { mutableStateOf(false) }
     val f = vm.library.film(movie)
-    val pick = photoPicker(vm) { image = it }
+    val pick = photoPicker(vm, SHOT_LIMIT) { image = it }
     val time = remember(movie) { ShotTime(f?.ep ?: 0,"00:00:00") }
     if (selecting) {
         BackHandler { selecting = false }
@@ -46,7 +46,7 @@ private fun LegacyAddPhoto(vm: PianKe, id: String) {
         PressTextButton({
             if (f != null && time.valid(f)) {
                 vm.commit(vm.library.photo(time.applyTo(Photo(movie = movie,image = image))),feedback = true) { vm.back() }
-            } else vm.message("请检查集数和时间戳")
+            } else vm.message(f?.let(time::errorFor) ?: "请选择影视")
         },enabled = f != null && image.isNotEmpty() && !vm.busy) { Text("保存") }
     }) {
         Heading("选择图片")
@@ -78,8 +78,16 @@ private fun LegacyAddPhoto(vm: PianKe, id: String) {
 class ShotTime(ep: Int, stamp: String) {
     private val parts = stamp.split(':')
     val fields = mutableStateListOf(ep.toString(),parts.getOrElse(0){"00"},parts.getOrElse(1){"00"},parts.getOrElse(2){"00"})
-    fun valid(f: Film) = (fields[0].toIntOrNull() ?: -1) in 0..f.total &&
-        (1..3).all { (fields[it].toIntOrNull() ?: -1) in 0..(if (it == 1) 99 else 59) }
+    fun errorFor(f: Film): String? {
+        val max = minOf(f.total, 999)
+        return when {
+            (fields[0].toIntOrNull() ?: -1) !in 0..max -> "请输入 0 到 $max 之间的${f.unit}数"
+            (fields[1].toIntOrNull() ?: -1) !in 0..23 -> "小时应在 0 到 23 之间"
+            (2..3).any { (fields[it].toIntOrNull() ?: -1) !in 0..59 } -> "分钟和秒应在 0 到 59 之间"
+            else -> null
+        }
+    }
+    fun valid(f: Film) = errorFor(f) == null
     fun applyTo(photo: Photo) = photo.copy(ep = fields.first().toInt(),
         stamp = fields.drop(1).joinToString(":") { it.padStart(2,'0') })
 }

@@ -85,7 +85,7 @@ internal fun JSONObject.gallery(): Gallery {
     return Gallery(catalogCredits(), stills)
 }
 
-class Catalog(private val app: Application) {
+class Catalog internal constructor(private val app: Application, private val images: ImageFiles) {
     // Authorize only cache misses on the network thread. Never store short-lived tickets in URLs.
     val posters by lazy {
         val http = client.newBuilder().addInterceptor { chain ->
@@ -156,9 +156,7 @@ class Catalog(private val app: Application) {
         headers().forEach { (k,v) -> req.header(k,v) }
         client.newCall(req.build()).execute().use { response ->
             if (!response.isSuccessful) throw UserError("图片下载失败，请重试")
-            val file = File(app.filesDir,newId()+".img")
-            response.body!!.byteStream().use { src -> file.outputStream().use { src.copyTo(it) } }
-            return file.absolutePath
+            return response.body!!.byteStream().use { images.copyFrom(it, ART_LIMIT) }
         }
     }
     fun detail(hit: Hit): Film {
@@ -213,15 +211,8 @@ class Cloud(val id: String,val token: String,val email: String,var name: String,
         }
     }
     private fun base(table: String) = "$PB/collections/$table/records"
-    private fun list(table: String): List<JSONObject> {
-        val result = mutableListOf<JSONObject>()
-        var page = 1
-        do {
-            val response = request("${base(table)}?page=$page&perPage=200&sort=-created,-id&filter=owner%3D%27$id%27",token)
-            result.addAll(response.getJSONArray("items").rows())
-            page++
-        } while (page <= response.getInt("totalPages"))
-        return result
+    private fun list(table: String) = readCollection { page ->
+        request("${base(table)}?page=$page&perPage=200&sort=-created,-id&filter=owner%3D%27$id%27",token)
     }
     private fun file(table: String,id: String,name: String) = if (name.isBlank()) "" else "$PB/files/$table/$id/$name"
     val avatar get() = file("users",id,avatarFile).ifBlank { "avatar" }
@@ -238,6 +229,7 @@ class Cloud(val id: String,val token: String,val email: String,var name: String,
     fun profile(display: String, avatar: String) {
         val r = request("${base("users")}/$id",token,json("displayName" to display),"PATCH",
             if (avatar.startsWith("/")) "avatar" to avatar else null)
+        if (avatar.startsWith("/") && r.str("avatar").isBlank()) throw UserError("头像上传未完成")
         name = r.str("displayName")
         avatarFile = r.str("avatar")
     }
@@ -280,7 +272,7 @@ class Cloud(val id: String,val token: String,val email: String,var name: String,
                 country = r.str("country"),runtime = r.optInt("runtime"),release = r.str("releaseDate"),director = r.str("director"),
                 actors = r.names("cast"),synopsis = r.str("synopsis"),poster = file("movies",key,r.str("poster")),
                 total = progress?.optInt("totalEpisodes") ?: 0,ep = progress?.optInt("episode") ?: 0,
-                segments = progress?.optJSONArray("segments")?.rows()?.map { Segment(it.str("period"),it.str("label")) }.orEmpty())
+                segments = progress?.optJSONArray("segments")?.readSegments().orEmpty())
         }
         val logs = history.flatMap { (table, rows) ->
             rows.await().map { r -> Entry(r.getString("id"),r.str("movie"),r.str("watchDate").take(10),r.str("watchTime"),
@@ -305,16 +297,35 @@ class Cloud(val id: String,val token: String,val email: String,var name: String,
         val current = request("${base("movies")}/${f.id}?fields=updated",token)
         if (current.str("updated") != f.updated) throw UserError("其他设备已修改这部影视，请先刷新云端片库")
     }
+    private fun saveMovie(film: Film, prev: Film?, data: JSONObject, files: List<Pair<String, String>>,
+                          diary: Entry?, newDiary: Boolean): JSONObject {
+        // A single payload works for both JSON and multipart edits.
+        val payload = json("fields" to data, "create" to (prev == null), "expected" to prev?.updated.orEmpty(),
+            "uploads" to JSONArray(files.map { it.first }))
+        if (diary != null) payload.put("diary", json("id" to diary.id, "create" to newDiary,
+            "kind" to diary.kind, "review" to diary.text, "watchDate" to diary.day, "watchTime" to diary.time))
+        val body = json("payload" to payload.toString())
+        fun submit() = request("$PB/pianke/movies/${film.id}/save", token, body, files = files)
+        return try { submit() } catch (e: java.io.IOException) {
+            // Retry the identical diary id, even if the first response was lost.
+            if (diary == null) throw e
+            submit()
+        }
+    }
+
     suspend fun applyChanges(old: Library, next: Library, finish: String?): Library {
         if (finish != null) {
-            old.film(finish)?.let { checkVersion(it) }
+            val expected = requireNotNull(old.film(finish)).updated
             val e = next.logs.first { it.movie == finish && it.text == FINISHED && it !in old.logs }
             val record = next.logs.find { it.movie == finish && it.manual && it !in old.logs }
-            request("$PB/pianke/movies/$finish/finish",token,json("watchDate" to e.day,"watchTime" to e.time,
+            request("$PB/pianke/movies/$finish/finish",token,json("expected" to expected,"watchDate" to e.day,"watchTime" to e.time,
                 "recordId" to record?.id.orEmpty(), "activityDate" to e.day,"activityTime" to e.time,"rating" to (record?.stars ?: 0),
                 "review" to record?.text.orEmpty(),"saveRecord" to (record != null)))
             return load()
         }
+        val previousLogs = old.logs.associateBy { it.id }
+        val changedLogs = next.logs.filter { previousLogs[it.id] != it }
+        val savedLogs = mutableSetOf<String>()
         val previousFilms = old.films.associateBy { it.id }
         val deleted = previousFilms.keys - next.films.map { it.id }.toSet()
         fun remove(table: String,key: String) { request("${base(table)}/$key",token,method = "DELETE") }
@@ -329,7 +340,6 @@ class Cloud(val id: String,val token: String,val email: String,var name: String,
                 if (before != null) data.keys().asSequence().toList().forEach { k ->
                     if (data.get(k).toString() == before.get(k).toString()) data.remove(k)
                 }
-                if (prev != null) checkVersion(prev)
                 if (prev?.fallback != f.fallback) data.put("fallbackShot",
                     next.photos.find { it.movie == f.id && it.image == f.fallback }?.id.orEmpty())
                 val files = mutableListOf<Pair<String,String>>()
@@ -342,17 +352,19 @@ class Cloud(val id: String,val token: String,val email: String,var name: String,
                 attach("tmdbBackdrop",prev?.landscape,f.landscape)
                 attach("customBackdrop",prev?.custom,f.custom)
                 if (data.length() > 0 || files.isNotEmpty()) {
-                    val saved = put("movies",f.id,prev == null,data,files)
-                    versions[f.id] = saved.str("updated")
+                    val diary = changedLogs.singleOrNull { !it.manual && it.movie == f.id }
+                    val saved = saveMovie(f, prev, data, files, diary, diary?.id !in previousLogs)
+                    if (saved.optBoolean("replayed")) return load()
+                    versions[f.id] = saved.getString("updated")
+                    if (diary != null) savedLogs.add(diary.id)
                 }
                 if (files.isNotEmpty()) reload = true
             }
         }
         fun Entry.table() = if (manual) "watch_records" else "diary_entries"
-        val previousLogs = old.logs.associateBy { it.id }
         val keptLogs = next.logs.mapTo(hashSetOf()) { it.id }
         old.logs.filter { it.movie !in deleted && it.id !in keptLogs }.forEach { remove(it.table(),it.id) }
-        next.logs.filter { previousLogs[it.id] != it }.forEach { e ->
+        changedLogs.filterNot { it.id in savedLogs }.forEach { e ->
             val data = json("movie" to e.movie,"watchDate" to e.day,"watchTime" to e.time,
                 "review" to e.text,"rating" to if (e.manual) e.stars else -1)
             if (!e.manual) data.put("kind",e.kind)

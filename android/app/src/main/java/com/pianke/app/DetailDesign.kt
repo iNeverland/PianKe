@@ -137,7 +137,7 @@ fun Detail(vm: PianKe, f: Film) {
                         val next = states.getOrNull(i) ?: return@StatusPills
                         if (next == f.status) return@StatusPills
                         if (i == 2) vm.sheet("完成观看", f.id)
-                        else vm.commit(db.save(f.copy(status = next, ep = if (f.status == "已看完") 0 else f.ep)))
+                        else vm.commit(db.save(f.changeStatus(next)))
                     }
                 }
                 if (f.total > 0) item("progress") {
@@ -562,7 +562,7 @@ private fun DetailBottomBar(vm: PianKe, f: Film, p: MoviePalette, modifier: Modi
             Row(
                 Modifier.weight(1f).fillMaxHeight().clip(CircleShape).background(MovieAccent)
                     .clickable(role = Role.Button, onClickLabel = if (complete) "重新观看" else "标记看完") {
-                        if (complete) vm.commit(db.save(f.copy(status = "在看", ep = 0, segments = f.segments.map { it.copy(label = "") })))
+                        if (complete) vm.commit(db.save(f.changeStatus("在看")))
                         else vm.sheet("完成观看", f.id)
                     },
                 horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically

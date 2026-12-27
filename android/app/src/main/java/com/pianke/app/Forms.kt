@@ -42,8 +42,8 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 
 @Composable
-fun photoPicker(vm: PianKe, done: (String) -> Unit): () -> Unit {
-    val picker = rememberLauncherForActivityResult(PickVisualMedia()) { uri -> if (uri != null) vm.image(uri,done) }
+fun photoPicker(vm: PianKe, limit: Int = ART_LIMIT, done: (String) -> Unit): () -> Unit {
+    val picker = rememberLauncherForActivityResult(PickVisualMedia()) { uri -> if (uri != null) vm.image(uri,limit,done) }
     return { picker.launch(PickVisualMediaRequest(PickVisualMedia.ImageOnly)) }
 }
 
@@ -388,7 +388,7 @@ fun Editor(vm: PianKe, existing: Film?) {
                 when {
                     f.title.isBlank() -> vm.message("请输入片名")
                     score == null || score !in 0.0..10.0 -> vm.message("评分需在 0 到 10 之间")
-                    count == null || count !in 0..100000 || runtime == null || runtime !in 0..99999 -> vm.message("请检查集数和时长")
+                    count == null || count !in 0..100000 || runtime == null || runtime !in 0..10000 -> vm.message("集数应为 0–100000，时长应为 0–10000 分钟")
                     else -> {
                         val grouped = f.type == "综艺" && f.segments.isNotEmpty()
                         val size = if (grouped) f.segments.size else count
@@ -443,7 +443,7 @@ fun Editor(vm: PianKe, existing: Film?) {
             }
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Label("观看状态",16,bold = true)
-                Segments(states,states.indexOf(f.status)) { f = f.copy(status = states[it]) }
+                Segments(states,states.indexOf(f.status)) { f = f.changeStatus(states[it]) }
             }
             BoxWithConstraints(Modifier.fillMaxWidth()) {
                 val compact = maxWidth < 300.dp * LocalDensity.current.fontScale.coerceAtLeast(1f)

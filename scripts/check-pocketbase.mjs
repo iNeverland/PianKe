@@ -103,6 +103,9 @@ try {
   const finish = (rating) => app.send(`/api/pianke/movies/${film.id}/finish`, {
     method: 'POST', body: { saveRecord: true, recordId: 'watchrecord0001', watchDate: date, activityDate: date, activityTime: '20:10:20', rating, review: '只写短评' },
   });
+  await assert.rejects(app.send(`/api/pianke/movies/${film.id}/finish`, {
+    method: 'POST', body: { expected: 'outdated', activityDate: date, activityTime: '19:00:00' },
+  }), error => error.status === 409);
   await assert.rejects(finish(11));
   assert.equal((await app.collection('movies').getOne(film.id)).status, '在看');
   assert.equal((await app.collection('diary_entries').getList(1, 1)).totalItems, 0);
@@ -126,7 +129,66 @@ try {
   assert.notEqual(december.diary.id, january.diary.id);
   assert.equal((await app.collection('diary_entries').getOne(december.diary.id)).watchDate, '2026-12-31');
   assert.equal((await finishOn('2027-01-01', '00:10:00')).diary.id, january.diary.id);
-  console.log('PocketBase smoke check passed: migrations, registration, password changes, password reset and transactional viewing records.');
+  const mobileId = 'androidmovie001';
+  const save = (payload, file) => {
+    const data = new FormData();
+    data.set('payload', JSON.stringify(payload));
+    if (file) data.set('poster', file, 'poster.png');
+    return app.send(`/api/pianke/movies/${mobileId}/save`, {
+      method: 'POST', body: file ? data : { payload: JSON.stringify(payload) },
+    });
+  };
+  const poster = new Blob([Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=', 'base64')], { type: 'image/png' });
+  const first = await save({ create: true, uploads: ['poster'], fields: {
+    title: '移动端事务', mediaType: '剧集', status: '想看', owner: 'ignored', genre: ['剧情'],
+  } }, poster);
+  const savedMovie = () => app.collection('movies').getOne(mobileId);
+  const initial = await savedMovie();
+  const other = new PocketBase(origin);
+  const otherEmail = 'integration-other@pianke.test';
+  await admin.collection('users').create({ email: otherEmail, password, passwordConfirm: password, verified: true });
+  await other.collection('users').authWithPassword(otherEmail, password);
+  await assert.rejects(other.send(`/api/pianke/movies/${mobileId}/save`, {
+    method: 'POST', body: { payload: JSON.stringify({ create: false, expected: first.updated, fields: { title: 'unrelated' } }) },
+  }), error => error.status === 409);
+  assert.equal((await savedMovie()).title, '移动端事务');
+  assert.equal(initial.owner, user.id);
+  assert.ok(initial.poster);
+  assert.deepEqual(initial.genre, ['剧情']);
+  assert.equal(initial.updated, first.updated);
+  const update = {
+    expected: first.updated, create: false,
+    fields: { progress: { episode: 1, totalEpisodes: 3 }, status: '在看' },
+    diary: { id: 'androiddiary001', create: true, kind: 'progress', review: '第 1 集', watchDate: date, watchTime: '19:00:00' },
+  };
+  await assert.rejects(save({ ...update, diary: { ...update.diary, watchDate: '' } }));
+  assert.equal((await savedMovie()).status, '想看');
+  const committed = await save(update);
+  assert.equal((await savedMovie()).progress.episode, 1);
+  assert.equal((await save(update)).replayed, true);
+  await assert.rejects(save({ ...update, diary: { ...update.diary, review: '过期' } }), error => error.status === 409);
+  const merged = await save({ ...update, expected: committed.updated,
+    fields: { progress: { episode: 2, totalEpisodes: 3 } },
+    diary: { ...update.diary, create: false, review: '第 2 集' },
+  });
+  const log = await app.collection('diary_entries').getOne(update.diary.id);
+  assert.equal(log.movie, mobileId);
+  assert.equal(log.review, '第 2 集');
+  await save({ create: false, expected: merged.updated, fields: { poster: '', progress: null } });
+  assert.equal((await savedMovie()).poster, '');
+  assert.equal((await savedMovie()).progress, null);
+  // Screenshot episode zero is the no-episode sentinel used by Android for movies.
+  const image = new FormData();
+  image.set('owner', user.id);
+  image.set('movie', mobileId);
+  image.set('episode', '0');
+  image.set('image', poster, 'shot.png');
+  const shot = await app.collection('screenshots').create(image);
+  assert.equal(shot.episode, 0);
+  await app.collection('screenshots').update(shot.id, { episode: 999, hours: 23 });
+  await assert.rejects(app.collection('screenshots').update(shot.id, { episode: 1000 }));
+  await assert.rejects(app.collection('screenshots').update(shot.id, { hours: 24 }));
+  console.log('PocketBase smoke check passed: migrations, registration, password changes, password reset and transactional viewing records, mobile movie saves, ownership and screenshot limits.');
 } catch (error) {
   if (serverOutput) console.error(serverOutput);
   throw error;

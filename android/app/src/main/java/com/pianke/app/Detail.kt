@@ -117,7 +117,7 @@ private fun LegacyDetail(vm: PianKe, f: Film) {
                     Segments(states,states.indexOf(f.status)) { i ->
                         if (states[i] != f.status) {
                             if (i == 2) vm.sheet("完成观看",f.id)
-                            else vm.commit(db.save(f.copy(status = states[i], ep = if (f.status == "已看完") 0 else f.ep)))
+                            else vm.commit(db.save(f.changeStatus(states[i])))
                         }
                     }
                     if (f.total > 0) Column(Modifier.fillMaxWidth().clickable(onClickLabel = "更新进度") { vm.sheet("进度", f.id) }
@@ -246,7 +246,7 @@ private fun LegacyDetail(vm: PianKe, f: Film) {
                 }
                 Action(if (f.status == "已看完") "重新观看" else "标记看完",Modifier.weight(1f).heightIn(min = 52.dp),
                     icon = if (f.status == "已看完") UiIcon.RotateCcw else UiIcon.CircleCheck, shape = CircleShape) {
-                    if (f.status == "已看完") vm.commit(db.save(f.copy(status = "在看",ep = 0,segments = f.segments.map { it.copy(label = "") })))
+                    if (f.status == "已看完") vm.commit(db.save(f.changeStatus("在看")))
                     else vm.sheet("完成观看",f.id)
                 }
             }
