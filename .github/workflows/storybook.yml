@@ -1,0 +1,33 @@
+name: Storybook
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  catalog:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - run: npm run check:storybook
+      - run: npm run audit:contrast
+      - run: npm run audit:secrets
+      - name: Prepare a private review archive on manual runs
+        if: github.event_name == 'workflow_dispatch'
+        uses: actions/upload-artifact@v4
+        with:
+          name: pianke-storybook
+          path: storybook-static/
+          retention-days: 7
+          if-no-files-found: error

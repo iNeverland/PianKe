@@ -1,0 +1,6 @@
+{
+  "framework": null,
+  "installCommand": "npm ci",
+  "buildCommand": "npm run tokens:check && npm run build-storybook",
+  "outputDirectory": "storybook-static"
+}

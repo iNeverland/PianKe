@@ -1,0 +1,24 @@
+# 片刻设计系统维护指南
+
+## 预览和验收
+
+在仓库根目录执行 `npm ci`、`npm run storybook`。桌面应用用 `npm run dev` 单独启动。设计系统的七组导航对应概览、基础、桌面、Android、动效、交互和模式。使用工具栏切换主题、设备尺寸和全屏，组件的 Docs 和 Code 面板查看用法。选择 Controls 修改参数，Actions 记录模拟事件。
+
+- 桌面案例导入 src/components 或复用页面里的 Arco 用法。带“参考示例”的控件不代表正式视觉。不要从故事导入应用根入口。账户、资料和平台通过 .storybook/vite.config.ts 的优先别名替换。不要存放生产凭据、用户快照或真实媒体。
+- Android 的 12 类示例只用于 Web 比较。用 Android Studio 打开 android/，选择 debug，预览 DesignPreview.kt 的 Light、Dark、Large text。互动模式可输入片名、切换分段及开关。原生返回、软键盘、字体、触觉与 TalkBack 需在设备复核。工具依赖仅限 debug。
+- 动效页提供时间轴、暂停、重播、循环、参数复制与代码复制。按下和取消走不同的原生弹簧。调节阻尼比会反算阻尼系数，质量或刚度变动时保留系数并更新比值。Compose 以单位质量表示，位置和速度需按目标密度一起换算。响应图示意连续物理过程，停止时间以各平台真实渲染为准。
+- 交互文档以 docs/Spec.mdx 为模板。正式规则缺失时写明待确认。关联 Figma 时在表格第 15 项填入有访问权限的节点链接，禁止写入个人令牌。
+
+## 设计变量
+
+修改 tokens/primitive.json 原值、semantic.json 平台语义或 component.json 组件引用。保留两端不同的主题值。色值按六位 RGB 记录，Compose 补不透明 alpha，透明度单列。桌面距离为 CSS px，Android 距离为 dp、字体为 sp，时间为 ms。已提取品牌、表面、文字、描边、阴影、按钮、布局及浮层动效等基础值。特殊图表色与复杂色彩混合仍由原样式维护。
+
+1. 执行 `npm run tokens:build`，复核 src/generated/tokens.css、storybook/generated/tokens.json 和 Android 的 DesignTokens.kt。生成物随源文件提交，客户端可直接独立构建。
+2. 运行 `npm run check:storybook`、`npm run audit:contrast`、`npm run check`，对照浅色、手动深色、系统深色及按键焦点。实验参数未经设计确认不得替换产品值。
+3. 在 android 目录执行 `./gradlew :app:testDebugUnitTest :app:testReleaseUnitTest :app:assembleDebug :app:assembleRelease :app:lintDebug :app:lintRelease`。Windows 使用 gradlew.bat。需要 SDK 36 和兼容 JDK。不要用发布脚本执行验收。
+
+## 独立静态交付
+
+执行 `npm run build-storybook`，以 HTTP 服务托管 storybook-static/ 根目录。不能直接双击 HTML。CI 仅在手动触发时生成保留七天的构建附件，附件权限继承仓库，公开仓库不得用来分发内部资料。
+
+Vercel 使用单独项目，根目录选仓库根目录，框架选 Other，安装命令 npm ci，构建命令 npm run tokens:check && npm run build-storybook，输出 storybook-static。仓库中的 storybook/vercel.json 记录独立项目配置。若从本地交付，仅在生成的 storybook-static 目录中执行 `vercel`，不要上传仓库根目录或 output。须先确认目标项目、启用访问控制并取得发布许可。该命令会上传静态产物，不属于本地验证。生产域名与预览地址都应要求身份验证。仓库未配置自动公开发布。

@@ -983,8 +983,8 @@ select:focus-visible,
   min-height: 34px;
   padding: 7px 20px;
   border-radius: var(--radius);
-  font-size: var(--button-size);
-  font-weight: var(--button-weight);
+  font-size: 0.85rem;
+  font-weight: 500;
   font-family: var(--font-body);
   cursor: pointer;
   border: none;
@@ -3503,8 +3503,8 @@ body { background: var(--bg-deep); font-size: 0.875rem; line-height: var(--line-
 .titlebar-btn:hover { background: var(--bg-secondary); }
 
 /* Windows 控件：4px 圆角、32px 高度、状态由填充和文字共同表达。 */
-.btn { min-height: 32px; height: auto; padding: 6px 16px; border: 1px solid transparent; border-radius: 4px; font-size: 14px; font-weight: 600; line-height: var(--line-height-control); transition: background var(--transition), border-color var(--transition), color var(--transition), transform 83ms ease; }
-.btn-sm { min-height: 28px; height: auto; padding: 4px 12px; font-size: 12px; }
+.btn { min-height: 32px; height: auto; padding: 6px 16px; border: var(--button-border) solid transparent; border-radius: var(--radius); font-size: var(--button-size); font-weight: var(--button-weight); line-height: var(--line-height-control); transition: background var(--transition), border-color var(--transition), color var(--transition), transform 83ms ease; }
+.btn-sm { min-height: 28px; height: auto; padding: 4px var(--button-padding-sm); font-size: 12px; }
 .btn-primary { background: var(--accent); border-color: var(--accent); }
 .btn-primary:hover { background: color-mix(in srgb, var(--accent) 10%, transparent); color: var(--accent-text); filter: none; }
 .btn-primary:active { background: color-mix(in srgb, var(--accent) 78%, #000); transform: scale(0.98); filter: none; }

@@ -1,3 +1,4 @@
+import { Handbook } from './Handbook'
 import { Meta } from '@storybook/addon-docs/blocks'
 
 <Meta title="02 Desktop｜桌面端组件/00 组件来源" />
@@ -5,3 +6,11 @@ import { Meta } from '@storybook/addon-docs/blocks'
 # 组件来源
 
 **正式组件** 直接引用应用源码。**页面用法** 沿用现有页面的类名和组合。**参考示例** 用于讨论尚无独立实现的控件。窗口事件只在内存里记录。
+
+## 浅色主题验收记录
+
+在页面深底色（--bg-deep）上直接放置主按钮，悬停时前景 #A85400 与混合背景 #F4E7D5 的对比度约为 4.38∶1，低于普通文字的 4.5∶1 目标。此为现有样式的限制，等待设计确认。弹窗示例在表单卡片内触发，使用现有 --bg-card 表面。
+
+## 组件交付表
+
+<Handbook />

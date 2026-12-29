@@ -59,6 +59,21 @@ npm run audit:contrast
 node --test scripts/check-client-data.mjs
 ```
 
+## 片刻设计系统
+
+在根目录执行 `npm ci` 后运行 `npm run storybook`，打开 [本地 Storybook](http://127.0.0.1:6006/)。应用和设计系统使用各自的 Vite 配置。单独构建 Android 无需 Node。
+
+| 命令 | 作用 |
+| --- | --- |
+| `npm run tokens:build` | 读取 tokens 下分层 JSON，重新生成 CSS、Compose 和文档数据 |
+| `npm run tokens:check` | 检查生成物漂移和现有两端主题基线 |
+| `npm run typecheck:storybook` | 独立检查配置和案例类型 |
+| `npm run build-storybook` | 静态站输出到 storybook-static/ |
+| `npm run test:storybook` | 构建后检查动效、索引、浏览器交互与无障碍 |
+| `npm run check:storybook` | 从变量检查到浏览器验收的完整流程 |
+
+浏览器测试首次使用前运行 `npx playwright install chromium`。已有 Chrome 的 PowerShell 环境也可设置 `$env:CHROME_CHANNEL='chrome'`。测试在本机临时启动静态预览，禁止预览发出站外请求。详见 [组件维护与交付](storybook/README.md)。
+
 ## 构建与发布
 
 推送版本标签后，[安装包工作流](.github/workflows/build-installers.yml) 会先扫描密钥，再使用 electron-builder 并行构建 Windows 和 macOS 安装包。两个平台都构建成功后，工作流会创建 GitHub Release，并将安装包、差分文件和更新清单上传到更新服务器。

@@ -10,30 +10,44 @@ import addonDocs from '@storybook/addon-docs'
 export default definePreview({
   addons: [addonA11y(), addonDocs()],
   globalTypes: {
-    theme: { toolbar: { icon: 'mirror', dynamicTitle: true, items: [
-      { value: 'light', title: '浅色' }, { value: 'dark', title: '深色' }, { value: 'system', title: '跟随系统' }
-    ] } }
+    theme: {
+      toolbar: {
+        icon: 'mirror',
+        dynamicTitle: true,
+        items: [
+          { value: 'light', title: '浅色' },
+          { value: 'dark', title: '深色' },
+          { value: 'system', title: '跟随系统' },
+        ],
+      },
+    },
   },
-  initialGlobals: { theme: 'light' },
-  decorators: [(Story, context) => {
-    const theme = context.globals.theme
-    useLayoutEffect(() => {
-      const root = document.documentElement
-      const query = matchMedia('(prefers-color-scheme: dark)')
-      const update = () => {
-        const dark = theme === 'dark' || (theme === 'system' && query.matches)
-        root.dataset.theme = dark ? 'dark' : 'light'
-        root.classList.toggle('dark', dark)
-        root.style.colorScheme = root.dataset.theme
-        document.body.toggleAttribute('arco-theme', dark)
-        if (dark) document.body.setAttribute('arco-theme', 'dark')
-      }
-      update()
-      query.addEventListener('change', update)
-      return () => query.removeEventListener('change', update)
-    }, [theme])
-    return <Story />
-  }],
+  initialGlobals: {
+    theme: 'light',
+    // The headless suite runs its own axe scan after interaction and transition completion.
+    a11y: { manual: new URLSearchParams(globalThis.location?.search).has('catalogTest') },
+  },
+  decorators: [
+    (Story, context) => {
+      const theme = context.globals.theme
+      useLayoutEffect(() => {
+        const root = document.documentElement
+        const query = matchMedia('(prefers-color-scheme: dark)')
+        const update = () => {
+          const dark = theme === 'dark' || (theme === 'system' && query.matches)
+          root.dataset.theme = dark ? 'dark' : 'light'
+          root.classList.toggle('dark', dark)
+          root.style.colorScheme = root.dataset.theme
+          document.body.toggleAttribute('arco-theme', dark)
+          if (dark) document.body.setAttribute('arco-theme', 'dark')
+        }
+        update()
+        query.addEventListener('change', update)
+        return () => query.removeEventListener('change', update)
+      }, [theme])
+      return <Story />
+    },
+  ],
   parameters: {
     layout: 'fullscreen',
     options: { storySort: { method: 'alphabetical' } },

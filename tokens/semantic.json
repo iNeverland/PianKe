@@ -36,8 +36,8 @@
     "type": {
       "family": { "value": "var(--font-cjk), 'Geist Variable', system-ui, sans-serif" },
       "lineHeight": { "value": 1.5 },
-      "buttonSize": { "value": "0.85rem" },
-      "buttonWeight": { "value": 500 }
+      "buttonSize": { "value": "14px" },
+      "buttonWeight": { "value": 600 }
     },
     "motion": {
       "enter": { "value": "{primitive.standard}" },

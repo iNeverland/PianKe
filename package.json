@@ -29,7 +29,8 @@
     "build-storybook": "storybook build",
     "tokens:build": "node scripts/build-tokens.mjs",
     "tokens:check": "node scripts/build-tokens.mjs --check && node --test scripts/tokens.test.mjs",
-    "test:storybook": "node scripts/check-storybook.mjs && node scripts/test-storybook.mjs"
+    "test:storybook": "node --experimental-strip-types --test scripts/motion.test.mjs && node scripts/check-storybook.mjs && node scripts/test-storybook.mjs",
+    "check:storybook": "npm run tokens:check && npm run typecheck:storybook && npm run build-storybook && npm run test:storybook"
   },
   "dependencies": {
     "@arco-design/web-react": "^2.66.19",

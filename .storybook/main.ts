@@ -9,4 +9,5 @@ export default defineMain({
     options: { builder: { viteConfigPath: resolve('.storybook/vite.config.ts') } },
   },
   core: { disableTelemetry: true },
+  features: { sidebarOnboardingChecklist: false },
 })

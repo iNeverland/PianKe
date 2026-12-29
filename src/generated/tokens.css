@@ -7,8 +7,8 @@
   --motion-enter: 180ms var(--ease-out);
   --motion-exit: 120ms ease-in;
   --z-modal: 1000;
-  --button-size: 0.85rem;
-  --button-weight: 500;
+  --button-size: 14px;
+  --button-weight: 600;
   --button-border: 1px;
   --button-padding-sm: 12px;
   --bg-primary: #fafaf7;
