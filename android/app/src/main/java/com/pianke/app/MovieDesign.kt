@@ -42,7 +42,7 @@ internal val LightAccentSoft = Color(0xFFFFECE4)
 internal val LightBorder = Color(0xFFD9D9DD)
 internal val LightSurface = Color(0xFFEFEFF1)
 internal val LightCard = Color(0xFFFFFFFF)
-internal val PageLight = Color(0xFFEFEFF1)
+internal val PageLight = DesignTokens.pageLight
 
 internal data class MoviePalette(
     val backdrop1: Color,

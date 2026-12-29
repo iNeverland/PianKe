@@ -27,6 +27,8 @@
     "storybook": "storybook dev -p 6006 --host 127.0.0.1",
     "typecheck:storybook": "tsc -p .storybook/tsconfig.json",
     "build-storybook": "storybook build",
+    "tokens:build": "node scripts/build-tokens.mjs",
+    "tokens:check": "node scripts/build-tokens.mjs --check && node --test scripts/tokens.test.mjs",
     "test:storybook": "node scripts/check-storybook.mjs && node scripts/test-storybook.mjs"
   },
   "dependencies": {

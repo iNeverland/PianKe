@@ -1,0 +1,18 @@
+{
+  "primitive": {
+    "orange": { "value": "#EF7800" },
+    "apricot": { "value": "#FF912A" },
+    "paper": { "value": "#fafaf7" },
+    "ink": { "value": "#121210" },
+    "mist": { "value": "#EFEFF1" },
+    "charcoal": { "value": "#141414" },
+    "black": { "value": "#12100C" },
+    "small": { "value": 4 },
+    "medium": { "value": 12 },
+    "margin": { "value": 20 },
+    "shade": { "value": 0.4 },
+    "short": { "value": 120 },
+    "standard": { "value": 180 },
+    "curve": { "value": "cubic-bezier(0.2, 0.8, 0.2, 1)" }
+  }
+}

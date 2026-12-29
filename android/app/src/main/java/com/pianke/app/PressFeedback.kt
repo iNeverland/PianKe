@@ -33,7 +33,7 @@ import kotlinx.coroutines.launch
 private fun ColorScheme.withBrand(orange: Color, text: Color): ColorScheme {
     val tint = orange.copy(alpha = .10f)
     return copy(
-        primary = orange, onPrimary = Color(0xFF12100C), surfaceTint = orange,
+        primary = orange, onPrimary = DesignTokens.onBrand, surfaceTint = orange,
         primaryContainer = tint, onPrimaryContainer = text,
         secondaryContainer = tint, onSecondaryContainer = text
     )
@@ -44,13 +44,13 @@ internal val LightCinemaColors = lightColorScheme(
     surfaceContainer = Color(0xFFF5F5F5), onSurface = Color(0xFF262626),
     surfaceContainerHigh = Color.White, surfaceContainerHighest = Color.White,
     onSurfaceVariant = Color(0xFF595959), outline = Color(0xFF858585), outlineVariant = Color(0xFFE0E0E0)
-).withBrand(orange = Color(0xFFEF7800),text = Color(0xFFAC4800))
+).withBrand(orange = DesignTokens.brandLight,text = DesignTokens.textLight)
 internal val DarkCinemaColors = darkColorScheme(
     // 8%, 12% and 14% white overlays on the dark canvas for cards, dock and sheets.
-    surface = Color(0xFF141414), surfaceContainer = Color(0xFF272727), onSurface = Color(0xFFDCDCDC),
+    surface = DesignTokens.surfaceDark, surfaceContainer = Color(0xFF272727), onSurface = Color(0xFFDCDCDC),
     surfaceContainerHigh = Color(0xFF303030), surfaceContainerHighest = Color(0xFF353535),
     onSurfaceVariant = Color(0xFFADADAD), outline = Color(0xFF999999), outlineVariant = Color(0xFF303030)
-).withBrand(orange = Color(0xFFFF912A),text = Color(0xFFFFAC65))
+).withBrand(orange = DesignTokens.brandDark,text = DesignTokens.textDark)
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable

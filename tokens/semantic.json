@@ -1,0 +1,74 @@
+{
+  "semantic": {
+    "light": {
+      "bg-primary": { "value": "{primitive.paper}" },
+      "accent": { "value": "{primitive.orange}" },
+      "on-accent": { "value": "{primitive.black}" },
+      "accent-text": { "value": "#A85400" },
+      "text-primary": { "value": "#514b44" },
+      "border-control": { "value": "#8F8878" },
+      "shadow-sm": { "value": "0 0.5px 1px rgba(0,0,0,0.02), 0 1px 3px rgba(0,0,0,0.03)" }
+    },
+    "dark": {
+      "bg-primary": { "value": "{primitive.ink}" },
+      "accent": { "value": "{primitive.orange}" },
+      "on-accent": { "value": "{primitive.black}" },
+      "accent-text": { "value": "#FFB067" },
+      "text-primary": { "value": "#f0ede5" },
+      "border-control": { "value": "#6E6E62" },
+      "shadow-sm": { "value": "0 0.5px 1px rgba(0,0,0,0.08), 0 1px 3px rgba(0,0,0,0.1)" }
+    },
+    "android": {
+      "brandLight": { "value": "{primitive.orange}" },
+      "brandDark": { "value": "{primitive.apricot}" },
+      "pageLight": { "value": "{primitive.mist}" },
+      "surfaceDark": { "value": "{primitive.charcoal}" },
+      "onBrand": { "value": "{primitive.black}" },
+      "textLight": { "value": "#AC4800" },
+      "textDark": { "value": "#FFAC65" },
+      "pageMargin": { "value": "{primitive.margin}" },
+      "gridGap": { "value": "{primitive.medium}" },
+      "radius": { "value": 6 },
+      "fieldHeight": { "value": 52 },
+      "bodySize": { "value": 14 },
+      "bodyLine": { "value": 22 }
+    },
+    "type": {
+      "family": { "value": "var(--font-cjk), 'Geist Variable', system-ui, sans-serif" },
+      "lineHeight": { "value": 1.5 },
+      "buttonSize": { "value": "0.85rem" },
+      "buttonWeight": { "value": 500 }
+    },
+    "motion": {
+      "enter": { "value": "{primitive.standard}" },
+      "exit": { "value": "{primitive.short}" },
+      "easing": { "value": "{primitive.curve}" }
+    },
+    "spring": {
+      "fastSpatial": {
+        "ratio": { "value": 0.6 },
+        "stiffness": { "value": 800 }
+      },
+      "spatial": {
+        "ratio": { "value": 0.8 },
+        "stiffness": { "value": 380 }
+      },
+      "slowSpatial": {
+        "ratio": { "value": 0.8 },
+        "stiffness": { "value": 200 }
+      },
+      "fastEffects": {
+        "ratio": { "value": 1 },
+        "stiffness": { "value": 3800 }
+      },
+      "effects": {
+        "ratio": { "value": 1 },
+        "stiffness": { "value": 1600 }
+      },
+      "slowEffects": {
+        "ratio": { "value": 1 },
+        "stiffness": { "value": 800 }
+      }
+    }
+  }
+}

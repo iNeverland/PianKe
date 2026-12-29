@@ -1,0 +1,17 @@
+{
+  "component": {
+    "button": {
+      "radius": { "value": "{primitive.small}" },
+      "padding": { "value": "{primitive.medium}" },
+      "border": { "value": 1 },
+      "fontSize": { "value": "{semantic.type.buttonSize}" },
+      "weight": { "value": "{semantic.type.buttonWeight}" }
+    },
+    "modal": {
+      "level": { "value": 1000 },
+      "shade": { "value": "{primitive.shade}" },
+      "enter": { "value": "{semantic.motion.enter}ms var(--ease-out)" },
+      "exit": { "value": "{semantic.motion.exit}ms ease-in" }
+    }
+  }
+}

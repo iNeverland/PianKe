@@ -23,6 +23,8 @@ import { fileURLToPath } from 'node:url';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const css = fs.readFileSync(path.join(root, 'src/index.css'), 'utf8');
+const generated = fs.readFileSync(path.join(root, 'src/generated/tokens.css'), 'utf8');
+if (!css.includes('@import "./generated/tokens.css"')) throw Error('未加载主题变量');
 const paletteSrc = fs.readFileSync(path.join(root, 'src/lib/chartPalette.ts'), 'utf8');
 
 /* ---------- 颜色计算 ---------- */
@@ -68,20 +70,20 @@ const hueDelta = (a, b) => {
 };
 
 /* ---------- 解析主题块 ---------- */
-function blockAt(selector, fromIndex = 0) {
-  const at = css.indexOf(selector, fromIndex);
+function blockAt(selector, fromIndex = 0, source = css) {
+  const at = source.indexOf(selector, fromIndex);
   if (at < 0) throw new Error(`未找到主题块：${selector}`);
-  const open = css.indexOf('{', at);
+  const open = source.indexOf('{', at);
   let depth = 0;
   let i = open;
-  for (; i < css.length; i++) {
-    if (css[i] === '{') depth++;
-    else if (css[i] === '}') {
+  for (; i < source.length; i++) {
+    if (source[i] === '{') depth++;
+    else if (source[i] === '}') {
       depth--;
       if (depth === 0) break;
     }
   }
-  return css.slice(open, i + 1);
+  return source.slice(open, i + 1);
 }
 
 function tokensIn(body) {
@@ -106,10 +108,11 @@ function lightTokens() {
   }
 }
 
+const generatedTokens = selector => tokensIn(blockAt(selector, 0, generated));
 const themes = {
-  '浅色 light': lightTokens(),
-  '深色 dark（手动）': tokensIn(blockAt(':root[data-theme="dark"] {')),
-  '深色 dark（系统）': tokensIn(blockAt(':root:not([data-theme="light"]) {')),
+  '浅色 light': { ...generatedTokens(':root {'), ...lightTokens() },
+  '深色 dark（手动）': { ...generatedTokens(':root[data-theme="dark"] {'), ...tokensIn(blockAt(':root[data-theme="dark"] {')) },
+  '深色 dark（系统）': { ...generatedTokens(':root:not([data-theme="light"]) {'), ...tokensIn(blockAt(':root:not([data-theme="light"]) {')) },
 };
 
 /* ---------- 断言表 ---------- */

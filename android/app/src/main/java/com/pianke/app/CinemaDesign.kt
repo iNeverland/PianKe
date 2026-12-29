@@ -17,16 +17,16 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
 // 光音 2.0 uses logical pixels. Keep margins and gutters fixed as columns flex.
-internal val pageMargin = 20.dp
-internal val gridGap = 12.dp
+internal val pageMargin = DesignTokens.pageMargin
+internal val gridGap = DesignTokens.gridGap
 internal val sectionGap = 24.dp
 internal val fieldGap = 20.dp
-internal val fieldHeight = 52.dp
+internal val fieldHeight = DesignTokens.fieldHeight
 internal val dockClearance = 112.dp
 internal val mainPad = PaddingValues(start = pageMargin,end = pageMargin,bottom = dockClearance)
-internal val small = RoundedCornerShape(6.dp)
+internal val small = RoundedCornerShape(DesignTokens.radius)
 internal val round = RoundedCornerShape(12.dp)
-internal val modalShade = Color.Black.copy(alpha = .40f)
+internal val modalShade = Color.Black.copy(alpha = DesignTokens.modalShade)
 internal fun selectedTabBackground(dark: Boolean) =
     Color(0xFFEDEDED).copy(alpha = if (dark) .10f else .60f)
 internal val filledButtonContent = Color.White
@@ -67,7 +67,7 @@ internal val cinemaType = Typography(
     titleMedium = type(18,26,FontWeight.Medium),
     titleSmall = type(16,24,FontWeight.Medium),
     bodyLarge = type(16,24),
-    bodyMedium = type(14,22),
+    bodyMedium = type(DesignTokens.bodySize,DesignTokens.bodyLine),
     bodySmall = type(12,20),
     labelLarge = type(14,22,FontWeight.Medium),
     labelMedium = type(12,20,FontWeight.Medium),
