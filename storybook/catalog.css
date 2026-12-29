@@ -1,7 +1,9 @@
 body.sb-show-main, body.sb-show-main.sb-main-fullscreen, body.sb-show-main.sb-main-padded {
   height:auto; overflow:auto; user-select:text; -webkit-user-select:text;
 }
-#storybook-root { min-height: 100vh; color:var(--text-primary); background:var(--bg-primary) }
+body.sb-show-main.sb-main-centered { background:var(--bg-primary) }
+#storybook-root { color:var(--text-primary); background:var(--bg-primary) }
+.sb-main-fullscreen #storybook-root { min-height:100vh }
 .pk { max-width: 1060px; margin:auto; padding:clamp(20px,5vw,64px); line-height:1.65 }
 .pk h1 { font-size:clamp(26px,4vw,44px); font-weight:650; letter-spacing:-.035em; margin:8px 0 20px }
 .pk h2 { font-size:18px; font-weight:600; margin:24px 0 10px }
@@ -16,3 +18,10 @@ body.sb-show-main, body.sb-show-main.sb-main-fullscreen, body.sb-show-main.sb-ma
 .pk-control:disabled {opacity:.55;cursor:default}
 .pk-grid {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr));gap:20px}
 .pk input[type=range] {accent-color:var(--accent-text);width:100%}
+.mobile-sim {min-height:350px;max-width:390px;margin-top:16px;border:1px solid var(--border);border-radius:26px;display:flex;position:relative;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:20px}
+.mobile-sim :is(button,[role=dialog],[role=status],li,input:not([type=checkbox])) {color:inherit;background:var(--phone-card);border-radius:12px;padding:12px;min-height:48px;max-width:100%}
+.mobile-sim button {cursor:pointer}
+.mobile-sim button.phone-action,.mobile-sim button[aria-pressed=true] {background:var(--phone-brand);color:#12100C;padding-inline:20px}
+.mobile-sim [role=dialog], .mobile-sim [role=status] {text-align:center;box-shadow:0 2px 10px #0002}
+.mobile-sim li {margin-block:4px}
+.mobile-sim input:not([type=checkbox]) {display:block;border:1px solid currentColor;width:100%}
