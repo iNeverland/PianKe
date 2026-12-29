@@ -5,6 +5,25 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class HomeDesignTest {
+    @Test fun searchHintUsesAdditionOrderInsteadOfUpdatesOrPinning() {
+        val old = Film(id = "a", title = "旧片", added = "2025-08-11", updated = "2026-09-01", pin = true)
+        val fresh = Film(id = "b", title = " 最新影片 ", added = "2026-01-01")
+        val sameDay = fresh.copy(id = "c", title = "同日早些时候")
+        assertEquals("最新影片", Library(listOf(old, fresh, sameDay)).homeSearchHint())
+        assertEquals("搜索影视", Library().homeSearchHint())
+        assertEquals("旧片", Library(listOf(Film(title = " "), old.copy(added = ""))).homeSearchHint())
+    }
+
+    @Test fun annualTrendExcludesOtherYearsAndCountsEachFilmOncePerMonth() {
+        val db = Library(listOf(Film(id = "a")), listOf("2024-12-31","2025-02-01","2025-02-13","2026-01-01").map {
+            Entry(movie = "a", day = it, kind = "status", text = FINISHED)
+        })
+        val trend = db.trend(java.time.YearMonth.of(2025, 12))
+        assertEquals(12, trend.size)
+        assertEquals(listOf("a"), trend.values.flatten())
+        assertEquals(listOf("a"), trend[java.time.YearMonth.of(2025, 2)])
+    }
+
     private val film = Film(id = "a", title = "测试影片", status = "在看", ep = 7, total = 8, runtime = 118, poster = "poster")
     private val stills = listOf(Photo(movie = "other", image = "other-shot"), Photo(movie = "a", image = "mine"))
 

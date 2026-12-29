@@ -165,7 +165,7 @@ fun HomeDesign(vm: PianKe) {
         onDrawBehind { drawRect(brush) }
     }) {
         Column(Modifier.fillMaxSize().statusBarsPadding()) {
-            HomeHeader { vm.show("搜索影视") }
+            HomeHeader(vm, Modifier.padding(horizontal = pageMargin))
             if (db.films.isEmpty()) {
                 HomeEmptyLibrary { vm.show("添加") }
             } else {
@@ -246,10 +246,41 @@ fun HomeDesign(vm: PianKe) {
     if (showSort) SortSheet(orders, vm.homeSort, onDismiss = { showSort = false }) { vm.chooseHomeSort(it) }
 }
 
+// Same-day additions keep the server's newest-first order (local inserts prepend).
+internal fun Library.homeSearchHint(): String =
+    films.asSequence().filter { it.title.isNotBlank() }.maxByOrNull { it.added }
+        ?.title?.trim() ?: "搜索影视"
+
 @Composable
-private fun HomeHeader(search: () -> Unit) {
-    Box(Modifier.padding(start = pageMargin, end = pageMargin, bottom = 8.dp)) {
-        TabHeader("我的影院", HomeInk) { Tool(UiIcon.Search, "搜索影视", HomeInk, search) }
+internal fun HomeHeader(vm: PianKe, modifier: Modifier = Modifier) {
+    val db = vm.library
+    val hint = remember(db.films) { db.homeSearchHint() }
+    val glass = Color.White.copy(alpha = if (cinemaDark) .15f else .55f)
+    Row(
+        modifier.fillMaxWidth().padding(top = 12.dp, bottom = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        // Keep the touch targets independent of the slimmer artwork.
+        Box(
+            Modifier.weight(1f).heightIn(min = 48.dp)
+                .clickable(role = Role.Button, onClickLabel = "搜索影视") { vm.show("搜索影视") },
+            contentAlignment = Alignment.CenterStart
+        ) {
+            Row(
+                Modifier.fillMaxWidth().heightIn(min = 38.dp).background(glass, CircleShape)
+                    .padding(horizontal = 14.dp, vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Icon(UiIcon.Search, null, Modifier.size(19.dp), HomeBody)
+                Text(hint, color = HomeBody, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+        }
+        Box(Modifier.size(48.dp).clickable(role = Role.Button) { vm.show("年度总结") },
+            contentAlignment = Alignment.Center) {
+            Image(painterResource(R.drawable.annual_notebook), "年度总结", Modifier.size(36.dp))
+        }
     }
 }
 

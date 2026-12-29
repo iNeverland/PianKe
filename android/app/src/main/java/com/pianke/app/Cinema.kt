@@ -112,7 +112,7 @@ private fun HomeContent(vm: PianKe) {
     }
     LazyColumn(Modifier.fillMaxSize().systemBarsPadding(), contentPadding = mainPad) {
         item {
-            TabHeader("我的影院") { Tool(UiIcon.Search,"搜索影视") { vm.show("搜索影视") } }
+            HomeHeader(vm)
             if (recent.isNotEmpty()) {
                 Spacer(Modifier.height(12.dp))
                 Hero(vm, recent)
@@ -424,7 +424,10 @@ fun Search(vm: PianKe, title: String) {
     Column(Modifier.fillMaxSize().background(paper).systemBarsPadding().padding(horizontal = pageMargin)) {
         Bar(title)
         Spacer(Modifier.height(12.dp))
-        SearchField(if (filmSearch) "片名、年份、标签" else "搜索片名或日记内容",q,{
+        val hint = remember(db.films, filmSearch) {
+            if (filmSearch) db.homeSearchHint() else "搜索片名或日记内容"
+        }
+        SearchField(hint,q,{
             if (filmSearch && query.isNotEmpty()) {
                 history.remove(query)
                 history.add(0,query)

@@ -151,6 +151,7 @@ fun App(vm: PianKe) {
                                             "影片剧照" -> Viewer(vm, p.id, p.filter)
                                             "照片墙" -> Wall(vm)
                                             "数据统计" -> Stats(vm)
+                                            "年度总结" -> AnnualSummary(vm)
                                             "添加剧照" -> AddPhoto(vm,p.id)
                                             "演职员" -> if (f != null) CastPage(vm, f)
                                             "全部剧照" -> if (f != null) FilmStillsPage(vm, f)
