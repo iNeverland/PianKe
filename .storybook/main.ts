@@ -1,0 +1,12 @@
+import { defineMain } from '@storybook/react-vite/node'
+import { resolve } from 'node:path'
+
+export default defineMain({
+  stories: ['../storybook/**/*.mdx', '../storybook/**/*.stories.tsx'],
+  addons: ['@storybook/addon-a11y', '@storybook/addon-docs'],
+  framework: {
+    name: '@storybook/react-vite',
+    options: { builder: { viteConfigPath: resolve('.storybook/vite.config.ts') } },
+  },
+  core: { disableTelemetry: true },
+})

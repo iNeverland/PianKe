@@ -52,3 +52,6 @@ output/android-test/
 output/android-release/
 output/playwright/
 .playwright-cli/
+
+*storybook.log
+storybook-static
