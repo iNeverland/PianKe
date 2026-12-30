@@ -8,6 +8,7 @@ export default defineMain({
     name: '@storybook/react-vite',
     options: { builder: { viteConfigPath: resolve('.storybook/vite.config.ts') } },
   },
+  docs: { defaultName: '使用文档' },
   core: { disableTelemetry: true },
   features: { sidebarOnboardingChecklist: false },
 })

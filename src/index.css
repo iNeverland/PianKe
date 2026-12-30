@@ -1854,7 +1854,7 @@ select:focus-visible,
    ══  TAGS                                 ══
    ╚══════════════════════════════════════════ */
 
-.tag {
+.movie-tag {
   padding: 4px 12px;
   border-radius: 20px;
   font-size: 0.75rem;
@@ -3531,10 +3531,10 @@ body { background: var(--bg-deep); font-size: 0.875rem; line-height: var(--line-
 .detail-synopsis { font-size: 14px; line-height: 20px; }
 .detail-synopsis { text-align: left; line-height: 24px; }
 .status-btn,
-.tag,
+.movie-tag,
 .filter-chip { min-height: 28px; padding: 4px 10px; border-radius: 4px; font-size: 12px; line-height: var(--line-height-control); }
 .status-btn { border-color: var(--border); }
-.tag { background: var(--bg-secondary); border-color: transparent; }
+.movie-tag { background: var(--bg-secondary); border-color: transparent; }
 .tag-accent { background: var(--accent-dim); color: var(--accent-text); border-color: transparent; }
 
 .detail-status-switcher button,

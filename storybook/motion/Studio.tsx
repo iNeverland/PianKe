@@ -122,7 +122,7 @@ export function Studio({
   }, [run, duration, loop])
   return (
     <main className="pk lab">
-      <small>04 / MOTION　·　片刻</small>
+      <small>04 / 动效　·　片刻</small>
       <h1>{title}</h1>
       <p>{subtitle}</p>
       <div className="lab-body">

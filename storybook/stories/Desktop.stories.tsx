@@ -12,19 +12,24 @@ import Navigation from '@/components/layout/Sidebar'
 import TitleBar from '@/components/layout/TitleBar'
 
 export default {
-  title: '02 Desktop｜桌面端组件/Controls 控件',
+  id: '02-desktop｜桌面端组件-controls-控件',
+  title: '02 桌面端组件/控件',
   parameters: { layout: 'centered', docs: { story: { inline: false, height: '400px' } } },
   tags: ['autodocs'],
 }
 const log = fn().mockName('交互')
 const reference = <p className="pk-kicker">Arco 参考示例 · 待确认</p>
 export const Input = {
+  name: '输入框',
+  argTypes: { placeholder: { name: '占位文字' }, disabled: { name: '禁用' }, error: { name: '错误状态' } },
   args: { placeholder: '片名或年份', disabled: false, error: false },
   render: (args: { placeholder: string; disabled: boolean; error: boolean }) => (
     <Arco.Input aria-label="片名" className="form-input" {...args} onChange={log} />
   ),
 }
 export const Password = {
+  name: '密码框',
+  argTypes: { invalid: { name: '校验失败' } },
   args: { invalid: false },
   render: function Field({ invalid }: { invalid: boolean }) {
     const [value, set] = useState('')
@@ -32,6 +37,7 @@ export const Password = {
   },
 }
 export const Select = {
+  name: '选择器',
   render: function Choose() {
     const [value, set] = useState('电影')
     return (
@@ -48,6 +54,8 @@ export const Select = {
   },
 }
 export const Dialog = {
+  name: '弹窗',
+  argTypes: { title: { name: '标题' }, width: { name: '宽度' } },
   args: { title: '保存日记', width: '420px' },
   render: function Confirm(args: { title: string; width: string }) {
     const [open, set] = useState(false)
@@ -88,6 +96,7 @@ export const Dialog = {
   },
 }
 export const Toast = {
+  name: '轻提示',
   render: () => (
     <div className="pk-row">
       <Notifications />
@@ -101,6 +110,7 @@ export const Toast = {
   ),
 }
 export const ContextMenu = {
+  name: '右键菜单',
   render: function Surface() {
     const [position, set] = useState<{ x: number; y: number }>()
     return (
@@ -137,6 +147,7 @@ function Route() {
   return <output>当前路径 {useLocation().pathname}</output>
 }
 export const Sidebar = {
+  name: '侧边栏',
   parameters: { layout: 'fullscreen' },
   render: () => (
     <MemoryRouter>
@@ -150,16 +161,17 @@ export const Sidebar = {
   ),
 }
 export const WindowControls = {
-  name: 'Window Controls',
+  name: '窗口控制',
   parameters: { layout: 'fullscreen' },
   render: () => (
     <>
       <TitleBar />
-      <p className="pk">模拟 Windows 窗口 · 在 Actions 查看操作，关闭不会退出浏览器。</p>
+      <p className="pk">模拟 Windows 窗口 · 在「操作记录」查看操作，关闭不会退出浏览器。</p>
     </>
   ),
 }
 export const Radio = {
+  name: '单选框',
   render: function PosterCorners() {
     const [value, select] = useState('rounded')
     return (
@@ -186,6 +198,8 @@ export const Radio = {
   },
 }
 export const Checkbox = {
+  name: '复选框',
+  argTypes: { disabled: { name: '禁用' } },
   args: { disabled: false },
   render: (a: { disabled: boolean }) => (
     <>
@@ -197,6 +211,8 @@ export const Checkbox = {
   ),
 }
 export const Switch = {
+  name: '开关',
+  argTypes: { disabled: { name: '禁用' } },
   args: { disabled: false },
   render: (a: { disabled: boolean }) => (
     <>
@@ -206,6 +222,7 @@ export const Switch = {
   ),
 }
 export const Tooltip = {
+  name: '文字提示',
   render: () => (
     <>
       {reference}
@@ -216,6 +233,7 @@ export const Tooltip = {
   ),
 }
 export const Dropdown = {
+  name: '下拉菜单',
   render: () => (
     <>
       {reference}
@@ -234,6 +252,7 @@ export const Dropdown = {
   ),
 }
 export const Tabs = {
+  name: '标签页',
   render: () => (
     <>
       {reference}

@@ -3,7 +3,7 @@ import { Field, Graph, Studio, Track } from './Studio'
 import { bezierAt, springAt, toCompose, type Curve, type Spring as Model } from './physics'
 import tokens from '../generated/tokens.json'
 
-export default { title: '04 Motion｜动效/Studio 调试台' }
+export default { id: '04-motion｜动效-studio-调试台', title: '04 动效/调试台' }
 const ease = tokens.motion.easing.slice(13, -1).split(',').map(Number) as Curve
 const curves: Record<string, Curve> = {
   进入: ease,
@@ -12,11 +12,19 @@ const curves: Record<string, Curve> = {
   回弹: [0.34, 1.56, 0.64, 1],
 }
 const clamp = (n: number, lo = 0, hi = 1) => Math.max(lo, Math.min(hi, n))
+const presetLabels: Record<string, string> = {
+  fastSpatial: '快速位移',
+  spatial: '常规位移',
+  slowSpatial: '缓慢位移',
+  fastEffects: '快速反馈',
+  effects: '常规反馈',
+  slowEffects: '缓慢反馈',
+}
 const choices = (list: string[], value: string, set: (v: string) => void) => (
   <div className="pk-row">
     {list.map((v) => (
       <button key={v} className="pk-control" aria-pressed={v === value} onClick={() => set(v)}>
-        {v}
+        {presetLabels[v] ?? v}
       </button>
     ))}
   </div>
@@ -39,7 +47,8 @@ element.animate([{ ${property}: ${a} }, { ${property}: ${b} }],
 // Compose
 tween<Float>(durationMillis = ${ms}, easing = CubicBezierEasing(${c.map((x) => x + 'f').join(', ')}))`
 }
-export function Duration() {
+export const Duration = { name: '时长对比', render: DurationDemo }
+function DurationDemo() {
   const [ms, set] = useState(tokens.motion.enter)
   const [mode, choose] = useState('位移')
   const [other, compare] = useState(480)
@@ -85,7 +94,8 @@ export function Duration() {
   )
 }
 
-export function Bezier() {
+export const Bezier = { name: '贝塞尔曲线', render: BezierDemo }
+function BezierDemo() {
   const [c, set] = useState<Curve>(ease)
   const [ref, compare] = useState('标准')
   const [ms, time] = useState(720)
@@ -179,7 +189,8 @@ function fromPreset(name: string): Model {
   const { ratio, stiffness } = presets[name as keyof typeof presets]
   return { k: stiffness, c: 2 * ratio * Math.sqrt(stiffness), mass: 1, velocity: 0, distance: 160 }
 }
-export function Spring() {
+export const Spring = { name: '弹簧响应', render: SpringDemo }
+function SpringDemo() {
   const [p, set] = useState(() => fromPreset('spatial'))
   const [ref, compare] = useState('fastSpatial')
   const other = { ...fromPreset(ref), velocity: p.velocity, distance: p.distance }
@@ -228,7 +239,7 @@ offset.animateTo(targetValue = ${p.distance}f,
           />
           {field('velocity', '初始速度 /s', -800, 800)}
           {field('distance', '位移', 40, 320)}
-          <strong>Android 对照</strong>
+          <strong>移动端对照</strong>
           {choices(Object.keys(presets), ref, compare)}
           <button className="pk-control" onClick={() => set(fromPreset(ref))}>
             载入对照参数
@@ -244,7 +255,7 @@ offset.animateTo(targetValue = ${p.distance}f,
               key={i}
               secondary={!!i}
               t={fit(springAt(t / 1000, s))}
-              label={(i ? ref : '当前') + ' · ' + springAt(t / 1000, s).toFixed(1)}
+              label={(i ? presetLabels[ref] : '当前') + ' · ' + springAt(t / 1000, s).toFixed(1)}
             />
           ))}
           <p>
@@ -275,7 +286,8 @@ function style(i: number, t: number): CSSProperties {
     { overflow: 'hidden', height: Math.max(0, t * 145) + 'px', paddingBlock: 0, opacity: clamp(t) },
   ][i]
 }
-export function Transition() {
+export const Transition = { name: '转场动画', render: TransitionDemo }
+function TransitionDemo() {
   const [scene, choose] = useState('弹窗')
   const [ms, set] = useState(360)
   const [curve, select] = useState('进入')

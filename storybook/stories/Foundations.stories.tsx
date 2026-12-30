@@ -1,23 +1,61 @@
 import AppIcon from '@/components/common/AppIcon'
 import tokens from '../generated/tokens.json'
 
-export default { title: '01 Foundations｜基础规范/Design Tokens 设计变量' }
+export default { id: '01-foundations｜基础规范-design-tokens-设计变量', title: '01 基础规范/设计变量' }
+const labels: Record<string, string> = {
+  family: '字体',
+  lineHeight: '行高',
+  buttonSize: '按钮字号',
+  buttonWeight: '按钮字重',
+  level: '层级',
+  shade: '遮罩不透明度',
+  enter: '进入',
+  exit: '退出',
+  radius: '圆角',
+  padding: '内边距',
+  border: '描边',
+  fontSize: '字号',
+  weight: '字重',
+  brandLight: '浅色品牌色',
+  brandDark: '深色品牌色',
+  pageLight: '浅色页面背景',
+  surfaceDark: '深色表面',
+  onBrand: '品牌色上的文字',
+  textLight: '浅色模式文字',
+  textDark: '深色模式文字',
+  pageMargin: '页面边距',
+  gridGap: '网格间距',
+  fieldHeight: '输入框高度',
+  home: '首页',
+  search: '搜索',
+  filter: '筛选',
+  add: '添加',
+  edit: '编辑',
+  star: '收藏',
+  calendar: '日历',
+  close: '关闭',
+  check: '确认',
+  eye: '查看',
+  trash: '删除',
+  clock: '时间',
+}
 function Values({ data }: { data: Record<string, string | number> }) {
   return (
     <dl>
       {Object.entries(data).map(([key, val]) => (
         <div key={key} style={{ borderBottom: '1px solid var(--border)', paddingBlock: 12 }}>
-          <dt>{key}</dt>
+          <dt>{labels[key] ?? key}</dt>
           <dd style={{ fontFamily: 'monospace', overflowWrap: 'anywhere' }}>{val}</dd>
         </div>
       ))}
     </dl>
   )
 }
-export function Color() {
+export const Color = { name: '色彩与主题', render: ColorDemo }
+function ColorDemo() {
   return (
     <main className="pk">
-      <small>01 / COLOR & THEME</small>
+      <small>01 / 色彩与主题</small>
       <h1>界面用色</h1>
       <p>左侧为浅色，右侧为深色。文字前景和实体强调色承担不同任务。</p>
       {Object.entries(tokens.light)
@@ -44,32 +82,34 @@ export function Color() {
           .map(([k, v]) => (
             <div key={k}>
               <div style={{ height: 48, background: String(v), borderRadius: 6 }} />
-              {k} · {v}
+              {labels[k] ?? k} · {v}
             </div>
           ))}
       </div>
     </main>
   )
 }
-export function Typography() {
+export const Typography = { name: '字体排版', render: TypographyDemo }
+function TypographyDemo() {
   return (
     <main className="pk">
-      <small>01 / TYPOGRAPHY</small>
+      <small>01 / 字体排版</small>
       <h1>观影日记 2026</h1>
       <p>中文使用系统字体，数字可使用 Geist。移动端的字号与行高随系统字体缩放。</p>
       <Values data={tokens.type} />
-      <h2>Compose · Body Medium</h2>
+      <h2>移动端 · 中号正文</h2>
       <p>
         {tokens.android.bodySize} sp / {tokens.android.bodyLine} sp
       </p>
     </main>
   )
 }
-export function Layout() {
+export const Layout = { name: '布局与间距', render: LayoutDemo }
+function LayoutDemo() {
   const a = tokens.android
   return (
     <main className="pk">
-      <small>01 / LAYOUT</small>
+      <small>01 / 布局与间距</small>
       <h1>间距、圆角与层级</h1>
       <h2>Android · 布局间距</h2>
       {Object.entries({
@@ -80,7 +120,7 @@ export function Layout() {
       }).map(([k, v]) => (
         <div key={k} className="pk-row" style={{ marginBlock: 12 }}>
           <div style={{ height: 12, width: v * 3, background: 'var(--accent)' }} />
-          {k} · {v} dp
+          {labels[k] ?? k} · {v} dp
         </div>
       ))}
       <div className="pk-grid">
@@ -100,10 +140,11 @@ export function Layout() {
     </main>
   )
 }
-export function Icons() {
+export const Icons = { name: '图标', render: IconsDemo }
+function IconsDemo() {
   return (
     <main className="pk">
-      <small>01 / PULSOICON 7</small>
+      <small>01 / 图标</small>
       <h1>图标与反馈</h1>
       <p>点击或用键盘激活 AppIcon。Android 使用同版本的 Compose 子集。</p>
       <div className="pk-grid">
@@ -125,7 +166,7 @@ export function Icons() {
         ).map((name) => (
           <button className="pk-control pk-row" style={{ padding: 20 }} key={name}>
             <AppIcon name={name} width={26} height={26} />
-            {name}
+            {labels[name]}
           </button>
         ))}
       </div>

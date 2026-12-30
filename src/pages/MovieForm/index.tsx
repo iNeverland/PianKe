@@ -742,7 +742,7 @@ export default function MovieForm() {
               <div className="form-section-title">分类标签</div>
               <div className="flex flex-wrap gap-1.5">
                 {GENRE_OPTIONS.filter((g, i) => genresExpanded || i < 10 || form.genre.includes(g)).map((g) => (
-                  <button key={g} type="button" aria-pressed={form.genre.includes(g)} onClick={() => toggleGenre(g)} className={`tag tag-selectable${form.genre.includes(g) ? ' selected' : ''}`}>
+                  <button key={g} type="button" aria-pressed={form.genre.includes(g)} onClick={() => toggleGenre(g)} className={`movie-tag tag-selectable${form.genre.includes(g) ? ' selected' : ''}`}>
                     <span className="control-text">{g}</span>
                   </button>
                 ))}
@@ -763,7 +763,7 @@ export default function MovieForm() {
                       type="button"
                       onClick={() => removeTag(t)}
                       aria-label={`移除标签 ${t}`}
-                      className="tag tag-accent cursor-pointer border-none"
+                      className="movie-tag tag-accent cursor-pointer border-none"
                     >
                       <span className="control-text">{t}</span> <AppIcon name="close" />
                     </button>

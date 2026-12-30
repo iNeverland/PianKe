@@ -6,11 +6,18 @@ import { useLayoutEffect } from 'react'
 import { definePreview } from '@storybook/react-vite'
 import addonA11y from '@storybook/addon-a11y'
 import addonDocs from '@storybook/addon-docs'
+import { localize } from './zh'
+
+if (typeof document !== 'undefined') {
+  const docs = document.getElementById('storybook-docs')
+  if (docs) localize(docs)
+}
 
 export default definePreview({
   addons: [addonA11y(), addonDocs()],
   globalTypes: {
     theme: {
+      name: '主题',
       toolbar: {
         icon: 'mirror',
         dynamicTitle: true,

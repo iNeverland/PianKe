@@ -1,28 +1,33 @@
 import { Meta, Canvas } from '@storybook/addon-docs/blocks'
 import * as Controls from '../stories/Desktop.stories'
 
-<Meta title="05 Interaction｜交互规范/02 规范模板 · 弹窗" />
+<Meta title="05 交互规范/02 规范模板 · 弹窗" />
 
 # 确认弹窗
 
-复制此页时替换组件引用和下表各项。页面来源为桌面端 Modal。
+弹窗与按钮直接使用桌面端的 `Modal` 和 `ActionButton`。「观影日记」卡片和保存流程仅用于演示，不会写入片库。
 
-| 交付项 | 弹窗示例 |
-|---|---|
-| 01 功能定义 | 在返回页面前确认是否保存观影日记 |
-| 02 使用场景 | 操作影响持久数据，用户需要核对结果 |
-| 03 不适用场景 | 普通保存成功通知使用 Toast |
-| 04 视觉规范 | 采用当前主题浮层、边界色与遮罩，示例宽度 420px |
-| 05 组件状态 | 关闭、进入、打开、退出 |
-| 06 交互触发 | 点击打开按钮，键盘 Enter 或空格激活 |
-| 07 行为与反馈 | 焦点转入浮层，背景不可交互，关闭后恢复焦点 |
-| 08 动效 | 进入 180ms，退出 120ms，减少动态效果时检查立即卸载 |
-| 09 触觉 | 桌面无，移动端待确认 |
-| 10 异常边界 | 嵌套时仅关闭顶层，快速重开不应被旧退出任务卸载 |
-| 11 平台差异 | 桌面 Esc，Android 系统返回，分别验收 |
-| 12 交互演示 | 下方示例使用本地状态，不保存数据 |
-| 13 实现代码 | 展开示例代码。源文件 src/components/common/Modal.tsx |
-| 14 验收标准 | Tab 不离开浮层，Esc 后焦点回到按钮，背景恢复滚动 |
-| 15 Figma | 待确认 |
+<table>
+  <thead>
+    <tr><th scope="col">交付项</th><th scope="col">弹窗示例</th></tr>
+  </thead>
+  <tbody>
+    <tr><th scope="row">01 功能定义</th><td>在返回页面前确认是否保存观影日记</td></tr>
+    <tr><th scope="row">02 使用场景</th><td>操作影响持久数据，用户需要核对结果</td></tr>
+    <tr><th scope="row">03 不适用场景</th><td>普通保存成功通知使用轻提示</td></tr>
+    <tr><th scope="row">04 视觉规范</th><td>采用当前主题浮层、边界色与遮罩，示例宽度 420px</td></tr>
+    <tr><th scope="row">05 组件状态</th><td>关闭、进入、打开、退出</td></tr>
+    <tr><th scope="row">06 交互触发</th><td>点击打开按钮，键盘 Enter 或空格激活</td></tr>
+    <tr><th scope="row">07 行为与反馈</th><td>焦点转入浮层，背景不可交互，关闭后恢复焦点</td></tr>
+    <tr><th scope="row">08 动效</th><td>进入 180ms，退出 120ms，减少动态效果时检查立即卸载</td></tr>
+    <tr><th scope="row">09 触觉</th><td>桌面无，移动端待确认</td></tr>
+    <tr><th scope="row">10 异常边界</th><td>嵌套时仅关闭顶层，快速重开不应被旧退出任务卸载</td></tr>
+    <tr><th scope="row">11 平台差异</th><td>桌面 Esc，Android 系统返回，分别验收</td></tr>
+    <tr><th scope="row">12 交互演示</th><td>下方示例使用本地状态，不保存数据</td></tr>
+    <tr><th scope="row">13 实现代码</th><td>展开示例代码。源文件 src/components/common/Modal.tsx</td></tr>
+    <tr><th scope="row">14 验收标准</th><td>Tab 不离开浮层，Esc 后焦点回到按钮，背景恢复滚动</td></tr>
+    <tr><th scope="row">15 Figma</th><td>待确认</td></tr>
+  </tbody>
+</table>
 
 <Canvas of={Controls.Dialog} />

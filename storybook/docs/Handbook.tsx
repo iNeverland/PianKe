@@ -131,7 +131,7 @@ export function Handbook({ android = false }: { android?: boolean }) {
     [
       '平台差异',
       android
-        ? 'Web 只示意状态，原生手势和系统栏在设备验收'
+        ? '网页只示意状态，原生手势和系统栏在设备验收'
         : '浏览器无系统窗口权限，桌面行为需在 Electron 验证',
     ],
     [

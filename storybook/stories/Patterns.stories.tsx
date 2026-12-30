@@ -7,9 +7,10 @@ import Modal from '@/components/common/Modal'
 import Toast, { showToast } from '@/components/common/Toast'
 import { Input } from '@arco-design/web-react'
 
-export default { title: '06 Patterns｜设计模式/Library 片库' }
+export default { id: '06-patterns｜设计模式-library-片库', title: '06 设计模式/片库' }
 const states = ['导航', '加载', '空状态', '错误', '成功', '表单', '搜索', '二次确认']
-export function Library() {
+export const Library = { name: '片库状态', render: LibraryDemo }
+function LibraryDemo() {
   const [state, set] = useState(6)
   const [q, change] = useState('')
   const [open, toggle] = useState(false)
@@ -22,7 +23,7 @@ export function Library() {
   }
   return (
     <main className="pk">
-      <small>06 / PATTERNS</small>
+      <small>06 / 设计模式</small>
       <h1>片库状态</h1>
       <nav className="pk-row" aria-label="选择页面状态">
         {states.map((s, i) => (

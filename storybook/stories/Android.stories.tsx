@@ -2,7 +2,7 @@ import { useState, type CSSProperties, type ReactNode } from 'react'
 import { Copy } from '../motion/Studio'
 import tokens from '../generated/tokens.json'
 
-export default { title: '03 Android｜移动端组件/Components 原生规范' }
+export default { id: '03-android｜移动端组件-components-原生规范', title: '03 移动端组件/原生规范' }
 
 function Device({
   name,
@@ -23,7 +23,7 @@ function Device({
   const brand = dark ? a.brandDark : a.brandLight
   return (
     <main className="pk">
-      <small>03 / ANDROID　·　WEB 模拟</small>
+      <small>03 / 移动端　·　网页模拟</small>
       <h1>{name}</h1>
       <p>网页仅演示交互。动画、布局、触觉及无障碍以 Android 原生验收为准。</p>
       <div className="pk-grid" style={{ marginTop: 28 }}>
@@ -59,7 +59,8 @@ function Device({
     </main>
   )
 }
-export function Button() {
+export const Button = { name: '按钮', render: ButtonDemo }
+function ButtonDemo() {
   const [done, set] = useState(false)
   return (
     <Device
@@ -74,7 +75,8 @@ export function Button() {
     </Device>
   )
 }
-export function TextField() {
+export const TextField = { name: '输入框', render: TextFieldDemo }
+function TextFieldDemo() {
   return (
     <Device
       name="输入框"
@@ -88,7 +90,8 @@ export function TextField() {
     </Device>
   )
 }
-export function Checkbox() {
+export const Checkbox = { name: '复选框', render: CheckboxDemo }
+function CheckboxDemo() {
   return (
     <Device
       name="复选框"
@@ -103,7 +106,8 @@ export function Checkbox() {
     </Device>
   )
 }
-export function Switch() {
+export const Switch = { name: '开关', render: SwitchDemo }
+function SwitchDemo() {
   const [checked, set] = useState(true)
   return (
     <Device
@@ -120,7 +124,8 @@ export function Switch() {
     </Device>
   )
 }
-export function TopAppBar() {
+export const TopAppBar = { name: '顶部导航栏', render: TopAppBarDemo }
+function TopAppBarDemo() {
   const [detail, set] = useState(true)
   return (
     <Device
@@ -133,7 +138,8 @@ export function TopAppBar() {
     </Device>
   )
 }
-export function BottomNavigation() {
+export const BottomNavigation = { name: '底部导航', render: BottomNavigationDemo }
+function BottomNavigationDemo() {
   const [tab, set] = useState('影院')
   return (
     <Device
@@ -184,13 +190,16 @@ function Overlay({ sheet }: { sheet: boolean }) {
     </Device>
   )
 }
-export function BottomSheet() {
+export const BottomSheet = { name: '底部弹层', render: BottomSheetDemo }
+function BottomSheetDemo() {
   return <Overlay sheet />
 }
-export function Dialog() {
+export const Dialog = { name: '弹窗', render: DialogDemo }
+function DialogDemo() {
   return <Overlay sheet={false} />
 }
-export function Snackbar() {
+export const Snackbar = { name: '消息提示', render: SnackbarDemo }
+function SnackbarDemo() {
   const [show, set] = useState(false)
   return (
     <Device
@@ -207,7 +216,8 @@ export function Snackbar() {
     </Device>
   )
 }
-export function List() {
+export const List = { name: '列表', render: ListDemo }
+function ListDemo() {
   return (
     <Device
       name="列表"
@@ -223,7 +233,8 @@ export function List() {
     </Device>
   )
 }
-export function Card() {
+export const Card = { name: '卡片', render: CardDemo }
+function CardDemo() {
   const [open, set] = useState(false)
   return (
     <Device
@@ -240,7 +251,8 @@ export function Card() {
     </Device>
   )
 }
-export function FloatingActionButton() {
+export const FloatingActionButton = { name: '悬浮按钮', render: FloatingActionButtonDemo }
+function FloatingActionButtonDemo() {
   const [show, set] = useState(false)
   return (
     <Device

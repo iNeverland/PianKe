@@ -5,12 +5,16 @@ import { join } from 'node:path'
 const folder = 'storybook-static'
 const read = (name) => readFileSync(join(folder, name), 'utf8')
 const entries = Object.values(JSON.parse(read('index.json')).entries)
-const groups = ['Overview', 'Foundations', 'Desktop', 'Android', 'Motion', 'Interaction', 'Patterns']
+const groups = ['概览', '基础规范', '桌面端组件', '移动端组件', '动效', '交互规范', '设计模式']
 for (const [i, group] of groups.entries()) {
   assert(
     entries.some((e) => e.title.startsWith('0' + i + ' ' + group)),
     'Missing ' + group,
   )
+}
+for (const entry of entries) {
+  assert(!/[a-z]/i.test(entry.title), 'Untranslated title: ' + entry.title)
+  assert(!/[a-z]/i.test(entry.name), 'Untranslated entry: ' + entry.name)
 }
 const hosts = readFileSync('src/lib/pocketbase.ts', 'utf8').match(/https:\/\/[\w.-]+/g) || []
 for (const path of readdirSync(folder, { recursive: true })) {

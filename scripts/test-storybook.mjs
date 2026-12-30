@@ -7,7 +7,7 @@ const stories = Object.values(JSON.parse(readFileSync('storybook-static/index.js
   (e) => e.type === 'story',
 )
 assert(
-  stories.some((x) => x.name === 'Dialog'),
+  stories.some((x) => x.name === '弹窗'),
   'Missing dialog story',
 )
 const server = await preview({
@@ -22,6 +22,21 @@ const errors = [],
   issues = []
 try {
   const page = await browser.newPage()
+  // Check what the UI would copy without modifying the user's clipboard.
+  await page.addInitScript(() => {
+    navigator.clipboard.writeText = async (value) => {
+      window.copiedSource = value
+    }
+  })
+  async function checkCopy(button, pre, fragment) {
+    // Storybook refreshes generated source asynchronously after a control changes.
+    const source = pre.filter({ hasText: fragment })
+    await source.waitFor()
+    const code = await source.innerText()
+    await button.click()
+    await page.waitForFunction(() => typeof window.copiedSource === 'string')
+    assert.equal(await page.evaluate(() => window.copiedSource), code)
+  }
   page.setDefaultTimeout(7000)
   page.on('pageerror', (e) => errors.push(e.message))
   await page.route('**/*', (route) => {
@@ -46,7 +61,7 @@ try {
       assert.equal(await timeline.inputValue(), value)
       await button('播放').click()
       await button('重置').click()
-      if (story.name === 'Bezier') {
+      if (story.name === '贝塞尔曲线') {
         const handle = page.locator('.lab-handle').first()
         await handle.scrollIntoViewIfNeeded()
         const rect = await handle.boundingBox()
@@ -58,15 +73,22 @@ try {
         await page.mouse.up()
         assert(Number(await page.getByRole('spinbutton', { name: 'X1' }).inputValue()) > 0.2)
       }
-      if (story.name === 'Spring') {
+      if (story.name === '弹簧响应') {
         await page.getByRole('spinbutton', { name: '质量 m' }).fill('2')
         assert((await page.locator('.lab pre').innerText()).includes('stiffness = 190f'))
       }
-      if (story.name === 'Transition') {
+      if (story.name === '转场动画') {
         await button('展开收起').click()
         assert((await page.locator('.lab pre').innerText()).includes('145px'))
+        // Audit the fully expanded hold frame, independent of the screen's frame rate.
+        await timeline.click()
+        await button('播放').waitFor()
+        assert.equal(
+          await page.locator('.lab-scene article').evaluate((el) => getComputedStyle(el).opacity),
+          '1',
+        )
       }
-      if (story.name === 'Spring') {
+      if (story.name === '弹簧响应') {
         await button('重置').click()
         await page.waitForTimeout(120)
         assert.equal(await timeline.inputValue(), '0', 'Reset must stay paused')
@@ -91,26 +113,26 @@ try {
         )
       }
     }
-    if (process.env.CATALOG_SHOTS && ['Bezier', 'Spring', 'Color', 'Dialog'].includes(story.name)) {
+    if (process.env.CATALOG_SHOTS && ['贝塞尔曲线', '弹簧响应', '色彩与主题', '弹窗'].includes(story.name)) {
       await page.screenshot({ path: 'output/playwright/catalog-' + story.name + '.png', fullPage: true })
     }
     if (story.title.startsWith('03 ')) {
-      await page.getByText(/WEB 模拟/).waitFor()
+      await page.getByText(/网页模拟/).waitFor()
       await button('深色预览').click()
     }
-    if (story.name === 'Dialog' && story.title.startsWith('02 ')) {
+    if (story.name === '弹窗' && story.title.startsWith('02 ')) {
       await button('打开弹窗').click()
       await page.getByRole('dialog').waitFor()
       await page.keyboard.press('Escape')
       await page.getByRole('dialog').waitFor({ state: 'detached' })
       assert(await button('打开弹窗').evaluate((el) => el === document.activeElement))
     }
-    if (story.name === 'Window Controls') {
+    if (story.name === '窗口控制') {
       await button('最大化').click()
       await button('还原').click()
       await button('关闭').click()
     }
-    if (story.name === 'Default' && story.title.includes('Button')) {
+    if (story.name === '默认' && story.title.includes('按钮')) {
       const control = button('添加影片')
       await control.hover()
       await page.mouse.down()
@@ -118,7 +140,7 @@ try {
       await page.mouse.up()
       assert.equal(await control.evaluate((el) => getComputedStyle(el).fontSize), '14px')
     }
-    if (story.name === 'Password') {
+    if (story.name === '密码框') {
       await button('显示密码').click()
       await button('隐藏密码').click()
     }
@@ -144,7 +166,7 @@ try {
     )
     if (violations.length) issues.push([story.id, violations])
   }
-  const probe = stories.find((e) => e.name === 'Bezier')
+  const probe = stories.find((e) => e.name === '贝塞尔曲线')
   await page.setViewportSize({ width: 375, height: 760 })
   await page.emulateMedia({ reducedMotion: 'reduce', colorScheme: 'dark' })
   await page.goto(base + '/iframe.html?viewMode=story&catalogTest=1&globals=theme:system&id=' + probe.id)
@@ -158,6 +180,38 @@ try {
   for (const entry of docs) {
     console.log(entry.id)
     await page.goto(base + '/iframe.html?viewMode=docs&id=' + entry.id)
+    if (entry.title.endsWith('输入与反馈') || entry.title.endsWith('规范模板 · 弹窗')) {
+      const rows = page.locator('#storybook-docs table tbody tr')
+      await rows.first().waitFor()
+      assert.equal(await rows.count(), entry.title.endsWith('输入与反馈') ? 10 : 15)
+    }
+    if (entry.title.endsWith('规范模板 · 弹窗')) {
+      await page
+        .locator('#storybook-docs button')
+        .filter({ hasText: /显示代码/ })
+        .first()
+        .click()
+      const tags = page.locator('#storybook-docs pre .token.tag')
+      await tags.first().waitFor()
+      assert(
+        await tags.evaluateAll((nodes) =>
+          nodes.every((node) => {
+            const style = getComputedStyle(node)
+            return (
+              style.backgroundColor === 'rgba(0, 0, 0, 0)' &&
+              style.padding === '0px' &&
+              style.display === 'inline'
+            )
+          }),
+        ),
+        'JSX syntax tokens must not inherit movie tag styling',
+      )
+      await checkCopy(
+        page.getByText('复制代码', { exact: true }).first(),
+        page.locator('#storybook-docs pre').first(),
+        '<Modal',
+      )
+    }
     if (entry.title.endsWith('00 组件来源') || entry.title.endsWith('00 原生验收')) {
       const picker = page.getByLabel('选择组件')
       await picker.waitFor()
@@ -181,6 +235,29 @@ try {
         throw e
       })
   }
+  const legacyDocs = '05-interaction｜交互规范-02-规范模板-·-弹窗--docs'
+  await page.goto(base + '/?path=/docs/' + encodeURIComponent(legacyDocs))
+  await page.frameLocator('#storybook-preview-iframe').getByRole('heading', { name: '确认弹窗' }).waitFor()
+  const example = stories.find((e) => e.id.endsWith('--default'))
+  await page.goto(base + '/?path=/story/' + encodeURIComponent(example.id))
+  await page.getByPlaceholder('搜索组件').waitFor()
+  await page.getByRole('button', { name: '视口大小' }).waitFor()
+  for (const name of [/控件/, '操作记录', '交互测试', '无障碍']) {
+    await page.getByRole('tab', { name }).waitFor()
+  }
+  const status = page.locator('#control-status')
+  assert.equal(await status.locator('option:disabled').innerText(), '请选择…')
+  const resetOption = page.locator('#control-className option').first()
+  assert.equal(await resetOption.innerText(), '请选择…')
+  assert.equal(await resetOption.getAttribute('value'), 'Choose option...')
+  await status.selectOption({ label: '警告' })
+  await page.frameLocator('#storybook-preview-iframe').locator('.arco-btn-status-warning').waitFor()
+  await page.getByRole('tab', { name: '代码' }).click()
+  await checkCopy(
+    page.getByText('复制', { exact: true }).first(),
+    page.locator('pre').first(),
+    'status="warning"',
+  )
   console.log(JSON.stringify({ errors, issues }))
   assert.deepEqual(errors, [])
   assert.deepEqual(
