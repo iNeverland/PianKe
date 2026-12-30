@@ -1,3 +1,5 @@
+import ActionButton from '@/components/common/ActionButton'
+import Panel from '@/components/common/Panel'
 import { useState, type CSSProperties, type PointerEvent } from 'react'
 import { Field, Graph, Studio, Track } from './Studio'
 import { bezierAt, springAt, toCompose, type Curve, type Spring as Model } from './physics'
@@ -23,9 +25,14 @@ const presetLabels: Record<string, string> = {
 const choices = (list: string[], value: string, set: (v: string) => void) => (
   <div className="pk-row">
     {list.map((v) => (
-      <button key={v} className="pk-control" aria-pressed={v === value} onClick={() => set(v)}>
+      <ActionButton
+        key={v}
+        className={v === value ? 'btn btn-primary btn-sm' : 'btn btn-secondary btn-sm'}
+        aria-pressed={v === value}
+        onClick={() => set(v)}
+      >
         {presetLabels[v] ?? v}
-      </button>
+      </ActionButton>
     ))}
   </div>
 )
@@ -241,9 +248,9 @@ offset.animateTo(targetValue = ${p.distance}f,
           {field('distance', '位移', 40, 320)}
           <strong>移动端对照</strong>
           {choices(Object.keys(presets), ref, compare)}
-          <button className="pk-control" onClick={() => set(fromPreset(ref))}>
+          <ActionButton className="btn btn-secondary btn-sm" onClick={() => set(fromPreset(ref))}>
             载入对照参数
-          </button>
+          </ActionButton>
         </>
       }
     >
@@ -317,10 +324,13 @@ setTimeout(() => enter.reverse(), 400)`}
     >
       {(time) => (
         <div className="lab-scene">
-          <article style={style(i, bezierAt(Math.min(time, ms * 2 + 400 - time) / ms, curves[curve]))}>
+          <Panel
+            className="form-section-card"
+            style={style(i, bezierAt(Math.min(time, ms * 2 + 400 - time) / ms, curves[curve]))}
+          >
             <h2>记录观影</h2>
             <p>本次进度已保存到日记。</p>
-          </article>
+          </Panel>
         </div>
       )}
     </Studio>

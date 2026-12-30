@@ -7,7 +7,7 @@ const stories = Object.values(JSON.parse(readFileSync('storybook-static/index.js
   (e) => e.type === 'story',
 )
 assert(
-  stories.some((x) => x.name === '弹窗'),
+  stories.some((x) => x.name === '放弃修改弹窗'),
   'Missing dialog story',
 )
 const server = await preview({
@@ -84,7 +84,7 @@ try {
         await timeline.click()
         await button('播放').waitFor()
         assert.equal(
-          await page.locator('.lab-scene article').evaluate((el) => getComputedStyle(el).opacity),
+          await page.locator('.lab-scene .app-panel').evaluate((el) => getComputedStyle(el).opacity),
           '1',
         )
       }
@@ -113,14 +113,92 @@ try {
         )
       }
     }
-    if (process.env.CATALOG_SHOTS && ['贝塞尔曲线', '弹簧响应', '色彩与主题', '弹窗'].includes(story.name)) {
+    if (
+      process.env.CATALOG_SHOTS &&
+      ['贝塞尔曲线', '弹簧响应', '色彩与主题', '放弃修改弹窗'].includes(story.name)
+    ) {
       await page.screenshot({ path: 'output/playwright/catalog-' + story.name + '.png', fullPage: true })
     }
     if (story.title.startsWith('03 ')) {
-      await page.getByText(/网页模拟/).waitFor()
-      await button('深色预览').click()
+      await page.getByText(/原生渲染/).waitFor()
+      const screenshots = page.locator('.native-preview img')
+      assert.equal(await screenshots.count(), 2)
+      for (const image of await screenshots.all()) {
+        await image.evaluate((el) => el.decode())
+        assert(await image.evaluate((el) => el.naturalWidth > 300 && el.naturalHeight > 400))
+      }
+      assert(await screenshots.first().isVisible())
+      await page.locator('html').evaluate((el) => {
+        el.dataset.theme = 'dark'
+      })
+      assert(await screenshots.last().isVisible())
+      assert(!(await screenshots.first().isVisible()))
+      await page.locator('html').evaluate((el) => {
+        el.dataset.theme = 'light'
+      })
     }
-    if (story.name === '弹窗' && story.title.startsWith('02 ')) {
+    if (story.title.startsWith('02 ') && story.name === '影片标题输入框') {
+      const field = page.locator('#form-title')
+      await field.fill('片刻')
+      assert.equal(await field.inputValue(), '片刻')
+    }
+    if (story.name === '海报圆角单选') {
+      await page.getByText('直角', { exact: true }).click()
+      assert(await page.getByRole('radio', { name: '直角' }).isChecked())
+    }
+    if (story.name === '按集记录进度' || story.name === '想看置顶') {
+      const toggle = page.locator('button[aria-pressed]').first()
+      await toggle.click()
+      assert.equal(await toggle.getAttribute('aria-pressed'), 'true')
+      await toggle.click()
+      assert.equal(await toggle.getAttribute('aria-pressed'), 'false')
+    }
+    if (story.name === '观看状态切换') {
+      await button('已看完').click()
+      assert.equal(await button('已看完').getAttribute('aria-pressed'), 'true')
+    }
+    if (story.name === '侧栏悬停提示') {
+      await button('日记').hover()
+      await page.waitForFunction(
+        () =>
+          getComputedStyle(document.querySelector('button[aria-label="日记"] .nav-tooltip')).opacity === '1',
+      )
+      await page.mouse.move(500, 300)
+    }
+    if (story.name === '侧边栏') {
+      await button('个人中心').click()
+      await page.locator('#profile-name').waitFor()
+      await page.keyboard.press('Escape')
+      await page.getByRole('dialog').waitFor({ state: 'detached' })
+    }
+    if (story.name === '首页筛选与排序') {
+      await button('排序').click()
+      await button('最新上映').click()
+      assert.equal(await button('排序').getAttribute('aria-expanded'), 'false')
+      await button('筛选').click()
+      await button('剧集').click()
+      await page.keyboard.press('Escape')
+      assert.equal(await page.locator('.movie-card').count(), 1)
+      assert(await button('筛选').evaluate((el) => el === document.activeElement))
+    }
+    if (story.name === '影片右键菜单') {
+      await page.locator('.movie-card').first().click({ button: 'right' })
+      await page.getByText('标记看完', { exact: true }).first().waitFor()
+      await page.keyboard.press('Escape')
+    }
+    if (story.name === '片库状态') {
+      await button('搜索').click()
+      await page.getByLabel('搜索影视').fill('山间')
+      await page.waitForFunction(() => document.querySelectorAll('.movie-card').length === 1)
+      await button('添加').click()
+      await page.locator('#form-title').fill('片刻')
+      await button('按集记录进度').click()
+      await button('首页').click()
+      await page.getByRole('dialog').waitFor()
+      await button('放弃修改').click()
+      await page.locator('.movie-card').first().waitFor()
+    }
+    if (story.name === '放弃修改弹窗') {
       await button('打开弹窗').click()
       await page.getByRole('dialog').waitFor()
       await page.keyboard.press('Escape')
@@ -209,7 +287,7 @@ try {
       await checkCopy(
         page.getByText('复制代码', { exact: true }).first(),
         page.locator('#storybook-docs pre').first(),
-        '<Modal',
+        '<DiscardMovieDialog',
       )
     }
     if (entry.title.endsWith('00 组件来源') || entry.title.endsWith('00 原生验收')) {

@@ -91,7 +91,7 @@ private fun HomeContent(vm: PianKe) {
     var showSort by rememberSaveable { mutableStateOf(false) }
     val filters = listOf(type,status,score).count { it != 0 }
     fun clearFilters() { type = 0; status = 0; score = 0 }
-    val orders = listOf("最近添加","最近观看","公众评分","上映年份","片名排序")
+    val orders = homeSortLabels
     val recent = remember(db) { db.recent() }
     val columns = currentPosterColumns()
     val films = remember(db, type, status, score, sort) {

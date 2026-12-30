@@ -1,3 +1,4 @@
+import ActionButton from '@/components/common/ActionButton'
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { useReducedMotion } from 'motion/react'
 import './studio.css'
@@ -54,8 +55,8 @@ export function Field({
 export function Copy({ text, label = '复制代码' }: { text: string; label?: string }) {
   const [feedback, set] = useState('')
   return (
-    <button
-      className="pk-control"
+    <ActionButton
+      className="btn btn-secondary btn-sm"
       onClick={async () => {
         try {
           await navigator.clipboard.writeText(text)
@@ -67,7 +68,7 @@ export function Copy({ text, label = '复制代码' }: { text: string; label?: s
       }}
     >
       {feedback || label}
-    </button>
+    </ActionButton>
   )
 }
 
@@ -146,17 +147,17 @@ export function Studio({
             </output>
           </div>
           <div className="pk-row">
-            <button
-              className="pk-control"
+            <ActionButton
+              className="btn btn-secondary btn-sm"
               onClick={() => (run ? setRun(null) : begin(ms >= duration ? 0 : ms))}
             >
               {run ? '暂停' : '播放'}
-            </button>
-            <button className="pk-control" onClick={() => begin(0)}>
+            </ActionButton>
+            <ActionButton className="btn btn-secondary btn-sm" onClick={() => begin(0)}>
               重播
-            </button>
-            <button
-              className="pk-control"
+            </ActionButton>
+            <ActionButton
+              className={loop ? 'btn btn-primary btn-sm' : 'btn btn-secondary btn-sm'}
               aria-pressed={loop}
               onClick={() => {
                 if (run) begin(ms)
@@ -164,9 +165,9 @@ export function Studio({
               }}
             >
               循环
-            </button>
-            <button
-              className="pk-control"
+            </ActionButton>
+            <ActionButton
+              className="btn btn-secondary btn-sm"
               onClick={() => {
                 reset()
                 incrementReset((v) => v + 1)
@@ -175,7 +176,7 @@ export function Studio({
               }}
             >
               重置
-            </button>
+            </ActionButton>
           </div>
           {reduced && <p>系统已开启减少动效，可手动播放。</p>}
         </section>

@@ -175,7 +175,6 @@ export default function MovieCard({ movie, recent, onStatusChange, onDelete }: M
         onPointerLeave={cancelLongPress}
         onPointerCancel={cancelLongPress}
         title={[movie.title, movie.titleOriginal, movie.releaseDate?.slice(0, 4)].filter(Boolean).join(' · ')}
-        aria-label={`查看《${movie.title}》详情`}
         className="movie-card"
       >
         <div className="movie-poster">
@@ -196,7 +195,7 @@ export default function MovieCard({ movie, recent, onStatusChange, onDelete }: M
               style={imgLoaded ? undefined : { opacity: 0 }}
             />
           ) : !posterPending && (
-            <div className="poster-fallback">
+            <div className="poster-fallback" aria-hidden="true">
               <small>PianKe</small><strong>{movie.title}</strong><span>{movie.releaseDate?.slice(0, 4)} · {movie.mediaType}</span>
             </div>
           )}
@@ -247,6 +246,7 @@ export default function MovieCard({ movie, recent, onStatusChange, onDelete }: M
             )}
           </div>}
         </div>
+        <span className="sr-only">查看详情</span>
       </button>
       {finishing && <FinishWatchingModal open movieTitle={movie.title} onClose={() => setFinishing(false)}
         onComplete={async data => {

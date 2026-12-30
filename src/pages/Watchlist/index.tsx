@@ -1,3 +1,4 @@
+import PinButton from '@/components/movie/PinButton';
 import { cloudApi } from '@/lib/cloudApi';
 import ActionButton from '@/components/common/ActionButton';
 import AppIcon from '@/components/common/AppIcon';
@@ -129,13 +130,7 @@ export default function Watchlist() {
               </div>
 
               <div className="quick-actions">
-                <ActionButton
-                  onClick={() => handleTogglePin(movie)}
-                  className="quick-action-btn pin-toggle" aria-pressed={isPinned}
-                  title={isPinned ? '取消置顶' : '置顶'}
-                >
-                  {isPinned ? '已置顶' : '置顶'}
-                </ActionButton>
+                <PinButton isPinned={isPinned} onToggle={() => handleTogglePin(movie)} />
                 <ActionButton
                   onClick={() => handleMarkAsWatching(movie)}
                   className="quick-action-btn primary"

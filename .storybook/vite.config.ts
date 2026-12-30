@@ -9,8 +9,8 @@ export default defineConfig({
   resolve: {
     alias: [
       { find: /^@\/platform$/, replacement: resolve('storybook/mocks/platform.ts') },
-      { find: /^@\/pages\/Profile$/, replacement: resolve('storybook/mocks/Profile.tsx') },
-      { find: /^@\/lib\/(pocketbase|cloudApi)$/, replacement: resolve('storybook/mocks/account.ts') },
+      { find: /^@\/lib\/pocketbase$/, replacement: resolve('storybook/mocks/account.ts') },
+      { find: /^@\/lib\/cloudApi$/, replacement: resolve('storybook/mocks/library.ts') },
       { find: '@shared', replacement: resolve('shared') },
       { find: '@', replacement: resolve('src') },
     ],

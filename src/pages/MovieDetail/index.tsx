@@ -1,3 +1,4 @@
+import WatchStatusSwitcher from '@/components/movie/WatchStatusSwitcher';
 import { cloudApi } from '@/lib/cloudApi';
 import ActionButton from '@/components/common/ActionButton';
 import Panel from '@/components/common/Panel';
@@ -604,12 +605,6 @@ export default function MovieDetail() {
     return <LoadingSkeleton rows={5} />;
   }
 
-  const statusConfig: Record<string, { label: string; cls: string }> = {
-    '在看': { label: '追剧中', cls: 'active-watching' },
-    '已看完': { label: '已看完', cls: 'active-watched' },
-    '想看': { label: '想看', cls: 'active-want' },
-  };
-
   // 进度百分比 = 当前集 / 总集数
   // 显示用取整值；填充宽度必须用精确比例，否则右边缘落在格子中间、最后一格与空格之间就看不到缝
   const progressRatio = movie.progress?.totalEpisodes
@@ -660,22 +655,7 @@ export default function MovieDetail() {
           )}
 
           {/* Status switcher */}
-          <div className="detail-status-switcher">
-            {(['在看', '已看完', '想看'] as const).map((s) => (
-              <ActionButton
-                key={s}
-                type="button"
-                aria-pressed={movie.status === s}
-                onClick={() => handleStatusChange(s)}
-                className={`status-btn${movie.status === s ? ` ${statusConfig[s].cls}` : ''}`}
-              >
-                {statusConfig[s].label}
-              </ActionButton>
-            ))}
-            {movie.status === '在看' && !!movie.progress?.totalEpisodes && (
-              <span className="text-xs text-text-secondary">已看 {movie.progress.episode} / {movie.progress.totalEpisodes} 集</span>
-            )}
-          </div>
+          <WatchStatusSwitcher status={movie.status} progress={movie.progress} onChange={handleStatusChange} />
 
           {/* Rating row */}
           <div className="detail-rating-row">

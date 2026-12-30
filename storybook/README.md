@@ -2,12 +2,25 @@
 
 ## 预览和验收
 
-在仓库根目录执行 `npm ci`、`npm run storybook`。桌面应用用 `npm run dev` 单独启动。设计系统的七组导航对应概览、基础、桌面、Android、动效、交互和模式。使用工具栏切换主题、设备尺寸和全屏，组件的 Docs 和 Code 面板查看用法。选择 Controls 修改参数，Actions 记录模拟事件。
+在仓库根目录执行 `npm ci`、`npm run storybook`。桌面应用用 `npm run dev` 单独启动。设计系统的七组导航对应概览、基础、桌面、Android、动效、交互和模式。使用工具栏切换主题、设备尺寸和全屏，组件的「使用文档」和「代码」面板查看用法。选择「控件」修改参数，「操作记录」查看事件。
 
-- 桌面案例导入 src/components 或复用页面里的 Arco 用法。带“参考示例”的控件不代表正式视觉。不要从故事导入应用根入口。账户、资料和平台通过 .storybook/vite.config.ts 的优先别名替换。不要存放生产凭据、用户快照或真实媒体。
-- Android 的 12 类示例只用于 Web 比较。用 Android Studio 打开 android/，选择 debug，预览 DesignPreview.kt 的 Light、Dark、Large text。互动模式可输入片名、切换分段及开关。原生返回、软键盘、字体、触觉与 TalkBack 需在设备复核。工具依赖仅限 debug。
+- 桌面示例直接引用应用页面与组件。请在 `src` 修改界面，在示例中仅提供状态、参数和事件。预览的账号、只读片库和窗口边界由 `.storybook/vite.config.ts` 隔离，不能替换界面组件。
+- 移动端共用 Compose 函数。Android Studio 选择调试版，打开 `DesignPreview.kt` 运行交互预览。网页的 12 项展示原生截图及调用代码。外部系统交互在设备上复核。
+
 - 动效页提供时间轴、暂停、重播、循环、参数复制与代码复制。按下和取消走不同的原生弹簧。调节阻尼比会反算阻尼系数，质量或刚度变动时保留系数并更新比值。Compose 以单位质量表示，位置和速度需按目标密度一起换算。响应图示意连续物理过程，停止时间以各平台真实渲染为准。
 - 交互文档以 docs/Spec.mdx 为模板。正式规则缺失时写明待确认。关联 Figma 时在表格第 15 项填入有访问权限的节点链接，禁止写入个人令牌。
+
+### 更新原生画面
+
+使用 SDK 36、JDK 21 和一台仅用于预览的空白 Android 模拟器。设置 `ANDROID_HOME`，在仓库根目录执行以下命令。将设备号替换为自己的模拟器编号，确认没有打开个人内容。
+
+```powershell
+android\gradlew.bat -p android :app:assembleDebug
+adb -s emulator-5584 install -r android/app/build/outputs/apk/debug/app-debug.apk
+node scripts/capture-android-previews.mjs emulator-5584
+```
+
+脚本只启动调试版的预览入口，检查前台窗口并截取五个场景的两套主题。核对 `storybook/generated/android` 中的画面后与源文件一起提交。静态网站不携带设备控制接口。
 
 ## 设计变量
 

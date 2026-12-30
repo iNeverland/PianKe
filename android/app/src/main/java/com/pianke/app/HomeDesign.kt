@@ -58,6 +58,7 @@ import kotlinx.coroutines.withContext
 import java.util.Locale
 import kotlin.math.abs
 
+internal val homeSortLabels = listOf("最近添加", "最近观看", "公众评分", "上映年份", "片名排序")
 internal val HomeAccent = Color(0xFFFF4F00)
 internal val HomeAccentText @Composable get() = if (cinemaDark) MovieAccentText else LightAccentText
 internal val HomeInk @Composable get() = if (cinemaDark) MovieTextPrimary else LightInk
@@ -131,7 +132,7 @@ fun HomeDesign(vm: PianKe) {
     val activeKey = activeFilm?.let { "${it.id}|${heroSources[it.id].orEmpty()}" }
     val dominantTint = activeKey?.let { heroTints[it] } ?: neutralBackdropTint
     val animatedTint by animateColorAsState(dominantTint, tween(480), label = "首页背景主色")
-    val orders = listOf("最近添加", "最近观看", "公众评分", "上映年份", "片名排序")
+    val orders = homeSortLabels
     val categoryTypes = listOf(null) + types
     val filters = (if (status != 0) 1 else 0) + (if (score != 0) 1 else 0)
     val films = remember(db, category, status, score, vm.homeSort) {
@@ -483,7 +484,7 @@ private fun HomeRecentSection(
 }
 
 @Composable
-private fun HomeRecentCard(film: Film, image: String, onClick: () -> Unit) {
+internal fun HomeRecentCard(film: Film, image: String, onClick: () -> Unit) {
     Column(Modifier.width(190.dp).clickable(
         onClick = onClick
     )) {
@@ -636,7 +637,7 @@ private fun HomeNoResults(reset: () -> Unit) {
 }
 
 @Composable
-private fun HomeEmptyLibrary(add: () -> Unit) {
+internal fun HomeEmptyLibrary(add: () -> Unit) {
     Column(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(start = 30.dp, end = 30.dp, top = 118.dp),
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(14.dp)

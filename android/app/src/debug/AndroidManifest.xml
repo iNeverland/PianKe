@@ -2,5 +2,9 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
     <!-- Debug builds may point at a local proxy over HTTP for testing. Release keeps HTTPS-only. -->
-    <application android:usesCleartextTraffic="true" tools:replace="android:usesCleartextTraffic" />
+    <application android:usesCleartextTraffic="true" tools:replace="android:usesCleartextTraffic">
+        <!-- Only a developer shell can open this debug-only, data-free preview. -->
+        <activity android:name=".DesignPreviewActivity" android:exported="true"
+            android:permission="android.permission.DUMP" />
+    </application>
 </manifest>

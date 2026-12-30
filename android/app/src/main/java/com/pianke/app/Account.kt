@@ -210,12 +210,7 @@ fun Account(vm: PianKe, page: String) {
                     updates.ready -> "等待安装"
                     else -> updates.release?.version.orEmpty()
                 }) { updates.manual() }
-                Row(Modifier.fillMaxWidth().heightIn(min = 56.dp)
-                    .toggleable(updates.wifi,role = Role.Switch,onValueChange = { updates.setWifiOnly(it) }),
-                    verticalAlignment = Alignment.CenterVertically) {
-                    Label("Wi-Fi 下自动下载",16,modifier = Modifier.weight(1f),lines = 2)
-                    Switch(checked = updates.wifi,onCheckedChange = null)
-                }
+                WifiDownloadSetting(updates.wifi) { updates.setWifiOnly(it) }
                 Label("每 12 小时自动检查。开启自动下载后，仅在不限流量的 Wi-Fi 下下载，安装前仍会询问。",12,muted,lines = 4)
                 Spacer(Modifier.height(12.dp))
                 Label("影视资料由 TMDB 提供。本应用使用 TMDB API，未经 TMDB 认可或认证。",12,muted,lines = 4)
@@ -224,6 +219,16 @@ fun Account(vm: PianKe, page: String) {
         }
     }
 }
+@Composable
+internal fun WifiDownloadSetting(checked: Boolean, onChange: (Boolean) -> Unit) {
+    Row(Modifier.fillMaxWidth().heightIn(min = 56.dp)
+        .toggleable(checked,role = Role.Switch,onValueChange = onChange),
+        verticalAlignment = Alignment.CenterVertically) {
+        Label("Wi-Fi 下自动下载",16,modifier = Modifier.weight(1f),lines = 2)
+        Switch(checked = checked,onCheckedChange = null)
+    }
+}
+
 @Composable
 private fun LogoutButton(vm: PianKe) {
     PressTextButton({ vm.sheet("退出登录") },Modifier.fillMaxWidth().heightIn(min = 48.dp),shape = small,

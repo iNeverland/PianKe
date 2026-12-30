@@ -1,5 +1,6 @@
 import { cloudApi } from '@/lib/cloudApi';
 import { getHomePosterCorners, saveHomePosterCorners, type HomePosterCorners } from '@/lib/homePosterCorners';
+import PosterCornerSetting from '@/components/movie/PosterCornerSetting';
 import ActionButton from '@/components/common/ActionButton';
 import Panel from '@/components/common/Panel';
 import { useState, useEffect, useRef } from 'react';
@@ -231,28 +232,7 @@ export default function Settings() {
             </button>
           </div>
         </div>
-        <div className="settings-row">
-          <div>
-            <div className="settings-row-label" id="poster-corners-label">首页海报样式</div>
-            <div className="settings-row-desc">应用于「最近观看」和「全部影视」</div>
-          </div>
-          <div className="theme-switcher" role="radiogroup" aria-labelledby="poster-corners-label">
-            {(['rounded', 'square'] as const).map((corners) => (
-              <label key={corners} className={`theme-option${posterCorners === corners ? ' active' : ''}`}>
-                <input
-                  className="sr-only"
-                  type="radio"
-                  name="home-poster-corners"
-                  value={corners}
-                  checked={posterCorners === corners}
-                  onChange={() => applyPosterCorners(corners)}
-                />
-                <span className={`poster-corner-icon ${corners}`} aria-hidden="true" />
-                <span className="control-text">{corners === 'rounded' ? '圆角' : '直角'}</span>
-              </label>
-            ))}
-          </div>
-        </div>
+        <PosterCornerSetting value={posterCorners} onChange={applyPosterCorners} />
       </Panel>
 
       {/* 快捷键 */}

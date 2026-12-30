@@ -2,6 +2,28 @@ import assert from 'node:assert/strict'
 import { readFileSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
 
+// A service boundary may supply data, but the UI must come from the production tree.
+const source = (path) => readFileSync(path, 'utf8')
+const desktop = source('storybook/stories/Desktop.stories.tsx')
+const shared = [
+  ['MovieFormControls', 'MovieForm', ['MovieTitleField', 'EpisodeToggle', 'DiscardMovieDialog']],
+  ['PosterCornerSetting', 'Settings', ['PosterCornerSetting']],
+  ['WatchStatusSwitcher', 'MovieDetail', ['WatchStatusSwitcher']],
+  ['PinButton', 'Watchlist', ['PinButton']],
+]
+for (const [module, page, components] of shared) {
+  const app = source('src/pages/' + page + '/index.tsx')
+  for (const view of [app, desktop]) {
+    assert(view.includes("from '@/components/movie/" + module + "'"), 'Missing shared import: ' + module)
+    for (const component of components) assert(view.includes('<' + component), 'Missing usage: ' + component)
+  }
+}
+assert(desktop.includes("from '@/pages/Home'") && desktop.includes("from '@/components/layout/Sidebar'"))
+assert(!/Arco\.|<button\b|<input\b|参考示例/.test(desktop))
+assert(!readdirSync('storybook/mocks').some((name) => name.endsWith('.tsx')), 'No substitute UI modules')
+const mobile = source('storybook/stories/Android.stories.tsx')
+assert(!/mobile-sim|phone-action|<input\b|role="(?:dialog|switch)"/.test(mobile))
+assert(!/mobile-sim|phone-action/.test(source('storybook/catalog.css')))
 const folder = 'storybook-static'
 const read = (name) => readFileSync(join(folder, name), 'utf8')
 const entries = Object.values(JSON.parse(read('index.json')).entries)

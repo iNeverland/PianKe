@@ -4,7 +4,7 @@ import ActionButton from '@/components/common/ActionButton';
 import Panel from '@/components/common/Panel';
 import { Input } from '@arco-design/web-react';
 import { useState, useEffect, useRef, useMemo } from 'react';
-import Modal from '@/components/common/Modal';
+import { DiscardMovieDialog, EpisodeToggle, MovieTitleField } from '@/components/movie/MovieFormControls';
 import { useBlocker, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { getSegmentInputWidth } from '@/lib/segmentInput';
 import { parseSegmentText, segmentText } from '@/lib/segmentGroups';
@@ -544,10 +544,7 @@ export default function MovieForm() {
             <Panel className="form-section-card basic-info-card">
               <div className="form-section-title">基本信息</div>
               <div className="grid grid-cols-2 gap-5">
-                <div>
-                  <label className="form-label" htmlFor="form-title">标题 *</label>
-                  <Input id="form-title" type="text" value={form.title} onChange={value => setForm({ ...form, title: value })} className="form-input" placeholder="例如，星际穿越" />
-                </div>
+                <MovieTitleField value={form.title} onChange={title => setForm({ ...form, title })} />
                 <div>
                   <label className="form-label" htmlFor="form-title-original">原始标题</label>
                   <Input id="form-title-original" type="text" value={form.titleOriginal} onChange={value => setForm({ ...form, titleOriginal: value })} className="form-input" placeholder="例如，Interstellar" />
@@ -632,7 +629,7 @@ export default function MovieForm() {
             {/* 剧集进度 */}
             <Panel className="form-section-card episode-section">
               <div className="form-section-title">观看进度</div>
-              <button type="button" aria-pressed={!!form.progress} className="text-action flex items-center gap-2 cursor-pointer select-none" onClick={() => {
+              <EpisodeToggle checked={!!form.progress} onToggle={() => {
                 if (form.progress) {
                   setForm({ ...form, progress: null });
                 } else if (form.mediaType === '综艺') {
@@ -640,14 +637,7 @@ export default function MovieForm() {
                 } else {
                   setForm({ ...form, progress: { episode: 0, totalEpisodes: 1 } });
                 }
-              }}>
-                <div className={`w-4 h-4 rounded flex items-center justify-center border transition-colors ${form.progress ? 'bg-accent border-accent' : 'border-border'}`}>
-                  {form.progress && (
-                    <AppIcon name="check" className="w-2.5 h-2.5" />
-                  )}
-                </div>
-                按集记录进度
-              </button>
+              }} />
               {form.progress && (() => {
                 const p = form.progress!;
                 const isVariety = form.mediaType === '综艺';
@@ -787,13 +777,7 @@ export default function MovieForm() {
         <ActionButton onClick={handleSave} className="btn btn-primary" disabled={saving || !!tmdbImportingId}>{saving ? '保存中…' : isEditing ? '保存修改' : '保存'}</ActionButton>
       </div>
       {blocker.state === 'blocked' && (
-        <Modal open title="放弃未保存的修改？" onClose={blocker.reset} width="380px">
-          <p className="text-sm text-text-secondary mb-5">离开后，本次填写的内容将丢失。</p>
-          <div className="flex gap-3 justify-end">
-            <ActionButton onClick={blocker.reset} className="btn btn-secondary">继续编辑</ActionButton>
-            <ActionButton onClick={blocker.proceed} disabled={saving} className="btn btn-danger">放弃修改</ActionButton>
-          </div>
-        </Modal>
+        <DiscardMovieDialog onCancel={blocker.reset} onDiscard={blocker.proceed} saving={saving} />
       )}
     </div>
   );

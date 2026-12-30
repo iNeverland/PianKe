@@ -24,7 +24,6 @@ import java.time.*
 
 import android.os.Build
 import android.os.Bundle
-import android.view.View
 import android.view.HapticFeedbackConstants
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -291,14 +290,6 @@ fun BoxScope.DockShade() {
 
 @Composable
 fun MainTabs(vm: PianKe, dark: Boolean) {
-    val view = LocalView.current
-    val tabs = listOf("影院","追剧","日记","我的")
-    val icons = listOf(
-        if (vm.tab == 0) UiIcon.ClapperboardFilled else UiIcon.Clapperboard,
-        if (vm.tab == 1) UiIcon.TvMinimalPlayFilled else UiIcon.TvMinimalPlay,
-        if (vm.tab == 2) UiIcon.BookOpenFilled else UiIcon.BookOpen,
-        if (vm.tab == 3) UiIcon.UserRoundFilled else UiIcon.UserRound
-    )
     val state = androidx.compose.runtime.saveable.rememberSaveableStateHolder()
     Layered({
         val tab = vm.tab
@@ -310,12 +301,20 @@ fun MainTabs(vm: PianKe, dark: Boolean) {
         }
     }) {
         DockShade()
-        HomeTabDock(vm, tabs, icons, view, dark)
+        HomeTabDock(vm.tab, dark, onTab = { vm.tab = it }, onAdd = { vm.show("添加") })
     }
 }
 
 @Composable
-private fun BoxScope.HomeTabDock(vm: PianKe, tabs: List<String>, icons: List<UiIcon>, view: View, dark: Boolean) {
+internal fun BoxScope.HomeTabDock(tab: Int, dark: Boolean, onTab: (Int) -> Unit, onAdd: () -> Unit) {
+    val view = LocalView.current
+    val tabs = listOf("影院","追剧","日记","我的")
+    val icons = listOf(
+        if (tab == 0) UiIcon.ClapperboardFilled else UiIcon.Clapperboard,
+        if (tab == 1) UiIcon.TvMinimalPlayFilled else UiIcon.TvMinimalPlay,
+        if (tab == 2) UiIcon.BookOpenFilled else UiIcon.BookOpen,
+        if (tab == 3) UiIcon.UserRoundFilled else UiIcon.UserRound
+    )
     BoxWithConstraints(Modifier.align(Alignment.BottomCenter).fillMaxWidth()) {
         val k = maxWidth.value / 402f
         val safe = with(LocalDensity.current) { WindowInsets.navigationBars.getBottom(this).toDp() }
@@ -340,7 +339,7 @@ private fun BoxScope.HomeTabDock(vm: PianKe, tabs: List<String>, icons: List<UiI
                 ) {
                     Row(Modifier.fillMaxSize().padding(4.dp * k).selectableGroup()) {
                     tabs.forEachIndexed { i, title ->
-                        val selected = i == vm.tab
+                        val selected = i == tab
                         Column(
                             Modifier.weight(1f).fillMaxHeight().clip(CircleShape)
                                 .then(if (selected) Modifier.background(Color.White.copy(alpha = if (dark) .10f else .42f), CircleShape)
@@ -348,7 +347,7 @@ private fun BoxScope.HomeTabDock(vm: PianKe, tabs: List<String>, icons: List<UiI
                                 .selectable(selected, role = Role.Tab) {
                                     view.performHapticFeedback(if (Build.VERSION.SDK_INT >= 34)
                                         HapticFeedbackConstants.SEGMENT_TICK else HapticFeedbackConstants.CLOCK_TICK)
-                                    vm.tab = i
+                                    onTab(i)
                                 },
                             horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center
                         ) {
@@ -367,7 +366,7 @@ private fun BoxScope.HomeTabDock(vm: PianKe, tabs: List<String>, icons: List<UiI
                     .shadow(12.dp, CircleShape, clip = false, ambientColor = Color.Black.copy(alpha = .22f), spotColor = Color.Black.copy(alpha = .22f))
                     .clip(CircleShape).background(HomeAccent).clickable(
                         interactionSource = addPress, indication = null, role = Role.Button
-                    ) { vm.show("添加") },
+                    ) { onAdd() },
                 contentAlignment = Alignment.Center
             ) {
                 Icon(UiIcon.Plus, "添加影视", Modifier.size(30.dp * k), Color.White)
@@ -424,10 +423,10 @@ internal fun TabHeader(title: String, color: Color = ink, trailing: @Composable 
 
 @Composable
 fun Bar(title: String, onBack: (() -> Unit)? = null, trailing: @Composable RowScope.() -> Unit = {}) {
-    val vm = model
+    val back = onBack ?: model::back
     Box(Modifier.fillMaxWidth().heightIn(min = 60.dp)) {
         Box(Modifier.align(Alignment.CenterStart).offset(x = (-12).dp)) {
-            Tool(UiIcon.ChevronLeft,"返回") { if (onBack == null) vm.back() else onBack() }
+            Tool(UiIcon.ChevronLeft,"返回", action = back)
         }
         Box(Modifier.align(Alignment.Center).padding(horizontal = 64.dp)) {
             Label(title,18,bold = true,modifier = Modifier.semantics { heading() })

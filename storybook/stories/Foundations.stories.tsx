@@ -1,3 +1,5 @@
+import ActionButton from '@/components/common/ActionButton'
+import Panel from '@/components/common/Panel'
 import AppIcon from '@/components/common/AppIcon'
 import tokens from '../generated/tokens.json'
 
@@ -132,9 +134,9 @@ function LayoutDemo() {
         <div>
           <h2>浮层</h2>
           <Values data={tokens.modal} />
-          <div className="pk-demo" style={{ boxShadow: 'var(--shadow-sm)' }}>
+          <Panel className="form-section-card" style={{ boxShadow: 'var(--shadow-sm)' }}>
             --shadow-sm
-          </div>
+          </Panel>
         </div>
       </div>
     </main>
@@ -164,10 +166,10 @@ function IconsDemo() {
             'clock',
           ] as const
         ).map((name) => (
-          <button className="pk-control pk-row" style={{ padding: 20 }} key={name}>
+          <ActionButton className="btn btn-secondary" key={name}>
             <AppIcon name={name} width={26} height={26} />
             {labels[name]}
-          </button>
+          </ActionButton>
         ))}
       </div>
     </main>

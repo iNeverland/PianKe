@@ -5,17 +5,17 @@ import * as Controls from '../stories/Desktop.stories'
 
 # 确认弹窗
 
-弹窗与按钮直接使用桌面端的 `Modal` 和 `ActionButton`。「观影日记」卡片和保存流程仅用于演示，不会写入片库。
+影片表单和此处直接引用 `DiscardMovieDialog`。在「设计模式」的片库首页点击「添加」，输入标题后点击侧边栏「首页」，即可触发同一弹窗。
 
 <table>
   <thead>
     <tr><th scope="col">交付项</th><th scope="col">弹窗示例</th></tr>
   </thead>
   <tbody>
-    <tr><th scope="row">01 功能定义</th><td>在返回页面前确认是否保存观影日记</td></tr>
-    <tr><th scope="row">02 使用场景</th><td>操作影响持久数据，用户需要核对结果</td></tr>
+    <tr><th scope="row">01 功能定义</th><td>离开影片表单前确认是否放弃未保存的修改</td></tr>
+    <tr><th scope="row">02 使用场景</th><td>已有未保存的修改，用户尝试离开影片表单</td></tr>
     <tr><th scope="row">03 不适用场景</th><td>普通保存成功通知使用轻提示</td></tr>
-    <tr><th scope="row">04 视觉规范</th><td>采用当前主题浮层、边界色与遮罩，示例宽度 420px</td></tr>
+    <tr><th scope="row">04 视觉规范</th><td>采用当前主题浮层、边界色与遮罩，示例宽度 380px</td></tr>
     <tr><th scope="row">05 组件状态</th><td>关闭、进入、打开、退出</td></tr>
     <tr><th scope="row">06 交互触发</th><td>点击打开按钮，键盘 Enter 或空格激活</td></tr>
     <tr><th scope="row">07 行为与反馈</th><td>焦点转入浮层，背景不可交互，关闭后恢复焦点</td></tr>
@@ -23,8 +23,8 @@ import * as Controls from '../stories/Desktop.stories'
     <tr><th scope="row">09 触觉</th><td>桌面无，移动端待确认</td></tr>
     <tr><th scope="row">10 异常边界</th><td>嵌套时仅关闭顶层，快速重开不应被旧退出任务卸载</td></tr>
     <tr><th scope="row">11 平台差异</th><td>桌面 Esc，Android 系统返回，分别验收</td></tr>
-    <tr><th scope="row">12 交互演示</th><td>下方示例使用本地状态，不保存数据</td></tr>
-    <tr><th scope="row">13 实现代码</th><td>展开示例代码。源文件 src/components/common/Modal.tsx</td></tr>
+    <tr><th scope="row">12 交互演示</th><td>继续编辑保留内容，放弃修改允许离开</td></tr>
+    <tr><th scope="row">13 实现代码</th><td>展开示例代码。源文件 src/components/movie/MovieFormControls.tsx</td></tr>
     <tr><th scope="row">14 验收标准</th><td>Tab 不离开浮层，Esc 后焦点回到按钮，背景恢复滚动</td></tr>
     <tr><th scope="row">15 Figma</th><td>待确认</td></tr>
   </tbody>
