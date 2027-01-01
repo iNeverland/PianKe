@@ -1,4 +1,6 @@
 import { Meta } from '@storybook/addon-docs/blocks'
+import { ChapterLinks } from './ChapterLinks'
+import { docHref, storyHref } from './links'
 
 <Meta title="06 设计模式/00 页面状态" />
 
@@ -7,3 +9,27 @@ import { Meta } from '@storybook/addon-docs/blocks'
 浏览片库时，加载中显示骨架，成功后展示内容。区分尚无影片、筛选无匹配与加载失败。只有请求失败才应引导重试。
 
 从「控件」切换首页、加载中、空片库和加载失败。在首页搜索、筛选或排序，右键点击卡片打开菜单。点击「添加」进入应用的影片表单。所有示例均与账号和云端写入隔离。
+
+<ChapterLinks
+  title="继续探索"
+  items={[
+    {
+      title: '片库状态',
+      meta: '01 / 示例',
+      description: '切换加载中、空片库与加载失败，并在真实首页搜索、筛选和排序。',
+      href: storyHref('06-patterns｜设计模式-library-片库--library'),
+    },
+    {
+      title: '桌面端组件',
+      meta: '02 / 目录',
+      description: '查看 15 个真实组件、交付规范与交互示例。',
+      href: docHref('02-桌面端组件-00-组件来源--使用文档'),
+    },
+    {
+      title: '交互验收',
+      meta: '03 / 规范',
+      description: '从进入、触发到焦点恢复，逐项核对关键交互。',
+      href: docHref('05-交互规范-00-交互验收--使用文档'),
+    },
+  ]}
+/>

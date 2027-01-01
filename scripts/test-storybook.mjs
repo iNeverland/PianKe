@@ -136,6 +136,104 @@ try {
       await page.locator('html').evaluate((el) => {
         el.dataset.theme = 'light'
       })
+      const eventText = (text) => page.locator('.ak-event').filter({ hasText: text }).waitFor()
+      if (story.name === '添加影片按钮') {
+        await button('添加影片').click()
+        await eventText('点击：添加影片')
+      }
+      if (story.name === '影片标题输入框') {
+        const field = page.getByLabel('标题 *', { exact: true })
+        await field.fill('远方来信')
+        assert.equal(await field.inputValue(), '远方来信')
+        await eventText('输入：远方来信')
+      }
+      if (story.name === '分段选择') {
+        const chosen = page.getByRole('radio', { name: '已看完', exact: true })
+        await chosen.click()
+        assert.equal(await chosen.getAttribute('aria-checked'), 'true')
+        assert.equal(
+          await page.getByRole('radio', { name: '想看', exact: true }).getAttribute('aria-checked'),
+          'false',
+        )
+        await eventText('选择：已看完')
+      }
+      if (story.name === '自动下载开关') {
+        const toggle = page.getByRole('switch', { name: 'Wi-Fi 下自动下载', exact: true })
+        assert.equal(await toggle.getAttribute('aria-checked'), 'true')
+        await toggle.click()
+        assert.equal(await toggle.getAttribute('aria-checked'), 'false')
+        await eventText('关闭自动下载')
+        await toggle.click()
+        assert.equal(await toggle.getAttribute('aria-checked'), 'true')
+      }
+      if (story.name === '顶部返回栏') {
+        await button('返回').click()
+        await eventText('返回上级页面')
+      }
+      if (story.name === '底部导航') {
+        const tab = page.getByRole('tab', { name: '追剧', exact: true })
+        await tab.click()
+        assert.equal(await tab.getAttribute('aria-selected'), 'true')
+        assert.equal(
+          await page.getByRole('tab', { name: '影院', exact: true }).getAttribute('aria-selected'),
+          'false',
+        )
+        await eventText('切换页面：追剧')
+        await button('添加影视').click()
+        await eventText('点击：添加影视')
+      }
+      if (story.name === '底部添加按钮') {
+        await button('添加影视').click()
+        await eventText('点击：添加影视')
+      }
+      if (story.name === '排序弹层') {
+        const dialog = page.getByRole('dialog', { name: '排序方式' })
+        await dialog.waitFor()
+        await page.getByRole('radio', { name: '公众评分', exact: true }).click()
+        await dialog.waitFor({ state: 'detached' })
+        await eventText('选择排序：公众评分')
+        const trigger = button('排序')
+        await trigger.click()
+        await dialog.waitFor()
+        assert.equal(
+          await page.getByRole('radio', { name: '公众评分', exact: true }).getAttribute('aria-checked'),
+          'true',
+        )
+        await page.keyboard.press('Escape')
+        await dialog.waitFor({ state: 'detached' })
+        assert(await trigger.evaluate((el) => el === document.activeElement))
+        await trigger.click()
+        await dialog.waitFor()
+      }
+      if (story.name === '更新弹窗') {
+        const dialog = page.getByRole('dialog', { name: '发现新版本' })
+        await dialog.waitFor()
+        await button('立即更新').click()
+        await button('暂停').waitFor()
+        await button('暂停').click()
+        await button('继续下载').waitFor()
+        await page.getByText('已暂停下载', { exact: true }).waitFor()
+        await button('继续下载').click()
+        await button('立即安装').waitFor({ timeout: 8000 })
+        await button('立即安装').click()
+        await eventText('立即安装')
+        await button('稍后提醒').click()
+        await dialog.waitFor({ state: 'detached' })
+        await button('打开更新弹窗').click()
+        await dialog.waitFor()
+      }
+      if (story.name === '空片库') {
+        await button('添加第一部影视').click()
+        await eventText('点击：添加第一部影视')
+      }
+      if (story.name === '个人中心列表项') {
+        await button('观影日记').click()
+        await eventText('打开：观影日记')
+      }
+      if (story.name === '最近观看卡片') {
+        await page.getByRole('button', { name: /远方来信/ }).click()
+        await eventText('打开影片：远方来信')
+      }
     }
     if (story.title.startsWith('02 ') && story.name === '影片标题输入框') {
       const field = page.locator('#form-title')
@@ -303,6 +401,21 @@ try {
           href,
         )
       }
+    }
+    if (entry.title.endsWith('00 片刻设计系统')) {
+      await page.locator('#storybook-docs .ds-hero-title').waitFor()
+      const chapters = page.locator('#storybook-docs .ds-chapter')
+      assert.equal(await chapters.count(), 6)
+      assert.equal(await page.locator('#storybook-docs .ds-hero-title').innerText(), '片刻设计系统')
+      for (const link of await chapters.all()) {
+        assert((await link.getAttribute('href')).startsWith('./?path=/docs/'))
+      }
+    }
+    if (entry.title.endsWith('00 颜色与排版')) {
+      await page.locator('#storybook-docs .ds-foundations').waitFor()
+      assert.equal(await page.locator('#storybook-docs .ds-table tbody tr').count(), 7)
+      assert.equal(await page.locator('#storybook-docs .ds-motion-card').count(), 3)
+      assert.equal(await page.locator('#storybook-docs .ds-swatch-card').count(), 7)
     }
     await page
       .locator('#storybook-docs h1')

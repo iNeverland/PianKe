@@ -5,7 +5,8 @@
 在仓库根目录执行 `npm ci`、`npm run storybook`。桌面应用用 `npm run dev` 单独启动。设计系统的七组导航对应概览、基础、桌面、Android、动效、交互和模式。使用工具栏切换主题、设备尺寸和全屏，组件的「使用文档」和「代码」面板查看用法。选择「控件」修改参数，「操作记录」查看事件。
 
 - 桌面示例直接引用应用页面与组件。请在 `src` 修改界面，在示例中仅提供状态、参数和事件。预览的账号、只读片库和窗口边界由 `.storybook/vite.config.ts` 隔离，不能替换界面组件。
-- 移动端共用 Compose 函数。Android Studio 选择调试版，打开 `DesignPreview.kt` 运行交互预览。网页的 12 项展示原生截图及调用代码。外部系统交互在设备上复核。
+- 移动端共用 Compose 函数。Android Studio 选择调试版，打开 `DesignPreview.kt` 运行原生交互预览。Storybook 的 12 项由 `storybook/android/` 中的 React 组件复演视觉、状态与事件，同时保留原生截图和 Kotlin 调用对照；网页演示不是 Compose 运行时，主操作按钮在网页中使用共享的 `onBrand` 墨色以保证对比度，原生截图保留当前 Compose 配色。外部系统交互、系统返回、触觉与 TalkBack 在设备上复核。修改 Compose 组件时，同步更新网页复刻并重新生成原生截图。
+- 概览欢迎页与「颜色与排版」分别由 `storybook/docs/Welcome.tsx`、`FoundationsOverview.tsx` 从 `package.json` 与 `storybook/generated/tokens.json` 生成；章节导航卡片复用 `ChapterLinks.tsx`。新增或调整说明页后运行 `npm run check:storybook` 复核文档入口与链接。
 
 - 动效页提供时间轴、暂停、重播、循环、参数复制与代码复制。按下和取消走不同的原生弹簧。调节阻尼比会反算阻尼系数，质量或刚度变动时保留系数并更新比值。Compose 以单位质量表示，位置和速度需按目标密度一起换算。响应图示意连续物理过程，停止时间以各平台真实渲染为准。
 - 交互文档以 docs/Spec.mdx 为模板。正式规则缺失时写明待确认。关联 Figma 时在表格第 15 项填入有访问权限的节点链接，禁止写入个人令牌。

@@ -1,7 +1,39 @@
 import { Meta } from '@storybook/addon-docs/blocks'
+import { ChapterLinks } from './ChapterLinks'
+import { storyHref } from './links'
 
 <Meta title="04 动效/00 动效原则" />
 
 # 动效原则
 
 位移允许适当回弹，透明度不应超出有效范围。桌面浮层进入 180 ms，退出 120 ms。移动端按压缩小，释放时回弹，取消时快速归位。尊重减少动态效果偏好，实验参数不会修改应用。
+
+<ChapterLinks
+  title="调试台"
+  items={[
+    {
+      title: '时长对比',
+      meta: '01 / 时间轴',
+      description: '用时间轴比较相同距离下的不同时长与延迟，观察节奏差异。',
+      href: storyHref('04-motion｜动效-studio-调试台--duration'),
+    },
+    {
+      title: '贝塞尔曲线',
+      meta: '02 / 曲线',
+      description: '拖动控制点，查看缓入缓出与回弹的曲线和数值同步变化。',
+      href: storyHref('04-motion｜动效-studio-调试台--bezier'),
+    },
+    {
+      title: '弹簧响应',
+      meta: '03 / 物理',
+      description: '调整质量、刚度与阻尼，观察位移随时间的连续响应。',
+      href: storyHref('04-motion｜动效-studio-调试台--spring'),
+    },
+    {
+      title: '转场动画',
+      meta: '04 / 场景',
+      description: '在展开收起中切换场景，比较时长、缓动与弹簧的差异。',
+      href: storyHref('04-motion｜动效-studio-调试台--transition'),
+    },
+  ]}
+/>

@@ -172,9 +172,19 @@ export function Handbook({ android = false }: { android?: boolean }) {
     ['功能定义', title + ' · ' + source],
     ['使用场景', use],
     ['不适用场景', avoid],
-    ['视觉规范', android ? 'PianKeTheme，尺寸按 dp，字号按 sp' : '继承应用 CSS，浅色和深色分别核对'],
+    [
+      '视觉规范',
+      android
+        ? 'PianKeTheme，尺寸按 dp，字号按 sp；网页演示复用 tokens.json 的 Android 值'
+        : '继承应用 CSS，浅色和深色分别核对',
+    ],
     ['状态', '默认、激活与取消。禁用、加载和错误以示例实际支持为准'],
-    ['触发', android ? '触摸或无障碍操作' : '指针或键盘。影片菜单支持右键与组合键'],
+    [
+      '触发',
+      android
+        ? '触摸或无障碍操作；网页演示可用指针与键盘复演'
+        : '指针或键盘。影片菜单支持右键与组合键',
+    ],
     ['行为与反馈', check],
     [
       '动效',
@@ -187,7 +197,7 @@ export function Handbook({ android = false }: { android?: boolean }) {
     [
       '平台差异',
       android
-        ? '网页展示原生截图，原生手势和系统栏在设备验收'
+        ? '网页为 React 交互演示，原生画面以模拟器截图为准；原生手势和系统栏在设备验收'
         : '浏览器无系统窗口权限，桌面行为需在 Electron 验证',
     ],
     [

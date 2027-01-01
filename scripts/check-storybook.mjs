@@ -24,6 +24,28 @@ assert(!readdirSync('storybook/mocks').some((name) => name.endsWith('.tsx')), 'N
 const mobile = source('storybook/stories/Android.stories.tsx')
 assert(!/mobile-sim|phone-action|<input\b|role="(?:dialog|switch)"/.test(mobile))
 assert(!/mobile-sim|phone-action/.test(source('storybook/catalog.css')))
+assert(mobile.includes("from '../android/components'"), 'Android stories must use the shared web replicas')
+assert(mobile.includes("from '../android/StoryFrame'"), 'Android stories must keep the native reference frame')
+for (const name of [
+  'AndroidButton',
+  'AndroidTextField',
+  'AndroidSegments',
+  'AndroidWifiDownloadSetting',
+  'AndroidTopAppBar',
+  'AndroidHomeTabDock',
+  'AndroidSortSheet',
+  'AndroidUpdateDialog',
+  'AndroidEmptyLibrary',
+  'AndroidOptionList',
+  'AndroidRecentCard',
+]) {
+  assert(mobile.includes('<' + name), 'Missing interactive Android preview: ' + name)
+}
+assert(
+  source('storybook/android/StoryFrame.tsx').includes('native-preview') &&
+    source('storybook/android/StoryFrame.tsx').includes('import.meta.glob'),
+  'Android native screenshots must stay available as a reference',
+)
 const folder = 'storybook-static'
 const read = (name) => readFileSync(join(folder, name), 'utf8')
 const entries = Object.values(JSON.parse(read('index.json')).entries)
