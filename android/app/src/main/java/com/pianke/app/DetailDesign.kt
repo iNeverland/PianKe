@@ -12,6 +12,8 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -100,6 +102,13 @@ private fun MovieText(
     )
 }
 
+private val detailSectionGap = 32.dp
+
+@Composable
+private fun DetailHeading(text: String, modifier: Modifier = Modifier) {
+    MovieText(text, 18, 26, MovieTextPrimary, FontWeight.Bold, modifier.semantics { heading() }, maxLines = 1)
+}
+
 @Composable
 internal fun movieGradient(p: MoviePalette): Brush = Brush.verticalGradient(
     0f to p.backdrop1, .17f to p.backdrop2, .38f to p.backdrop3, .68f to p.backdrop4, 1f to p.backdrop5
@@ -145,27 +154,26 @@ fun Detail(vm: PianKe, f: Film) {
                     ProgressCard(vm, f, p)
                 }
                 item("intro") {
-                    Spacer(Modifier.height(sectionGap))
+                    Spacer(Modifier.height(detailSectionGap))
                     IntroSection(f, p)
                 }
                 item("photos") {
-                    Spacer(Modifier.height(sectionGap))
+                    Spacer(Modifier.height(detailSectionGap))
                     ScreenshotsSection(photos, p) { vm.show("添加剧照", f.id) }
                 }
                 if (gallery.credits.isNotEmpty()) item("cast") {
-                    Spacer(Modifier.height(sectionGap))
+                    Spacer(Modifier.height(detailSectionGap))
                     CastSection(vm, f, p, gallery.credits, portraits)
                 }
                 if (gallery.stills.isNotEmpty()) item("stills") {
-                    Spacer(Modifier.height(sectionGap))
+                    Spacer(Modifier.height(detailSectionGap))
                     StillsSection(vm, f, gallery.stills, p)
                 }
                 item("records") {
-                    Column(Modifier.padding(start = pageMargin, end = pageMargin, top = sectionGap)) {
-                        MovieText("追剧记录", 20, 28, MovieTextPrimary, FontWeight.SemiBold,
-                            Modifier.semantics { heading() }, maxLines = 1)
+                    Column(Modifier.padding(start = pageMargin, end = pageMargin, top = detailSectionGap)) {
+                        DetailHeading("追剧记录")
                         if (records.isEmpty()) MovieText("还没有记录，点击下方「写记录」写下第一条。",
-                            12, 18, MovieTextMuted, modifier = Modifier.padding(top = 12.dp), maxLines = 2)
+                            13, 20, MovieTextMuted, modifier = Modifier.padding(top = 12.dp), maxLines = 2)
                     }
                 }
                 items(records, key = { "log:" + it.id }, contentType = { "record" }) { record ->
@@ -192,14 +200,13 @@ fun Detail(vm: PianKe, f: Film) {
     )
 }
 
-// Keep the display size only when the title fits on one line beside the rating.
+// Prefer a single line for short titles. Long titles can use two lines beside the rating.
 private data class DetailTitleSize(val compact: Boolean) : TextAutoSize {
     override fun TextAutoSizeLayoutScope.getFontSize(constraints: Constraints, text: AnnotatedString): TextUnit {
-        val full = if (compact) 26.sp else 32.sp
-        val first = performLayout(constraints, text, full)
-        if (first.lineCount == 1 && !first.hasVisualOverflow && !first.isLineEllipsized(0)) return full
-        for (size in (if (compact) 22 else 26) downTo 18 step 2) {
+        val display = if (compact) 22 else 24
+        for (size in display downTo 18 step 2) {
             val layout = performLayout(constraints, text, size.sp)
+            if (size == display && layout.lineCount > 1) continue
             if (!layout.hasVisualOverflow && !layout.isLineEllipsized(layout.lineCount - 1)) return size.sp
         }
         return 16.sp
@@ -243,13 +250,13 @@ private fun DetailHero(vm: PianKe, f: Film, p: MoviePalette) {
                     .clip(RoundedCornerShape(8.dp)).border(1.5.dp, MovieTextPrimary, RoundedCornerShape(8.dp)),
                 "海报", onBitmap = { vm.sampleDetailTint(f.posterTintKey, it.asAndroidBitmap()) }
             )
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(if (compact) 8.dp else gridGap)) {
                     BasicText(
                         text = f.title.ifBlank { "未命名影片" },
                         modifier = Modifier.weight(1f, fill = false),
                         style = TextStyle(color = MovieTextPrimary, fontFamily = FontFamily.SansSerif,
-                            fontWeight = FontWeight.Bold, lineHeight = 1.31.em, letterSpacing = 0.sp),
+                            fontWeight = FontWeight.Bold, lineHeight = 1.25.em, letterSpacing = 0.sp),
                         autoSize = DetailTitleSize(compact), maxLines = 2, overflow = TextOverflow.Ellipsis
                     )
                     if (f.rating > 0) {
@@ -260,14 +267,14 @@ private fun DetailHero(vm: PianKe, f: Film, p: MoviePalette) {
                     }
                 }
                 val sub = detailSubtitle(f)
-                if (sub.isNotBlank()) MovieText(sub, 15, 22, MovieTextSecondary, FontWeight.Medium, maxLines = 1)
+                if (sub.isNotBlank()) MovieText(sub, 16, 22, MovieTextSecondary, FontWeight.SemiBold, maxLines = 2)
                 val genre = detailGenreLine(f)
-                if (genre.isNotBlank()) MovieText(genre, 12, 18, MovieTextSecondary, maxLines = 2)
-                MovieText(detailMetaLine(f), 12, 18, MovieTextMuted, maxLines = 1)
+                if (genre.isNotBlank()) MovieText(genre, 13, 20, MovieTextSecondary, modifier = Modifier.padding(top = 4.dp), maxLines = 2)
+                MovieText(detailMetaLine(f), 13, 20, MovieTextMuted, maxLines = 2)
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                     val statusColor = movieStatusColor(f.status)
                     Icon(statusIcon(f.status), null, Modifier.size(13.dp), statusColor)
-                    MovieText(detailStatusLine(f, model.library.logs), 12, 18, statusColor, FontWeight.Medium, maxLines = 1)
+                    MovieText(detailStatusLine(f, model.library.logs), 13, 20, statusColor, FontWeight.Medium, maxLines = 2)
                 }
             }
         }
@@ -323,12 +330,13 @@ private fun StatusPills(status: String, p: MoviePalette, onSelect: (Int) -> Unit
             ) {
                 Icon(statusIcon(label), null, Modifier.size(15.dp), contentColor)
                 Spacer(Modifier.width(4.dp))
-                MovieText(label, 13, 20, contentColor, FontWeight.Medium, maxLines = 1)
+                MovieText(label, 14, 20, contentColor, FontWeight.SemiBold, maxLines = 1)
             }
         }
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun ProgressCard(vm: PianKe, f: Film, p: MoviePalette) {
     val shape = RoundedCornerShape(16.dp)
@@ -340,8 +348,13 @@ private fun ProgressCard(vm: PianKe, f: Film, p: MoviePalette) {
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         Row(Modifier.fillMaxWidth().heightIn(min = 24.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            MovieText("观看进度", 16, 24, MovieTextPrimary, FontWeight.Medium, maxLines = 1)
-            MovieText(f.progress, 13, 18, MovieTextSecondary, maxLines = 1, modifier = Modifier.weight(1f))
+            FlowRow(
+                Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(8.dp),
+                itemVerticalAlignment = Alignment.CenterVertically
+            ) {
+                MovieText("观看进度", 16, 24, MovieTextPrimary, FontWeight.SemiBold, maxLines = 1)
+                MovieText(f.progress, 13, 20, MovieTextSecondary, maxLines = 2)
+            }
             if (f.status != "已看完") {
                 QuickStepButton(f) { vm.step(f) }
             }
@@ -393,8 +406,8 @@ private fun QuickStepButton(f: Film, onClick: () -> Unit) {
 private fun IntroSection(f: Film, p: MoviePalette) {
     var expanded by rememberSaveable(f.id) { mutableStateOf(false) }
     var overflow by remember(f.synopsis) { mutableStateOf(false) }
-    Column(Modifier.fillMaxWidth().padding(horizontal = pageMargin), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        MovieText("简介", 20, 28, MovieTextPrimary, FontWeight.SemiBold, Modifier.semantics { heading() })
+    Column(Modifier.fillMaxWidth().padding(horizontal = pageMargin), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        DetailHeading("简介")
         Text(
             f.synopsis.ifBlank { "暂无简介" },
             Modifier.fillMaxWidth().animateContentSize(CinemaMotion.spatial(), Alignment.TopCenter),
@@ -403,18 +416,18 @@ private fun IntroSection(f: Film, p: MoviePalette) {
             onTextLayout = { if (!expanded) overflow = it.hasVisualOverflow },
             style = TextStyle(
                 fontFamily = FontFamily.SansSerif, fontWeight = FontWeight.Normal,
-                fontSize = 14.sp, lineHeight = 22.sp, letterSpacing = 0.sp
+                fontSize = 16.sp, lineHeight = 26.sp, letterSpacing = 0.sp
             )
         )
         if (overflow || expanded) {
-            MovieText(if (expanded) "收起简介" else "展开完整简介", 12, 18, MovieAccentText, FontWeight.Medium,
+            MovieText(if (expanded) "收起简介" else "展开完整简介", 13, 20, MovieAccentText, FontWeight.Medium,
                 Modifier.clickable(onClickLabel = if (expanded) "收起简介" else "展开完整简介") { expanded = !expanded }
                     .padding(top = 4.dp, bottom = 2.dp), maxLines = 1)
         }
         if (f.tags.isNotBlank()) {
             Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 splitCreditNames(f.tags).forEach { tag ->
-                    MovieText(tag, 11, 16, MovieTextSecondary, FontWeight.Medium,
+                    MovieText(tag, 12, 18, MovieTextSecondary, FontWeight.Medium,
                         Modifier.clip(RoundedCornerShape(8.dp)).background(p.surface2).padding(horizontal = 9.dp, vertical = 4.dp), maxLines = 1)
                 }
             }
@@ -428,7 +441,7 @@ private fun ScreenshotsSection(photos: List<Photo>, p: MoviePalette, onUpload: (
     val vm = model
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp).heightIn(min = 28.dp), verticalAlignment = Alignment.CenterVertically) {
-            MovieText("我的截图", 20, 28, MovieTextPrimary, FontWeight.SemiBold, Modifier.weight(1f).semantics { heading() }, maxLines = 1)
+            DetailHeading("我的截图", Modifier.weight(1f))
             Row(
                 Modifier.height(28.dp).clip(CircleShape).background(p.surface2).border(1.dp, p.borderSoft, CircleShape)
                     .clickable(role = Role.Button, onClickLabel = "上传截图", onClick = onUpload).padding(horizontal = 12.dp),
@@ -439,7 +452,7 @@ private fun ScreenshotsSection(photos: List<Photo>, p: MoviePalette, onUpload: (
             }
         }
         if (photos.isEmpty()) {
-            MovieText("还没有截图，点击「上传截图」添加", 12, 18, MovieTextMuted,
+            MovieText("还没有截图，点击「上传截图」添加", 13, 20, MovieTextMuted,
                 modifier = Modifier.padding(horizontal = 20.dp))
         } else {
             LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp), contentPadding = PaddingValues(horizontal = 20.dp)) {
@@ -456,7 +469,7 @@ private fun ScreenshotsSection(photos: List<Photo>, p: MoviePalette, onUpload: (
 @Composable
 private fun SectionLink(text: String, color: Color, modifier: Modifier = Modifier) {
     Row(modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-        MovieText(text, 12, 18, color, maxLines = 1)
+        MovieText(text, 13, 20, color, maxLines = 1)
         Icon(UiIcon.ChevronRight, null, Modifier.size(16.dp), color)
     }
 }
@@ -465,7 +478,7 @@ private fun SectionLink(text: String, color: Color, modifier: Modifier = Modifie
 private fun CastSection(vm: PianKe, f: Film, p: MoviePalette, cast: List<CastCredit>, portraits: List<Painter?>) {
     Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Row(Modifier.fillMaxWidth().heightIn(min = 28.dp), verticalAlignment = Alignment.CenterVertically) {
-            MovieText("演职员", 20, 28, MovieTextPrimary, FontWeight.SemiBold, Modifier.weight(1f).semantics { heading() }, maxLines = 1)
+            DetailHeading("演职员", Modifier.weight(1f))
             SectionLink("全部 ${cast.size} 人", MovieTextMuted, modifier = Modifier.clickable(onClickLabel = "查看全部演职员") { vm.show("演职员", f.id) })
         }
         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
@@ -477,7 +490,7 @@ private fun CastSection(vm: PianKe, f: Film, p: MoviePalette, cast: List<CastCre
                         MovieText(castInitials(credit.name), 32, 42, MovieGold, FontWeight.Bold, maxLines = 1, textAlign = TextAlign.Center)
                         portraits[index]?.let { Image(it, null, Modifier.matchParentSize(), contentScale = ContentScale.Crop) }
                     }
-                    MovieText(credit.name, 13, 20, MovieTextPrimary, FontWeight.Medium, maxLines = 1)
+                    MovieText(credit.name, 14, 20, MovieTextPrimary, FontWeight.Bold, maxLines = 1)
                     MovieText(credit.role, 12, 18, MovieTextMuted, maxLines = 1)
                 }
             }
@@ -489,7 +502,7 @@ private fun CastSection(vm: PianKe, f: Film, p: MoviePalette, cast: List<CastCre
 private fun StillsSection(vm: PianKe, f: Film, stills: List<String>, p: MoviePalette) {
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp).heightIn(min = 28.dp), verticalAlignment = Alignment.CenterVertically) {
-            MovieText("剧照", 20, 28, MovieTextPrimary, FontWeight.SemiBold, Modifier.weight(1f).semantics { heading() }, maxLines = 1)
+            DetailHeading("剧照", Modifier.weight(1f))
             SectionLink(stillCountLabel(stills.size), MovieTextMuted, modifier = Modifier.clickable(onClickLabel = "查看全部剧照") { vm.show("全部剧照", f.id) })
         }
         LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp), contentPadding = PaddingValues(horizontal = 20.dp)) {
@@ -534,7 +547,7 @@ private fun RecordCard(vm: PianKe, e: Entry, p: MoviePalette, onEdit: () -> Unit
                 Icon(UiIcon.Trash2, "删除记录", Modifier.size(18.dp), MovieTextMuted)
             }
         }
-        if (e.text.isNotBlank()) MovieText(e.text, 15, 24, MovieTextPrimary, maxLines = Int.MAX_VALUE)
+        if (e.text.isNotBlank()) MovieText(e.text, 16, 26, MovieTextPrimary, maxLines = Int.MAX_VALUE)
     }
 }
 
