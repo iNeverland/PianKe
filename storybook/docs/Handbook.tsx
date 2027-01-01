@@ -1,237 +1,362 @@
-import { useState } from 'react'
+import { useContext, useEffect, useId, useRef, useState } from 'react'
+import { DocsContext } from '@storybook/addon-docs/blocks'
+import { GLOBALS_UPDATED, UPDATE_GLOBALS } from 'storybook/internal/core-events'
+import { Copy } from '../motion/Studio'
+import AppIcon from '@/components/common/AppIcon'
+import { desktop, mobile, type ComponentEntry } from './componentEntries'
+import { docHref, storyHref } from './links'
+import './handbook.css'
 
-// Each entry pairs an actual Storybook route with its scenario and boundary.
-const desktop = [
-  ['default', '按钮', '提交表单', '不承担导航', '禁用或加载时不重复提交', 'ActionButton'],
-  ['input', '输入框', '录入片名', '敏感字段改用密码框', '失焦后保留输入，错误状态可识别', 'MovieTitleField'],
-  ['password', '密码框', '输入账户密码', '不记录明文事件', '显隐切换不丢失内容', 'PasswordInput'],
-  ['checkbox', '按集记录进度', '开启剧集进度记录', '互斥选项改用单选', '再次激活可取消', 'EpisodeToggle'],
-  [
-    'radio',
-    '海报圆角单选',
-    '选择海报圆角',
-    '不表达多选',
-    '方向键切换后只有一个选中值',
-    'PosterCornerSetting',
-  ],
-  ['switch', '想看置顶', '置顶或取消置顶', '不用于需确认的操作', '开与关的状态能被读屏识别', 'PinButton'],
-  [
-    'select',
-    '选择器',
-    '提交一个类别',
-    '不用于执行命令',
-    '退出不改变原值，重新展开定位到选中项',
-    'CustomSelect',
-  ],
-  ['dropdown', '首页筛选与排序', '筛选或排序影视', '不替代字段选择', '选择一项只派发一次操作', 'Home'],
-  ['tooltip', '侧栏悬停提示', '解释控件含义', '重要信息不能仅靠悬停', '移开后收起，不拦截原操作', 'Sidebar'],
-  [
-    'dialog',
-    '放弃修改弹窗',
-    '离开前确认是否放弃修改',
-    '普通通知改用轻提示',
-    'Esc 只关闭顶层，焦点返回到触发控件',
-    'DiscardMovieDialog',
-  ],
-  ['toast', '轻提示', '告知保存结果', '不承载强制决策', '普通提示礼貌播报，错误立即播报', 'Toast'],
-  [
-    'sidebar',
-    '侧边栏',
-    '切换片库模块',
-    '不放页面内的表单选项',
-    '路由切换后当前页面高亮',
-    'Sidebar + MemoryRouter',
-  ],
-  ['tabs', '观看状态切换', '改变观看状态', '不建立深层页面栈', '切换后仅一个状态激活', 'WatchStatusSwitcher'],
-  [
-    'context-menu',
-    '右键菜单',
-    '操作当前影片',
-    '不作为唯一操作入口',
-    '菜单贴近边缘时仍可见，Esc 还原焦点',
-    'ContextMenu',
-  ],
-  [
-    'window-controls',
-    '窗口控制',
-    '管理 Windows 窗口',
-    '不在 macOS 复用该组按键',
-    '最大化和还原切换，模拟关闭不退出浏览器',
-    'TitleBar + 内存窗口',
-  ],
-]
-const mobile = [
-  [
-    'button',
-    '添加影片按钮',
-    '提交表单',
-    '不替代开关',
-    '触摸后滑出取消，再轻触一次，检查按压回弹。',
-    'MainActivity.kt · Action',
-  ],
-  [
-    'text-field',
-    '影片标题输入框',
-    '录入片名',
-    '不用于枚举选项',
-    '输入长片名和中文组合文字，核对软键盘遮挡。',
-    'Forms.kt · Field',
-  ],
-  [
-    'checkbox',
-    '分段选择',
-    '切换状态',
-    '不用于多选',
-    '选择想看、在看、已看完，核对单选状态。',
-    'MainActivity.kt · Segments',
-  ],
-  [
-    'switch',
-    '自动下载开关',
-    '控制自动下载',
-    '不触发立即安装',
-    '点击文字和开关，确认每次仅切换一次。',
-    'Account.kt · WifiDownloadSetting',
-  ],
-  [
-    'top-app-bar',
-    '顶部返回栏',
-    '返回上级页面',
-    '不替代全局导航',
-    '检查返回按钮的触摸范围和标题居中。',
-    'MainActivity.kt · Bar',
-  ],
-  [
-    'bottom-navigation',
-    '底部导航',
-    '切换一级页面',
-    '不承载二级返回',
-    '切换影院、追剧、日记和我的，核对选中图标和触觉。',
-    'MainActivity.kt · HomeTabDock',
-  ],
-  [
-    'bottom-sheet',
-    '排序弹层',
-    '选择排序条件',
-    '不用于长表单',
-    '选择排序条件，下滑或返回关闭。',
-    'Cinema.kt · SortSheet',
-  ],
-  [
-    'dialog',
-    '更新弹窗',
-    '提示应用更新',
-    '不用于普通成功通知',
-    '检查稍后提醒、跳过此版和关闭行为。预览不下载安装包。',
-    'UpdateDialog.kt · UpdateDialogContent',
-  ],
-  [
-    'snackbar',
-    '空片库',
-    '引导首次添加',
-    '不用于加载失败',
-    '检查空片库文案、字号缩放和添加入口。',
-    'HomeDesign.kt · HomeEmptyLibrary',
-  ],
-  [
-    'list',
-    '个人中心列表项',
-    '打开设置或清单',
-    '不用于多选',
-    '核对列表项间距、图标和整行点击范围。',
-    'Account.kt · Option',
-  ],
-  [
-    'card',
-    '最近观看卡片',
-    '查看最近观看',
-    '不替代播放页',
-    '检查无海报时的占位和观看进度。',
-    'HomeDesign.kt · HomeRecentCard',
-  ],
-  [
-    'floating-action-button',
-    '底部添加按钮',
-    '添加影视',
-    '不用于次要操作',
-    '检查底部添加按钮位置、按压回弹和系统手势区。',
-    'MainActivity.kt · HomeTabDock',
-  ],
-]
-export function Handbook({ android = false }: { android?: boolean }) {
-  const rows = android ? mobile : desktop
-  const [i, select] = useState(0)
-  const [slug, title, use, avoid, check, source] = rows[i]
+const buttonStates = {
+  default: '默认状态',
+  disabled: '禁用',
+  loading: '加载中',
+  danger: '危险操作',
+  focused: '聚焦',
+}
+
+function storyId(slug: string, android: boolean, variant: string) {
   const section = android
     ? '03-android｜移动端组件-components-原生规范'
-    : i
-      ? '02-desktop｜桌面端组件-controls-控件'
-      : '02-desktop｜桌面端组件-button-按钮'
-  const href = './?path=/story/' + encodeURIComponent(section + '--' + slug)
-  const fields = [
-    ['功能定义', title + ' · ' + source],
-    ['使用场景', use],
-    ['不适用场景', avoid],
+    : slug === 'default'
+      ? '02-desktop｜桌面端组件-button-按钮'
+      : '02-desktop｜桌面端组件-controls-控件'
+  return section + '--' + (slug === 'default' ? variant : slug)
+}
+
+type Selection = { entry: ComponentEntry; android: boolean }
+
+function Preview({
+  entry,
+  android,
+  variant,
+  onVariant,
+}: Selection & {
+  variant: string
+  onVariant: (value: string) => void
+}) {
+  const { channel } = useContext(DocsContext)
+  const [theme, setTheme] = useState<string>(
+    () => channel.last(GLOBALS_UPDATED)?.[0]?.globals.theme ?? 'light',
+  )
+  useEffect(() => {
+    const sync = ({ globals }: { globals: { theme?: string } }) => {
+      if (globals.theme) setTheme(globals.theme)
+    }
+    channel.on(UPDATE_GLOBALS, sync)
+    return () => {
+      channel.off(UPDATE_GLOBALS, sync)
+    }
+  }, [channel])
+  const [revision, reset] = useState(0)
+  const id = storyId(entry.slug, android, variant)
+  const query = new URLSearchParams({
+    id,
+    viewMode: 'story',
+    handbook: '1',
+    globals: 'theme:' + theme,
+  })
+  const tall = android
+    ? ['dialog', 'bottom-sheet', 'snackbar'].includes(entry.slug)
+    : ['dropdown', 'context-menu', 'sidebar', 'tooltip'].includes(entry.slug)
+  return (
+    <div className="hb-preview">
+      <div className="hb-bar">
+        {entry.slug === 'default' ? (
+          <select aria-label="按钮状态" value={variant} onChange={(event) => onVariant(event.target.value)}>
+            {Object.entries(buttonStates).map(([slug, label]) => (
+              <option key={slug} value={slug}>
+                {label}
+              </option>
+            ))}
+          </select>
+        ) : (
+          <span>{theme === 'system' ? '跟随系统' : '交互演示'}</span>
+        )}
+        <div role="group" aria-label="预览主题">
+          <button aria-pressed={theme === 'light'} onClick={() => setTheme('light')}>
+            <AppIcon name="sun" />
+            浅色
+          </button>
+          <button aria-pressed={theme === 'dark'} onClick={() => setTheme('dark')}>
+            <AppIcon name="moon" />
+            深色
+          </button>
+        </div>
+        <button
+          onClick={() => {
+            onVariant('default')
+            reset(revision + 1)
+          }}
+          aria-label="重置示例"
+          title="重置示例"
+        >
+          <svg
+            width="16"
+            height="16"
+            viewBox="0 0 16 16"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="1.4"
+            aria-hidden="true"
+          >
+            <path d="M2 2v5h5M2 7a6 6 0 1 1 1 4" />
+          </svg>
+        </button>
+      </div>
+      <iframe
+        key={query.toString() + revision}
+        title={entry.title + '交互演示'}
+        src={'./iframe.html?' + query}
+        height={tall ? 480 : android || entry.slug === 'dialog' ? 320 : 216}
+      />
+    </div>
+  )
+}
+
+const tabs = ['使用指南', '实现与样式', '交互验收']
+function Guidance({ entry, android }: Selection) {
+  const [active, select] = useState(0)
+  const id = useId()
+  const tablist = useRef<HTMLDivElement>(null)
+  const { title, use, avoid, check, source, tryIt } = entry
+  const groups = [
     [
-      '视觉规范',
-      android
-        ? 'PianKeTheme，尺寸按 dp，字号按 sp；网页演示复用 tokens.json 的 Android 值'
-        : '继承应用 CSS，浅色和深色分别核对',
-    ],
-    ['状态', '默认、激活与取消。禁用、加载和错误以示例实际支持为准'],
-    [
-      '触发',
-      android
-        ? '触摸或无障碍操作；网页演示可用指针与键盘复演'
-        : '指针或键盘。影片菜单支持右键与组合键',
-    ],
-    ['行为与反馈', check],
-    [
-      '动效',
-      android
-        ? '核对 CinemaMotion 和 PressFeedback，未定义参数待确认'
-        : '浮层参考进入 180 ms、退出 120 ms，具体以组件样式为准',
-    ],
-    ['触觉', android ? '待设备验证与设计确认' : '无'],
-    ['异常和边界', '检查快速重复、操作中断、长文案及窄视口'],
-    [
-      '平台差异',
-      android
-        ? '网页为 React 交互演示，原生画面以模拟器截图为准；原生手势和系统栏在设备验收'
-        : '浏览器无系统窗口权限，桌面行为需在 Electron 验证',
+      ['功能定义', entry.definition],
+      ['使用场景', use],
+      ['不适用场景', avoid],
+      ['操作步骤', tryIt],
+      [
+        '状态',
+        android
+          ? '在完整示例的「控件」中修改初始参数，核对最近操作。'
+          : '切换浅色和深色，核对默认、悬停与键盘聚焦状态。',
+      ],
     ],
     [
-      '交互演示',
-      <a href={href} target="_top">
-        打开{title}示例
-      </a>,
+      [
+        '实现代码',
+        <div className="hb-file">
+          <code>{source}</code>
+          <code>{entry.file}</code>
+          <Copy key={entry.file} text={entry.file} label="复制路径" />
+        </div>,
+      ],
+      [
+        '视觉规范',
+        android
+          ? 'PianKeTheme 使用 dp 表示尺寸、sp 表示字号。网页演示读取 Android 设计变量。'
+          : '直接继承 App 的组件样式与主题变量。打开完整示例，在「代码」面板查看调用。',
+      ],
+      [
+        '动效',
+        android
+          ? '在设备上核对 CinemaMotion 与 PressFeedback，未定义参数待确认。'
+          : '浮层参考进入 180 ms、退出 120 ms。以组件实际样式为准。',
+      ],
+      [
+        '平台差异',
+        android
+          ? '完整示例提供 Kotlin 调用及原生截图。修改 Compose 后需重新生成截图并核对网页演示。'
+          : '浏览器只记录窗口事件。系统窗口行为需要在 Electron 中核对。',
+      ],
+      ['Figma 设计稿', '待确认'],
     ],
-    ['实现代码', source + (android ? ' · 示例页提供 Kotlin 片段' : ' · 从示例代码面板查看调用')],
-    ['验收标准', check],
-    ['Figma 设计稿', '待确认'],
+    [
+      [
+        '触发',
+        android ? '轻触或使用无障碍操作，网页可用指针和键盘试用。' : '用指针和键盘分别操作，检查焦点路径。',
+      ],
+      ['行为与反馈', tryIt],
+      ['验收标准', check],
+      ['异常和边界', '检查快速重复操作、中途中断、长文案与窄视口。'],
+      ['触觉', android ? '在真机检查系统返回、触觉与 TalkBack 播报。' : '无'],
+    ],
   ]
   return (
-    <section>
-      <label>
-        选择组件　
-        <select className="pk-control" value={i} onChange={(e) => select(+e.target.value)}>
-          {rows.map((row, j) => (
-            <option key={row[0]} value={j}>
-              {row[1]}
-            </option>
+    <>
+      <div className="hb-tabs" role="tablist" ref={tablist} aria-label={title + '文档'}>
+        {tabs.map((label, index) => (
+          <button
+            key={label}
+            role="tab"
+            id={id + index}
+            aria-selected={index === active}
+            tabIndex={index === active ? 0 : -1}
+            aria-controls={id + 'panel'}
+            onClick={() => select(index)}
+            onKeyDown={(event) => {
+              const next = new Map([
+                ['ArrowLeft', (index + tabs.length - 1) % tabs.length],
+                ['ArrowRight', (index + 1) % tabs.length],
+                ['Home', 0],
+                ['End', tabs.length - 1],
+              ]).get(event.key)
+              if (next === undefined) return
+              event.preventDefault()
+              select(next)
+              tablist.current?.querySelectorAll('button')[next].focus()
+            }}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+      <div role="tabpanel" id={id + 'panel'} aria-labelledby={id + active} tabIndex={0}>
+        <dl className="hb-fields">
+          {groups[active].map(([label, value]) => (
+            <div key={String(label)}>
+              <dt>{label}</dt>
+              <dd>{value}</dd>
+            </div>
           ))}
-        </select>
-      </label>
-      <table>
-        <tbody>
-          {fields.map(([label, value]) => (
-            <tr key={String(label)}>
-              <th scope="row">{label}</th>
-              <td>{value}</td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </section>
+        </dl>
+        {!android && entry.slug === 'default' && active === 2 && (
+          <p className="hb-warning">
+            浅色主题已知限制　主按钮在 --bg-deep 上悬停时，文字 #A85400 与背景 #F4E7D5 的对比度约为
+            4.38∶1，低于 4.5∶1 目标，待设计确认。
+          </p>
+        )}
+      </div>
+    </>
+  )
+}
+
+export function Handbook({ android = false }: { android?: boolean }) {
+  const rows = android ? mobile : desktop
+  const [selected, choose] = useState(rows[0].slug)
+  const [search, setSearch] = useState('')
+  const [variant, setVariant] = useState('default')
+  const input = useRef<HTMLInputElement>(null)
+  const term = search.trim().toLowerCase()
+  const matches = rows.filter((row) =>
+    [row.title, row.slug, row.group, row.use, row.source, row.file].some((value) =>
+      value.toLowerCase().includes(term),
+    ),
+  )
+  const current = matches.find((row) => row.slug === selected) ?? matches[0]
+  const groups = Array.from(new Set(matches.map((row) => row.group)))
+  return (
+    <article className="ds-page ds-handbook sb-unstyled">
+      <header className="ds-doc-head">
+        <div>
+          <p className="ds-eyebrow">{android ? '03 / 原生验收' : '02 / 组件来源'}</p>
+          <h1 className="ds-title">{android ? '移动端组件' : '桌面端组件'}</h1>
+          <p className="ds-lead">
+            {android
+              ? '用 React 演示 Android 交互。完整示例提供 Compose 原生截图和 Kotlin 调用。'
+              : '试用片刻 App 的 React 组件。打开完整示例可调节参数、查看代码和操作记录。'}
+          </p>
+        </div>
+        <nav className="ds-doc-links" aria-label="切换平台">
+          <a
+            target="_top"
+            href={docHref(
+              android ? '02-桌面端组件-00-组件来源--使用文档' : '03-移动端组件-00-原生验收--使用文档',
+            )}
+          >
+            {android ? '桌面端组件' : '移动端组件'} →
+          </a>
+        </nav>
+      </header>
+      <div className="hb-layout">
+        <div className="hb-directory">
+          <label className="hb-search">
+            <AppIcon name="search" />
+            <input
+              type="search"
+              ref={input}
+              aria-label="搜索组件"
+              placeholder="搜索名称或源码"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+            />
+          </label>
+          <span className="hb-count" role="status">
+            {term ? '匹配 ' + matches.length + ' / ' + rows.length : '全部 ' + rows.length + ' 项'}
+          </span>
+          {current && (
+            <>
+              <select
+                aria-label="选择组件"
+                value={current.slug}
+                onChange={(event) => choose(event.target.value)}
+              >
+                {matches.map((row) => (
+                  <option key={row.slug} value={row.slug}>
+                    {row.title}
+                  </option>
+                ))}
+              </select>
+              <nav aria-label="组件目录">
+                {groups.map((group) => (
+                  <div key={group}>
+                    <strong>{group}</strong>
+                    {matches
+                      .filter((row) => row.group === group)
+                      .map((row) => (
+                        <button
+                          key={row.slug}
+                          aria-current={row === current ? 'true' : undefined}
+                          onClick={() => choose(row.slug)}
+                          onKeyDown={(event) => {
+                            if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return
+                            event.preventDefault()
+                            const buttons = event.currentTarget.closest('nav')!.querySelectorAll('button')
+                            const index = Array.from(buttons).indexOf(event.currentTarget)
+                            buttons[
+                              (index + (event.key === 'ArrowDown' ? 1 : -1) + buttons.length) % buttons.length
+                            ].focus()
+                          }}
+                        >
+                          {row.title}
+                          {row === current && <AppIcon name="chevronRight" />}
+                        </button>
+                      ))}
+                  </div>
+                ))}
+              </nav>
+            </>
+          )}
+        </div>
+        {current ? (
+          <section className="hb-detail">
+            <div className="hb-heading">
+              <div>
+                <h2>{current.title}</h2>
+                <code>{current.source}</code>
+              </div>
+              <a
+                href={storyHref(storyId(current.slug, android, variant))}
+                aria-label={'打开完整示例 · ' + current.title}
+                target="_top"
+              >
+                打开完整示例 <span aria-hidden="true">↗</span>
+              </a>
+            </div>
+            <Preview entry={current} android={android} variant={variant} onVariant={setVariant} />
+            <Guidance entry={current} android={android} />
+          </section>
+        ) : (
+          <div className="hb-empty">
+            <h2>没有找到匹配的组件</h2>
+            <button
+              onClick={() => {
+                setSearch('')
+                input.current?.focus()
+              }}
+            >
+              清空搜索
+            </button>
+          </div>
+        )}
+      </div>
+      <aside className="hb-note">
+        <strong>{android ? '原生验收' : '演示环境'}</strong>
+        {android
+          ? '在 Android Studio 中选择调试版，打开 DesignPreview.kt 检查原生交互。网页主按钮使用 onBrand 墨色，原生截图保留 Compose 配色。系统返回、触觉及 TalkBack 需在设备上核对。'
+          : '片库使用只读测试数据，账号服务已隔离。窗口按钮只记录本地事件，不会关闭浏览器。'}
+      </aside>
+    </article>
   )
 }

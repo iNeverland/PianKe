@@ -43,6 +43,20 @@ export function AndroidStoryFrame({
   event: string
   children: ReactNode
 }) {
+  const demo = (
+    <section className="ak-demo" aria-label="交互演示">
+      <div className="ak-phone">
+        <div className="ak-phone-content">{children}</div>
+      </div>
+      <p className="ak-event" role="status">
+        最近操作：{event}
+      </p>
+    </section>
+  )
+  // The handbook embeds this story and provides its own heading and guidance.
+  if (new URLSearchParams(location.search).has('handbook')) {
+    return <main className="ak-page ak-embedded">{demo}</main>
+  }
   const usage = nativeUsage(component)
   const launch =
     'adb -e shell am start -W -f 0x18000000 -n com.pianke.app.debug/com.pianke.app.DesignPreviewActivity --es scene ' +
@@ -57,18 +71,12 @@ export function AndroidStoryFrame({
         </p>
       </header>
       <div className="ak-layout">
-        <section className="ak-demo" aria-label="交互演示">
-          <div className="ak-phone">
-            <div className="ak-phone-content">{children}</div>
-          </div>
-          <p className="ak-event" role="status">
-            最近操作：{event}
-          </p>
-        </section>
+        {demo}
         <aside className="ak-reference" aria-label="原生对照与说明">
           <h2>原生渲染对照</h2>
           <p className="ak-note">
-            下方画面来自当前 Compose 实现，在 Android 模拟器中生成；随工具栏主题显示浅色或深色。它用于核对真实渲染与设备行为。
+            下方画面来自当前 Compose 实现，在 Android
+            模拟器中生成；随工具栏主题显示浅色或深色。它用于核对真实渲染与设备行为。
           </p>
           <figure className="native-preview">
             {(['light', 'dark'] as const).map((theme) => (
@@ -91,8 +99,8 @@ export function AndroidStoryFrame({
           <h2>交互验收</h2>
           <p>{check}</p>
           <p className="ak-note">
-            网页组件以 React 复演 Compose 的视觉、状态与事件，属于交互模拟；系统返回、触觉与 TalkBack 仍需在 Android
-            设备上复核。
+            网页组件以 React 复演 Compose 的视觉、状态与事件，属于交互模拟；系统返回、触觉与 TalkBack 仍需在
+            Android 设备上复核。
           </p>
           <details className="ak-details">
             <summary>设备启动命令</summary>

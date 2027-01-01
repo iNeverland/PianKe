@@ -1,6 +1,6 @@
 import { chromium } from 'playwright'
 import { preview } from 'vite'
-import { readFileSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import assert from 'node:assert/strict'
 const stories = Object.values(JSON.parse(readFileSync('storybook-static/index.json', 'utf8')).entries).filter(
@@ -389,18 +389,85 @@ try {
       )
     }
     if (entry.title.endsWith('00 组件来源') || entry.title.endsWith('00 原生验收')) {
-      const picker = page.getByLabel('选择组件')
-      await picker.waitFor()
-      const count = await picker.locator('option').count()
-      assert.equal(count, entry.title.startsWith('02') ? 15 : 12)
+      const desktop = entry.title.startsWith('02')
+      const handbook = page.locator('.ds-handbook')
+      const search = handbook.getByRole('searchbox', { name: '搜索组件' })
+      await search.waitFor()
+      const items = handbook.locator('nav[aria-label="组件目录"] button')
+      const count = desktop ? 15 : 12
+      assert.equal(await items.count(), count)
+      const frame = handbook.frameLocator('iframe')
+      const action = frame.getByRole('button', { name: '添加影片' })
+      await action.waitFor()
+      await handbook.getByRole('button', { name: '深色' }).click()
+      await frame.locator('html[data-theme="dark"]').waitFor()
+      await action.waitFor()
+      if (desktop) {
+        const variants = handbook.getByLabel('按钮状态')
+        for (const slug of ['disabled', 'loading', 'danger', 'focused', 'default']) {
+          await variants.selectOption(slug)
+          const id = new URL(await handbook.locator('iframe').getAttribute('src'), base).searchParams.get(
+            'id',
+          )
+          assert(id.endsWith('--' + slug) && stories.some((story) => story.id === id))
+          assert.equal(
+            await handbook.getByRole('link', { name: /打开完整示例/ }).getAttribute('href'),
+            './?path=/story/' + encodeURIComponent(id),
+          )
+          await frame.getByRole('button').first().waitFor()
+          if (slug === 'disabled') assert(await action.isDisabled())
+        }
+      }
+      await items.first().focus()
+      await page.keyboard.press('ArrowDown')
+      assert(await items.nth(1).evaluate((el) => el === document.activeElement))
+      const tabs = handbook.getByRole('tab')
+      await tabs.nth(1).click()
+      const ids = new Set()
       for (let index = 0; index < count; index++) {
-        await picker.selectOption({ index })
-        const href = await page.getByRole('link', { name: /打开.+示例/ }).getAttribute('href')
+        await items.nth(index).click()
+        const link = handbook.getByRole('link', { name: /打开完整示例/ })
+        const href = await link.getAttribute('href')
+        const id = decodeURIComponent(href.split('/story/')[1])
         assert(
-          stories.some((x) => x.id === decodeURIComponent(href.split('/story/')[1])),
+          stories.some((x) => x.id === id),
           href,
         )
+        const file = await handbook.locator('.hb-file code').last().innerText()
+        assert(existsSync(file), file)
+        ids.add(id)
+        const previewUrl = new URL(await handbook.locator('iframe').getAttribute('src'), base)
+        assert.equal(previewUrl.searchParams.get('id'), id)
+        await frame.locator('#storybook-root > *').first().waitFor()
       }
+      assert.equal(ids.size, count)
+      await search.fill(desktop ? 'movietitlefield' : '影片标题')
+      assert.equal(await items.count(), 1)
+      const field = frame.getByRole('textbox').first()
+      await field.fill('片刻')
+      await handbook.getByRole('button', { name: '重置示例' }).click()
+      await field.waitFor()
+      assert.equal(await field.inputValue(), '')
+      await tabs.first().click()
+      await page.keyboard.press('ArrowRight')
+      assert.equal(await tabs.nth(1).getAttribute('aria-selected'), 'true')
+      assert.match(await handbook.getByRole('tabpanel').innerText(), desktop ? /MovieTitleField/ : /Forms.kt/)
+      await checkCopy(
+        handbook.getByRole('button', { name: '复制路径' }),
+        handbook.locator('.hb-file code').last(),
+        desktop ? 'MovieFormControls' : 'Forms.kt',
+      )
+      await tabs.last().click()
+      assert.match(await handbook.getByRole('tabpanel').innerText(), /验收标准/)
+      await search.fill('无此组件')
+      await handbook.getByText('没有找到匹配的组件').waitFor()
+      await handbook.getByRole('button', { name: '清空搜索' }).click()
+      assert.equal(await items.count(), count)
+      await page.setViewportSize({ width: 375, height: 810 })
+      await handbook.getByLabel('选择组件').selectOption('dialog')
+      assert.equal(await handbook.evaluate((el) => el.scrollWidth <= el.clientWidth + 1), true)
+      assert((await handbook.locator('iframe').getAttribute('title')).includes('弹窗'))
+      await page.setViewportSize({ width: 1280, height: 720 })
     }
     if (entry.title.endsWith('00 片刻设计系统')) {
       await page.locator('#storybook-docs .ds-hero-title').waitFor()
@@ -426,6 +493,15 @@ try {
         throw e
       })
   }
+  const guide = docs.find((e) => e.title.endsWith('00 组件来源'))
+  await page.goto(base + '/?path=/docs/' + encodeURIComponent(guide.id))
+  const guidePage = page.frameLocator('#storybook-preview-iframe')
+  await guidePage.locator('.hb-preview').waitFor()
+  await page.getByRole('button', { name: '浅色' }).click()
+  await page.getByText('深色', { exact: true }).click()
+  await guidePage.frameLocator('.hb-preview iframe').locator('html[data-theme="dark"]').waitFor()
+  await guidePage.getByRole('link', { name: '打开完整示例 · 按钮' }).click()
+  await guidePage.getByRole('button', { name: '添加影片' }).waitFor()
   const legacyDocs = '05-interaction｜交互规范-02-规范模板-·-弹窗--docs'
   await page.goto(base + '/?path=/docs/' + encodeURIComponent(legacyDocs))
   await page.frameLocator('#storybook-preview-iframe').getByRole('heading', { name: '确认弹窗' }).waitFor()

@@ -153,6 +153,32 @@
   box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.1), 0 24px 60px -18px rgba(0, 0, 0, 0.6);
 }
 
+.ak-page.ak-embedded {
+  padding: 0;
+  display: grid;
+  align-items: center;
+}
+
+.ak-embedded .ak-phone {
+  height: calc(100vh - 44px);
+  border-radius: 0;
+  box-shadow: none;
+}
+
+.ak-embedded .ak-demo-pad {
+  justify-content: safe center;
+}
+
+.ak-embedded .ak-demo-row {
+  justify-content: center;
+  padding-top: 0;
+}
+
+.ak-embedded .ak-event {
+  margin: 8px 0;
+  padding-inline: 8px;
+}
+
 .ak-phone-content {
   display: flex;
   flex-direction: column;
