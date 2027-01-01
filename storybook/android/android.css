@@ -2,7 +2,7 @@
    and dimensions in PressFeedback.kt / CinemaDesign.kt / MovieDesign.kt / HomeDesign.kt. */
 
 .ak-page {
-  --ak-font: "Roboto", "Noto Sans SC", "Noto Sans CJK SC", "Segoe UI", "Microsoft YaHei", sans-serif;
+  --ak-font: var(--font-body);
   --ak-bg: #efeff1;
   --ak-soft: #f5f5f5;
   --ak-surface-highest: #ffffff;

@@ -1,4 +1,5 @@
 import { BrowserWindow, screen } from 'electron';
+import { screenshotFontSheet, screenshotPageOptions } from './windowFonts.js';
 import path from 'path';
 import type { ScreenshotMoviePickerItem } from '../../../shared/types/index.js';
 
@@ -72,9 +73,10 @@ export function startCropWindow(
   });
 
   const html = `<!DOCTYPE html>
-<html><head><meta charset="utf-8"><style>
+<html><head><meta charset="utf-8">${screenshotFontSheet}<style>
 *{margin:0;padding:0;box-sizing:border-box;}
-body{background:#000;overflow:hidden;cursor:crosshair;user-select:none;font-family:'Microsoft YaHei',sans-serif;}
+body{background:#000;overflow:hidden;cursor:crosshair;user-select:none;font-family:"PianKe UI",system-ui,sans-serif;}
+input,button{font-family:inherit}
 #bg{position:fixed;inset:0;object-fit:contain;background:#000;}
 #mask{position:fixed;inset:0;background:rgba(0,0,0,0.35);}
 #sel{position:fixed;border:2px solid #ff8000;box-shadow:0 0 0 9999px rgba(0,0,0,0.35);display:none;}
@@ -96,7 +98,7 @@ body{background:#000;overflow:hidden;cursor:crosshair;user-select:none;font-fami
 </div>
 </body></html>`;
 
-  cropWindow.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(html)}`);
+  cropWindow.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(html)}`, screenshotPageOptions());
   cropWindow.once('ready-to-show', () => {
     cropWindow?.show();
     cropWindow?.focus();

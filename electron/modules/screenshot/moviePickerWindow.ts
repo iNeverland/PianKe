@@ -1,4 +1,5 @@
 import { BrowserWindow, screen } from 'electron';
+import { screenshotFontSheet, screenshotPageOptions } from './windowFonts.js';
 import path from 'path';
 import type { ScreenshotMoviePickerItem } from '../../../shared/types/index.js';
 
@@ -28,10 +29,11 @@ function getPickerHtml(): string {
   return `<!DOCTYPE html>
 <html>
 <head>
-  <meta charset="utf-8">
+  <meta charset="utf-8">${screenshotFontSheet}
   <style>
     *{box-sizing:border-box}
-    html,body{margin:0;width:100%;height:100%;overflow:hidden;background:transparent;font-family:"Microsoft YaHei",Arial,sans-serif;color:#fff}
+    html,body{margin:0;width:100%;height:100%;overflow:hidden;background:transparent;font-family:"PianKe UI",system-ui,sans-serif;color:#fff}
+    input,button{font-family:inherit}
     body{display:flex;align-items:flex-end;justify-content:center;padding:0 18px 0}
     .panel{width:100%;height:220px;background:rgba(18,18,18,.94);border:1px solid rgba(255,255,255,.12);border-radius:14px;padding:10px 16px}
     .top{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;margin-bottom:8px}
@@ -156,7 +158,7 @@ export function showMoviePickerWindow(baseDir: string, movies: ScreenshotMoviePi
   pickerWindow.webContents.once('did-finish-load', reveal);
   pickerWindow.once('ready-to-show', reveal);
   pickerWindow
-    .loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(getPickerHtml())}`)
+    .loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(getPickerHtml())}`, screenshotPageOptions())
     .then(reveal)
     .catch((err) => {
       console.error('[screenshot] movie picker load failed:', err);

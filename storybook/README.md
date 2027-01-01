@@ -1,5 +1,12 @@
 # 片刻设计系统维护指南
 
+## 全局字体
+
+中文使用更纱黑体 UI SC，英文和数字使用 Geist。Android、桌面端和文档共用本地字体，未覆盖的字符由系统回退。代码块沿用等宽字体。
+
+- `PianKe UI` 是打包用的字体族名。常规、半粗、粗体分别对应 400、600、700。Android 使用 `android/app/src/main/res/font` 下的 TTF，桌面端和 Storybook 使用 `public/fonts` 下的 WOFF2，主要网页界面还优先使用 Geist 可变字体。
+- 常规构建直接使用仓库中的字体文件。更新时，将 [SarasaUiSC-TTF-Unhinted-1.0.44.7z](https://github.com/be5invis/Sarasa-Gothic/releases/tag/v1.0.44) 的三个正体文件和该版本的 `LICENSE` 放在同一目录，按 `scripts/build-ui-fonts.py` 中的说明重新生成。保留两份 OFL 许可，更新 Android 原生对照图后运行 `npm run check:storybook`。
+
 ## 组件目录
 
 「组件来源」和「原生验收」共用 `docs/Handbook.tsx`。在目录中按名称、用途或文件路径查找，方向键移动焦点，Enter 选中。可切换预览主题或重置交互，桌面按钮还可选择五种状态。切换主题会重新加载当前示例。「实现与样式」可复制源码路径，「打开完整示例」进入同一示例的独立页面。

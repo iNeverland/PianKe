@@ -18,6 +18,7 @@
       content="default-src 'self' file:; script-src 'self' file: 'unsafe-eval'; style-src 'self' 'unsafe-inline' file:; img-src 'self' file: data: blob: https:; font-src 'self' file: data:; connect-src 'self' file: https://pb.astara.space http://localhost:5173 ws://localhost:5173; object-src 'none'; base-uri 'none'"
     />
     <title>PianKe</title>
+    <link rel="stylesheet" href="/fonts/ui.css" />
     <!-- 主题引导必须是外部脚本：生产 CSP 是 script-src 'self' file:，内联脚本会被拒绝执行（已实测） -->
     <script src="/theme-boot.js"></script>
     <style>
@@ -30,7 +31,7 @@
       body {
         background: #f5f3ed;
         color: #1a1a1a;
-        font-family: var(--font-body, 'Microsoft YaHei UI', 'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', 'Noto Sans SC', system-ui, sans-serif);
+        font-family: var(--font-body, 'PianKe UI', system-ui, sans-serif);
       }
       html[data-theme="dark"] body {
         background: #0c0c0a;

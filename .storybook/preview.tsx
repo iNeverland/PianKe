@@ -8,6 +8,8 @@ import { definePreview } from '@storybook/react-vite'
 import addonA11y from '@storybook/addon-a11y'
 import addonDocs from '@storybook/addon-docs'
 import { localize } from './zh'
+import { create } from 'storybook/theming'
+import tokens from '../storybook/generated/tokens.json'
 
 if (typeof document !== 'undefined') {
   const docs = document.getElementById('storybook-docs')
@@ -58,6 +60,7 @@ export default definePreview({
   ],
   parameters: {
     layout: 'fullscreen',
+    docs: { theme: create({ base: 'light', fontBase: tokens.type.family }) },
     options: { storySort: { method: 'alphabetical' } },
     backgrounds: { disable: true },
     controls: { expanded: true, matchers: { color: /(background|color)$/i } },

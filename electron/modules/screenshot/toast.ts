@@ -1,4 +1,5 @@
 import { BrowserWindow, screen } from 'electron';
+import { screenshotFontSheet, screenshotPageOptions } from './windowFonts.js';
 
 let screenToastWindow: BrowserWindow | null = null;
 let screenToastTimer: NodeJS.Timeout | null = null;
@@ -55,14 +56,14 @@ export function showScreenToast(message: string, duration = 2200): void {
   }
 
   const html = `<!DOCTYPE html>
-<html><head><meta charset="utf-8"><style>
+<html><head><meta charset="utf-8">${screenshotFontSheet}<style>
 *{box-sizing:border-box}
-html,body{margin:0;width:100%;height:100%;overflow:hidden;background:transparent;font-family:'Microsoft YaHei',sans-serif}
+html,body{margin:0;width:100%;height:100%;overflow:hidden;background:transparent;font-family:"PianKe UI",system-ui,sans-serif}
 body{display:flex;align-items:center;justify-content:center}
 .toast{max-width:100%;height:44px;display:flex;align-items:center;justify-content:center;padding:0 22px;border-radius:22px;background:rgba(20,20,20,.88);color:#fff;font-size:14px;font-weight:600;white-space:nowrap}
 </style></head><body><div class="toast">${escapeHtml(text)}</div></body></html>`;
 
-  screenToastWindow.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(html)}`);
+  screenToastWindow.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(html)}`, screenshotPageOptions());
   screenToastWindow.once('ready-to-show', () => {
     screenToastWindow?.showInactive();
   });

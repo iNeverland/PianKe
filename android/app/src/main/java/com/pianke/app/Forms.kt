@@ -13,7 +13,6 @@ import androidx.compose.ui.draw.*
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.*
@@ -58,12 +57,12 @@ private fun formInputLook(): FormInputLook {
     return if (light) FormInputLook(
         light = true, text = LightInk, secondary = LightBody, muted = LightMuted, accent = LightAccentText,
         background = LightCard, radius = 16.dp, height = 56.dp,
-        style = TextStyle(fontFamily = FontFamily.SansSerif, fontWeight = FontWeight.Normal,
+        style = TextStyle(fontFamily = PianKeFont, fontWeight = FontWeight.Normal,
             fontSize = 14.sp, lineHeight = 22.sp, letterSpacing = 0.sp)
     ) else FormInputLook(
         light = false, text = MovieTextPrimary, secondary = MovieTextSecondary, muted = MovieTextMuted,
         accent = MovieAccentText, background = soft.copy(alpha = .70f), radius = 12.dp, height = 44.dp,
-        style = TextStyle(fontFamily = FontFamily.SansSerif, fontWeight = FontWeight.Medium,
+        style = TextStyle(fontFamily = PianKeFont, fontWeight = FontWeight.Medium,
             fontSize = 15.sp, lineHeight = 22.sp, letterSpacing = 0.sp)
     )
 }
@@ -146,7 +145,7 @@ fun Field(title: String, value: String, modifier: Modifier = Modifier, multi: Bo
     val hPad = if (look.light) 16.dp else 14.dp
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Text(title, color = if (focused) look.accent else look.secondary, maxLines = 2,
-            style = TextStyle(fontFamily = FontFamily.SansSerif, fontWeight = FontWeight.Medium,
+            style = TextStyle(fontFamily = PianKeFont, fontWeight = FontWeight.Medium,
                 fontSize = 12.sp, lineHeight = 18.sp, letterSpacing = 0.sp))
         BasicTextField(value, update, Modifier.fillMaxWidth().formInputSurface(look)
             .semantics { contentDescription = title },
@@ -202,7 +201,7 @@ fun DateField(label: String, date: String, change: (String) -> Unit) {
     val hPad = if (look.light) 16.dp else 14.dp
     Column(Modifier.fillMaxWidth().clickable(onClick = { open = true }), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Text(label, color = look.secondary, maxLines = 2,
-            style = TextStyle(fontFamily = FontFamily.SansSerif, fontWeight = FontWeight.Medium,
+            style = TextStyle(fontFamily = PianKeFont, fontWeight = FontWeight.Medium,
                 fontSize = 12.sp, lineHeight = 18.sp, letterSpacing = 0.sp))
         Row(Modifier.fillMaxWidth().formInputSurface(look).height(look.height).padding(start = hPad, end = hPad),
             verticalAlignment = Alignment.CenterVertically) {

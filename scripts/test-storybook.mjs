@@ -497,6 +497,19 @@ try {
   await page.goto(base + '/?path=/docs/' + encodeURIComponent(guide.id))
   const guidePage = page.frameLocator('#storybook-preview-iframe')
   await guidePage.locator('.hb-preview').waitFor()
+  for (const label of [page.getByPlaceholder('搜索组件'), guidePage.locator('.ds-title')]) {
+    const loaded = await label.evaluate(async (element) => {
+      const family = getComputedStyle(element).fontFamily
+      const faces = await Promise.all(
+        [400, 600, 700].map((weight) => document.fonts.load(weight + ' 16px ' + family, '片刻 PianKe 2026')),
+      )
+      return faces.map((row) => row.map((face) => face.family.replace(/["']/g, '')))
+    })
+    for (const row of loaded) {
+      assert(row.includes('PianKe UI'), 'Missing Chinese font: ' + row)
+      assert(row.includes('Geist Variable'), 'Missing Latin font: ' + row)
+    }
+  }
   await page.getByRole('button', { name: '浅色' }).click()
   await page.getByText('深色', { exact: true }).click()
   await guidePage.frameLocator('.hb-preview iframe').locator('html[data-theme="dark"]').waitFor()

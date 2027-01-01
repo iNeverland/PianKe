@@ -10,6 +10,7 @@ import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Density
@@ -56,11 +57,23 @@ internal fun posterColumns(widthDp: Float, fontScale: Float): Int {
     }
 }
 
+// Static faces combine Sarasa UI SC and Geist even on devices before Android 10.
+internal val PianKeFont = FontFamily(
+    Font(R.font.pianke_ui_regular, FontWeight.Normal),
+    Font(R.font.pianke_ui_semibold, FontWeight.SemiBold),
+    Font(R.font.pianke_ui_bold, FontWeight.Bold)
+)
+
 private fun type(size: Int, height: Int, weight: FontWeight = FontWeight.Normal) =
-    TextStyle(fontFamily = FontFamily.SansSerif,fontWeight = weight,fontSize = size.sp,
+    TextStyle(fontFamily = PianKeFont,fontWeight = weight,fontSize = size.sp,
         lineHeight = height.sp,letterSpacing = 0.sp)
 
+private val defaults = Typography()
 internal val cinemaType = Typography(
+    displayLarge = defaults.displayLarge.copy(fontFamily = PianKeFont),
+    displayMedium = defaults.displayMedium.copy(fontFamily = PianKeFont),
+    displaySmall = defaults.displaySmall.copy(fontFamily = PianKeFont),
+    headlineLarge = defaults.headlineLarge.copy(fontFamily = PianKeFont),
     headlineMedium = type(28,36,FontWeight.Bold),
     headlineSmall = type(24,32,FontWeight.Medium),
     titleLarge = type(20,28,FontWeight.Medium),

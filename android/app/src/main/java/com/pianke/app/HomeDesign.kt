@@ -46,7 +46,6 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -330,13 +329,13 @@ private fun HomeHeroSection(
                     Row(verticalAlignment = Alignment.Bottom) {
                         Text(
                             film.title, color = Color.White, fontSize = 20.sp, lineHeight = 28.sp,
-                            fontWeight = FontWeight.Bold, fontFamily = FontFamily.SansSerif, maxLines = 1
+                            fontWeight = FontWeight.Bold, fontFamily = PianKeFont, maxLines = 1
                         )
                         if (film.original.isNotBlank() && !film.original.equals(film.title, ignoreCase = true)) {
                             Spacer(Modifier.width(8.dp))
                             Text(
                                 film.original, color = Color.White, fontSize = 13.sp, lineHeight = 20.sp,
-                                fontWeight = FontWeight.Medium, fontFamily = FontFamily.SansSerif,
+                                fontWeight = FontWeight.Medium, fontFamily = PianKeFont,
                                 maxLines = 1, overflow = TextOverflow.Ellipsis,
                                 modifier = Modifier.padding(bottom = 2.dp).weight(1f, fill = false)
                             )
@@ -354,7 +353,7 @@ private fun HomeHeroSection(
                             Spacer(Modifier.width(4.dp))
                             Text(
                                 ratingText(film.rating), color = Color.White, fontSize = 13.sp, lineHeight = 20.sp,
-                                fontWeight = FontWeight.Medium, fontFamily = FontFamily.SansSerif
+                                fontWeight = FontWeight.Medium, fontFamily = PianKeFont
                             )
                             if (meta.isNotBlank()) Spacer(Modifier.width(7.dp))
                         }
@@ -362,7 +361,7 @@ private fun HomeHeroSection(
                             Text(
                                 (if (film.rating > 0) "·  " else "") + meta, color = Color.White.copy(alpha = .92f),
                                 fontSize = 12.sp, lineHeight = 18.sp, fontWeight = FontWeight.Normal,
-                                fontFamily = FontFamily.SansSerif, maxLines = 1
+                                fontFamily = PianKeFont, maxLines = 1
                             )
                         }
                     }
@@ -411,7 +410,7 @@ private fun HomeCategoryBar(
                 ) {
                     Text(
                         title, Modifier.padding(horizontal = 2.dp), color = if (active) HomeAccentText else HomeMuted, fontSize = 16.sp, lineHeight = 24.sp,
-                        fontWeight = FontWeight.Medium, fontFamily = FontFamily.SansSerif, maxLines = 1
+                        fontWeight = FontWeight.Medium, fontFamily = PianKeFont, maxLines = 1
                     )
                     Spacer(Modifier.height(5.dp))
                     if (active) Box(Modifier.width(20.dp).height(3.5.dp).background(HomeAccent, RoundedCornerShape(2.dp)))
@@ -444,7 +443,7 @@ private fun HomeRecentSection(
         Box(Modifier.fillMaxWidth().heightIn(min = 28.dp)) {
             Text(
                 "最近观看", color = HomeInk, fontSize = 20.sp, lineHeight = 28.sp,
-                fontWeight = FontWeight.Bold, fontFamily = FontFamily.SansSerif,
+                fontWeight = FontWeight.Bold, fontFamily = PianKeFont,
                 modifier = Modifier.align(Alignment.CenterStart).padding(start = pageMargin).semantics { heading() }
             )
             Row(
@@ -454,7 +453,7 @@ private fun HomeRecentSection(
                     ),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text("查看全部", Modifier.centerLabel("查看全部", 12.sp), color = HomeMuted, fontSize = 12.sp, lineHeight = 18.sp, fontFamily = FontFamily.SansSerif)
+                Text("查看全部", Modifier.centerLabel("查看全部", 12.sp), color = HomeMuted, fontSize = 12.sp, lineHeight = 18.sp, fontFamily = PianKeFont)
                 Spacer(Modifier.width(4.dp))
                 Icon(UiIcon.ChevronRight, null, Modifier.size(16.dp), HomeMuted)
             }
@@ -466,7 +465,7 @@ private fun HomeRecentSection(
                     Modifier.fillMaxWidth().height(104.dp).clip(RoundedCornerShape(12.dp)).background(HomeArtworkBase),
                     contentAlignment = Alignment.Center
                 ) {
-                    Text("还没有最近观看记录", color = HomeMuted, fontSize = 12.sp, lineHeight = 18.sp, fontFamily = FontFamily.SansSerif)
+                    Text("还没有最近观看记录", color = HomeMuted, fontSize = 12.sp, lineHeight = 18.sp, fontFamily = PianKeFont)
                 }
             }
         } else {
@@ -498,7 +497,7 @@ internal fun HomeRecentCard(film: Film, image: String, onClick: () -> Unit) {
             Column(Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(start = 11.dp, end = 11.dp, bottom = 10.5.dp)) {
                 Text(
                     homeProgressText(film), color = Color.White, fontSize = 12.sp, lineHeight = 18.sp,
-                    fontFamily = FontFamily.SansSerif, maxLines = 1
+                    fontFamily = PianKeFont, maxLines = 1
                 )
                 Spacer(Modifier.height(6.dp))
                 val fraction = homeProgressFraction(film)
@@ -514,7 +513,7 @@ internal fun HomeRecentCard(film: Film, image: String, onClick: () -> Unit) {
         Spacer(Modifier.height(6.dp))
         Text(
             film.title, color = HomeInk, fontSize = 13.sp, lineHeight = 20.sp,
-            fontWeight = FontWeight.Medium, fontFamily = FontFamily.SansSerif, maxLines = 1, overflow = TextOverflow.Ellipsis
+            fontWeight = FontWeight.Medium, fontFamily = PianKeFont, maxLines = 1, overflow = TextOverflow.Ellipsis
         )
     }
 }
@@ -529,10 +528,10 @@ private fun HomeLibraryHeading(
         ) {
             Text(
                 "全部影视", color = HomeInk, fontSize = 20.sp, lineHeight = 28.sp,
-                fontWeight = FontWeight.Bold, fontFamily = FontFamily.SansSerif, modifier = Modifier.semantics { heading() }
+                fontWeight = FontWeight.Bold, fontFamily = PianKeFont, modifier = Modifier.semantics { heading() }
             )
             Spacer(Modifier.width(8.dp))
-            Text("$count 部", color = HomeMuted, fontSize = 13.sp, lineHeight = 20.sp, fontWeight = FontWeight.Medium, fontFamily = FontFamily.SansSerif)
+            Text("$count 部", color = HomeMuted, fontSize = 13.sp, lineHeight = 20.sp, fontWeight = FontWeight.Medium, fontFamily = PianKeFont)
         }
         Box(
             Modifier.align(Alignment.CenterEnd).padding(end = 8.dp).size(44.dp, 28.dp)
@@ -596,7 +595,7 @@ private fun HomePosterCard(film: Film, rounded: Boolean, modifier: Modifier = Mo
                     Spacer(Modifier.width(2.dp))
                     Text(
                         ratingText(film.rating), color = Color.White, fontSize = 13.sp, lineHeight = 20.sp,
-                        fontWeight = FontWeight.Medium, fontFamily = FontFamily.SansSerif, maxLines = 1
+                        fontWeight = FontWeight.Medium, fontFamily = PianKeFont, maxLines = 1
                     )
                 }
             }
@@ -604,7 +603,7 @@ private fun HomePosterCard(film: Film, rounded: Boolean, modifier: Modifier = Mo
         Spacer(Modifier.height(6.dp))
         Text(
             film.title, color = HomeInk, fontSize = 13.sp, lineHeight = 20.sp, fontWeight = FontWeight.Medium,
-            fontFamily = FontFamily.SansSerif, maxLines = 1, overflow = TextOverflow.Ellipsis
+            fontFamily = PianKeFont, maxLines = 1, overflow = TextOverflow.Ellipsis
         )
         Spacer(Modifier.height(1.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -612,7 +611,7 @@ private fun HomePosterCard(film: Film, rounded: Boolean, modifier: Modifier = Mo
             Spacer(Modifier.width(5.dp))
             Text(
                 "${film.status}  ·  ${film.type}", color = HomeMuted, fontSize = 12.sp, lineHeight = 18.sp,
-                fontFamily = FontFamily.SansSerif, maxLines = 1, overflow = TextOverflow.Ellipsis
+                fontFamily = PianKeFont, maxLines = 1, overflow = TextOverflow.Ellipsis
             )
         }
     }
@@ -625,13 +624,13 @@ private fun HomeNoResults(reset: () -> Unit) {
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         Icon(UiIcon.Film, null, Modifier.size(36.dp), HomeMuted.copy(alpha = .55f))
-        Text("没有符合筛选条件的影视", color = HomeMuted, fontSize = 14.sp, lineHeight = 22.sp, fontFamily = FontFamily.SansSerif)
+        Text("没有符合筛选条件的影视", color = HomeMuted, fontSize = 14.sp, lineHeight = 22.sp, fontFamily = PianKeFont)
         Box(
             Modifier.clip(RoundedCornerShape(16.dp)).background(HomeAccent).clickable(
                 role = Role.Button, onClick = reset
             ).padding(horizontal = 20.dp, vertical = 10.dp)
         ) {
-            Text("清除筛选", color = Color.White, fontSize = 14.sp, lineHeight = 22.sp, fontWeight = FontWeight.Medium, fontFamily = FontFamily.SansSerif)
+            Text("清除筛选", color = Color.White, fontSize = 14.sp, lineHeight = 22.sp, fontWeight = FontWeight.Medium, fontFamily = PianKeFont)
         }
     }
 }
@@ -647,8 +646,8 @@ internal fun HomeEmptyLibrary(add: () -> Unit) {
             contentAlignment = Alignment.Center
         ) { Icon(UiIcon.Clapperboard, null, Modifier.size(38.dp), HomeAccent) }
         Spacer(Modifier.height(4.dp))
-        Text("影院里还没有影视", color = HomeInk, fontSize = 20.sp, lineHeight = 28.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.SansSerif)
-        Text("把想看和看过的作品收藏在这里", color = HomeMuted, fontSize = 14.sp, lineHeight = 22.sp, fontFamily = FontFamily.SansSerif)
+        Text("影院里还没有影视", color = HomeInk, fontSize = 20.sp, lineHeight = 28.sp, fontWeight = FontWeight.Bold, fontFamily = PianKeFont)
+        Text("把想看和看过的作品收藏在这里", color = HomeMuted, fontSize = 14.sp, lineHeight = 22.sp, fontFamily = PianKeFont)
         Spacer(Modifier.height(4.dp))
         Row(
             Modifier.height(52.dp).clip(RoundedCornerShape(16.dp)).background(HomeAccent).clickable(
@@ -658,7 +657,7 @@ internal fun HomeEmptyLibrary(add: () -> Unit) {
         ) {
             Icon(UiIcon.Plus, null, Modifier.size(22.dp), Color.White)
             Spacer(Modifier.width(8.dp))
-            Text("添加第一部影视", Modifier.centerLabel("添加第一部影视", 16.sp), color = Color.White, fontSize = 16.sp, lineHeight = 24.sp, fontWeight = FontWeight.Medium, fontFamily = FontFamily.SansSerif)
+            Text("添加第一部影视", Modifier.centerLabel("添加第一部影视", 16.sp), color = Color.White, fontSize = 16.sp, lineHeight = 24.sp, fontWeight = FontWeight.Medium, fontFamily = PianKeFont)
         }
     }
 }

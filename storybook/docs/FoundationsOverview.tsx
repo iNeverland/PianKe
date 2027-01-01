@@ -85,7 +85,7 @@ export function FoundationsOverview() {
           <p className="ds-eyebrow">01 / 基础规范</p>
           <h1 className="ds-title">颜色与排版</h1>
           <p className="ds-lead">
-            中文优先使用平台字体，数字使用 Geist。浅色主题中，桌面端使用暖白纸张背景，移动端使用浅灰背景；品牌橙承担实体强调，小号文字使用更深的强调文字色。
+            中文使用更纱黑体 UI SC，英文和数字使用 Geist。浅色主题中，桌面端使用暖白纸张背景，移动端使用浅灰背景。品牌橙用于强调，小号文字使用更深的强调色。
           </p>
         </div>
         <nav className="ds-doc-links" aria-label="相关实时示例">
@@ -189,8 +189,8 @@ export function FoundationsOverview() {
       <section id="ds-typography" className="ds-section">
         <SectionHead
           eyebrow="03 / 字体与字阶"
-          title="中文优先，数字有节奏"
-          description="界面优先共享一套字形度量，让中文与拉丁字母看起来来自同一条基线。"
+          title="更纱黑体 UI SC 与 Geist"
+          description="片名与正文使用更纱黑体，英文片名、年份、集数和评分使用 Geist。代码示例保留等宽字体。"
         />
         <div className="ds-type-panel">
           <div className="ds-type-sample">

@@ -15,7 +15,6 @@ import androidx.compose.ui.*
 import androidx.compose.ui.draw.*
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.*
@@ -354,7 +353,7 @@ internal fun BoxScope.HomeTabDock(tab: Int, dark: Boolean, onTab: (Int) -> Unit,
                             Icon(icons[i], null, Modifier.size(24.dp * k), tint = if (selected) HomeAccent else HomeBody)
                             Spacer(Modifier.height(1.dp * k))
                             Text(title, color = if (selected) HomeAccentText else HomeBody, fontSize = (12f * k).sp,
-                                lineHeight = (18f * k).sp, fontWeight = FontWeight.Normal, fontFamily = FontFamily.SansSerif, maxLines = 1)
+                                lineHeight = (18f * k).sp, fontWeight = FontWeight.Normal, fontFamily = PianKeFont, maxLines = 1)
                         }
                     }
                     }

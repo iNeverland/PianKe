@@ -69,7 +69,6 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -96,7 +95,7 @@ private fun MovieText(
         text = text, modifier = modifier.centerLabel(text, size.sp), color = color, maxLines = maxLines, overflow = overflow,
         textAlign = textAlign,
         style = TextStyle(
-            fontFamily = FontFamily.SansSerif, fontWeight = weight, fontSize = size.sp,
+            fontFamily = PianKeFont, fontWeight = weight, fontSize = size.sp,
             lineHeight = line.sp, letterSpacing = 0.sp
         )
     )
@@ -255,7 +254,7 @@ private fun DetailHero(vm: PianKe, f: Film, p: MoviePalette) {
                     BasicText(
                         text = f.title.ifBlank { "未命名影片" },
                         modifier = Modifier.weight(1f, fill = false),
-                        style = TextStyle(color = MovieTextPrimary, fontFamily = FontFamily.SansSerif,
+                        style = TextStyle(color = MovieTextPrimary, fontFamily = PianKeFont,
                             fontWeight = FontWeight.Bold, lineHeight = 1.25.em, letterSpacing = 0.sp),
                         autoSize = DetailTitleSize(compact), maxLines = 2, overflow = TextOverflow.Ellipsis
                     )
@@ -415,7 +414,7 @@ private fun IntroSection(f: Film, p: MoviePalette) {
             overflow = TextOverflow.Ellipsis,
             onTextLayout = { if (!expanded) overflow = it.hasVisualOverflow },
             style = TextStyle(
-                fontFamily = FontFamily.SansSerif, fontWeight = FontWeight.Normal,
+                fontFamily = PianKeFont, fontWeight = FontWeight.Normal,
                 fontSize = 16.sp, lineHeight = 26.sp, letterSpacing = 0.sp
             )
         )

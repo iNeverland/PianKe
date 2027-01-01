@@ -55,7 +55,6 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
@@ -92,7 +91,7 @@ private fun editStyle(dark: Boolean, p: MoviePalette): EditStyle = if (dark) Edi
     accentText = MovieAccentText, chipBg = p.surface2, chipText = MovieTextPrimary,
     selectedBg = MovieTextPrimary, selectedText = MovieOnBright,
     inputBg = p.surface.copy(alpha = .70f), inputRadius = 12.dp, inputHeight = 44.dp, inputPadH = 14.dp,
-    inputTextStyle = TextStyle(fontFamily = FontFamily.SansSerif, fontWeight = FontWeight.Medium,
+    inputTextStyle = TextStyle(fontFamily = PianKeFont, fontWeight = FontWeight.Medium,
         fontSize = 15.sp, lineHeight = 22.sp, letterSpacing = 0.sp),
     shadowInputs = false, borderSoft = p.borderSoft, backBg = p.surface2, posterBorder = p.borderSoft
 ) else EditStyle(
@@ -100,7 +99,7 @@ private fun editStyle(dark: Boolean, p: MoviePalette): EditStyle = if (dark) Edi
     accentText = LightAccentText, chipBg = LightSurface, chipText = LightInk,
     selectedBg = LightAccentSoft, selectedText = LightAccentText,
     inputBg = LightCard, inputRadius = 16.dp, inputHeight = 56.dp, inputPadH = 16.dp,
-    inputTextStyle = TextStyle(fontFamily = FontFamily.SansSerif, fontWeight = FontWeight.Normal,
+    inputTextStyle = TextStyle(fontFamily = PianKeFont, fontWeight = FontWeight.Normal,
         fontSize = 14.sp, lineHeight = 22.sp, letterSpacing = 0.sp),
     shadowInputs = true, borderSoft = LightBorder, backBg = LightSurface, posterBorder = LightBorder
 )
@@ -110,7 +109,7 @@ internal fun EText(text: String, size: Int, line: Int, color: Color, weight: Fon
                   modifier: Modifier = Modifier, maxLines: Int = Int.MAX_VALUE,
                   align: TextAlign = TextAlign.Start) {
     Text(text, modifier.centerLabel(text, size.sp), color = color, maxLines = maxLines, overflow = TextOverflow.Ellipsis, textAlign = align,
-        style = TextStyle(fontFamily = FontFamily.SansSerif, fontWeight = weight, fontSize = size.sp,
+        style = TextStyle(fontFamily = PianKeFont, fontWeight = weight, fontSize = size.sp,
             lineHeight = line.sp, letterSpacing = 0.sp))
 }
 

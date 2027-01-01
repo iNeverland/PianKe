@@ -3,6 +3,7 @@ import { resolve } from 'node:path'
 
 export default defineMain({
   stories: ['../storybook/**/*.mdx', '../storybook/**/*.stories.tsx'],
+  staticDirs: [{ from: '../public/fonts', to: '/fonts' }],
   addons: ['@storybook/addon-a11y', '@storybook/addon-docs'],
   framework: {
     name: '@storybook/react-vite',

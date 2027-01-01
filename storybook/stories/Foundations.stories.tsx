@@ -97,7 +97,7 @@ function TypographyDemo() {
     <main className="pk">
       <small>01 / 字体排版</small>
       <h1>观影日记 2026</h1>
-      <p>中文使用系统字体，数字可使用 Geist。移动端的字号与行高随系统字体缩放。</p>
+      <p>中文使用更纱黑体 UI SC，英文和数字使用 Geist。移动端的字号与行高随系统字体缩放。</p>
       <Values data={tokens.type} />
       <h2>移动端 · 中号正文</h2>
       <p>

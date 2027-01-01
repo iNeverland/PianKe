@@ -34,7 +34,7 @@
       "bodyLine": { "value": 22 }
     },
     "type": {
-      "family": { "value": "var(--font-cjk), 'Geist Variable', system-ui, sans-serif" },
+      "family": { "value": "'Geist Variable', 'PianKe UI', 'Microsoft YaHei UI', 'PingFang SC', system-ui, sans-serif" },
       "lineHeight": { "value": 1.5 },
       "buttonSize": { "value": "14px" },
       "buttonWeight": { "value": 600 }

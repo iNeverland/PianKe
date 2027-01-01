@@ -41,7 +41,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
@@ -179,7 +178,7 @@ private fun PhotoStampField(value: String, modifier: Modifier = Modifier, onChan
         modifier = modifier.height(56.dp).shadow(InputShadowElevation, shape, clip = false, ambientColor = photoShadowColor, spotColor = photoShadowColor)
             .clip(shape).background(photoCard).padding(horizontal = 8.dp),
         singleLine = true, maxLines = 1,
-        textStyle = TextStyle(fontFamily = FontFamily.SansSerif, fontWeight = FontWeight.Normal,
+        textStyle = TextStyle(fontFamily = PianKeFont, fontWeight = FontWeight.Normal,
             fontSize = 14.sp, lineHeight = 22.sp, color = photoInk, textAlign = TextAlign.Center),
         cursorBrush = SolidColor(MovieAccent),
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
@@ -230,7 +229,7 @@ private fun PhotoSearchField(hint: String, value: String, change: (String) -> Un
         modifier = Modifier.fillMaxWidth().height(48.dp).clip(RoundedCornerShape(16.dp)).background(photoSurface)
             .padding(horizontal = 14.dp),
         singleLine = true, maxLines = 1,
-        textStyle = TextStyle(fontFamily = FontFamily.SansSerif, fontWeight = FontWeight.Normal,
+        textStyle = TextStyle(fontFamily = PianKeFont, fontWeight = FontWeight.Normal,
             fontSize = 14.sp, lineHeight = 22.sp, color = photoInk),
         cursorBrush = SolidColor(MovieAccent),
         decorationBox = { inner ->

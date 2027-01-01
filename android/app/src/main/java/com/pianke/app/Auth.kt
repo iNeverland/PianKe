@@ -73,7 +73,6 @@ import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
@@ -762,13 +761,13 @@ private fun AuthLayout(
                 Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp)) {
                     Text(
                         title, color = AuthInk, fontSize = 32.sp, lineHeight = 42.sp,
-                        fontWeight = FontWeight.Bold, fontFamily = FontFamily.SansSerif, maxLines = 1,
+                        fontWeight = FontWeight.Bold, fontFamily = PianKeFont, maxLines = 1,
                         modifier = Modifier.authEntry(reveal, 585f, 18f)
                     )
                     Spacer(Modifier.height(8.dp))
                     Text(
                         subtitle, color = AuthBody, fontSize = 14.sp, lineHeight = 22.sp,
-                        fontWeight = FontWeight.Normal, fontFamily = FontFamily.SansSerif,
+                        fontWeight = FontWeight.Normal, fontFamily = PianKeFont,
                         modifier = Modifier.authEntry(reveal, 670f, 14f)
                     )
                     Spacer(Modifier.height(32.dp))
@@ -789,7 +788,7 @@ private fun AuthLayout(
 private fun AuthFooter(prefix: String?, action: String, onClick: () -> Unit) {
     Row(verticalAlignment = Alignment.CenterVertically) {
         if (prefix != null) {
-            Text(prefix, color = AuthPlaceholder, fontSize = 14.sp, lineHeight = 22.sp, fontFamily = FontFamily.SansSerif)
+            Text(prefix, color = AuthPlaceholder, fontSize = 14.sp, lineHeight = 22.sp, fontFamily = PianKeFont)
             Spacer(Modifier.width(4.dp))
         }
         AuthLink(action, AuthAccent, onClick)
@@ -800,7 +799,7 @@ private fun AuthFooter(prefix: String?, action: String, onClick: () -> Unit) {
 private fun AuthLink(text: String, color: Color, onClick: () -> Unit) {
     Text(
         text, color = color, fontSize = 14.sp, lineHeight = 22.sp,
-        fontFamily = FontFamily.SansSerif, maxLines = 1,
+        fontFamily = PianKeFont, maxLines = 1,
         modifier = Modifier.clip(RoundedCornerShape(4.dp)).clickable(
             role = Role.Button,
             onClick = onClick
@@ -812,13 +811,13 @@ private fun AuthLink(text: String, color: Color, onClick: () -> Unit) {
 private fun AuthFieldLabel(text: String) {
     Text(
         text, color = AuthBody, fontSize = 13.sp, lineHeight = 20.sp,
-        fontWeight = FontWeight.Medium, fontFamily = FontFamily.SansSerif, maxLines = 1
+        fontWeight = FontWeight.Medium, fontFamily = PianKeFont, maxLines = 1
     )
 }
 
 @Composable
 private fun AuthHelper(text: String) {
-    Text(text, color = AuthPlaceholder, fontSize = 12.sp, lineHeight = 18.sp, fontFamily = FontFamily.SansSerif)
+    Text(text, color = AuthPlaceholder, fontSize = 12.sp, lineHeight = 18.sp, fontFamily = PianKeFont)
 }
 
 @Composable
@@ -864,12 +863,12 @@ private fun AuthInputBox(
     ) {
         Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
             if (value.isEmpty()) {
-                Text(placeholder, color = AuthPlaceholder, fontSize = 14.sp, lineHeight = 22.sp, fontFamily = FontFamily.SansSerif, maxLines = 1)
+                Text(placeholder, color = AuthPlaceholder, fontSize = 14.sp, lineHeight = 22.sp, fontFamily = PianKeFont, maxLines = 1)
             }
             BasicTextField(
                 value = value, onValueChange = onValueChange, modifier = Modifier.fillMaxWidth(), enabled = enabled,
                 singleLine = true,
-                textStyle = TextStyle(color = AuthInk, fontSize = 14.sp, lineHeight = 22.sp, fontFamily = FontFamily.SansSerif),
+                textStyle = TextStyle(color = AuthInk, fontSize = 14.sp, lineHeight = 22.sp, fontFamily = PianKeFont),
                 cursorBrush = SolidColor(AuthPrimary),
                 visualTransformation = if (secret && !reveal) PasswordVisualTransformation() else VisualTransformation.None,
                 keyboardOptions = KeyboardOptions(
@@ -921,7 +920,7 @@ private fun AuthCodeButton(cooldown: Int, sending: Boolean, enabled: Boolean, on
                 else -> "发送验证码"
             },
             color = if (ready) AuthAccent else AuthPlaceholder,
-            fontSize = 13.sp, lineHeight = 20.sp, fontWeight = FontWeight.Medium, fontFamily = FontFamily.SansSerif, maxLines = 1
+            fontSize = 13.sp, lineHeight = 20.sp, fontWeight = FontWeight.Medium, fontFamily = PianKeFont, maxLines = 1
         )
     }
 }
@@ -946,7 +945,7 @@ private fun AuthPrimaryButton(
         if (loading) {
             CircularProgressIndicator(Modifier.size(20.dp), color = Color.White, strokeWidth = 2.dp)
         } else {
-            Text(text, color = Color.White, fontSize = 16.sp, lineHeight = 24.sp, fontWeight = FontWeight.Medium, fontFamily = FontFamily.SansSerif, maxLines = 1)
+            Text(text, color = Color.White, fontSize = 16.sp, lineHeight = 24.sp, fontWeight = FontWeight.Medium, fontFamily = PianKeFont, maxLines = 1)
         }
     }
 }
@@ -1058,12 +1057,12 @@ private fun AuthIntroStage(
             Spacer(Modifier.height((15f * k).dp))
             Text(
                 "片刻", color = Color.White, fontSize = (32f * k).sp, lineHeight = (50f * k).sp,
-                fontWeight = FontWeight.SemiBold, letterSpacing = (.96f * k).sp, fontFamily = FontFamily.SansSerif
+                fontWeight = FontWeight.SemiBold, letterSpacing = (.96f * k).sp, fontFamily = PianKeFont
             )
             Spacer(Modifier.height((30f * k).dp))
             Text(
                 "记录每一刻的观影时光", color = Color.White, fontSize = (20f * k).sp, lineHeight = (22f * k).sp,
-                fontWeight = FontWeight.Medium, fontFamily = FontFamily.SansSerif, textAlign = TextAlign.Center
+                fontWeight = FontWeight.Medium, fontFamily = PianKeFont, textAlign = TextAlign.Center
             )
         }
         if (shadowAlpha > 0f) {
@@ -1081,7 +1080,7 @@ private fun AuthIntroStage(
         ) {
             Text(
                 "滑动开始", color = AuthInk, fontSize = (17f * k).sp, lineHeight = (24f * k).sp,
-                fontWeight = FontWeight.SemiBold, letterSpacing = (.85f * k).sp, fontFamily = FontFamily.SansSerif,
+                fontWeight = FontWeight.SemiBold, letterSpacing = (.85f * k).sp, fontFamily = PianKeFont,
                 modifier = Modifier.graphicsLayer {
                     alpha = 1f - hintHide
                     translationX = (-10f * k * hintHide).dp.toPx()
@@ -1149,7 +1148,7 @@ internal fun AuthAvatarSheet(
             ) {
                 Text(
                     "选择头像", color = AuthInk, fontSize = 20.sp, lineHeight = 28.sp,
-                    fontWeight = FontWeight.Bold, fontFamily = FontFamily.SansSerif,
+                    fontWeight = FontWeight.Bold, fontFamily = PianKeFont,
                     modifier = Modifier.weight(1f)
                 )
                 Box(
@@ -1220,6 +1219,6 @@ private fun AuthSheetButton(text: String, background: Color, foreground: Color, 
             ),
         contentAlignment = Alignment.Center
     ) {
-        Text(text, color = foreground, fontSize = 14.sp, lineHeight = 22.sp, fontFamily = FontFamily.SansSerif)
+        Text(text, color = foreground, fontSize = 14.sp, lineHeight = 22.sp, fontFamily = PianKeFont)
     }
 }

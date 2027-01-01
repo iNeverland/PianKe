@@ -52,11 +52,10 @@ body {
 
 /* ═══ CSS 字体变量 ═══ */
 :root {
-  /* 中文界面的中英混排优先共用一套字形度量。独立数字继续使用 Geist。 */
-  --font-cjk: 'Microsoft YaHei UI', 'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', 'Noto Sans SC';
+  /* 数字与西文用 Geist，中文用本地 PianKe UI 中的更纱黑体。 */
   --font-display: var(--font-body);
   --font-ui: var(--font-body);
-  --font-number: 'Geist Variable', var(--font-body);
+  --font-number: var(--font-body);
   --line-height-control: 1.4;
 }
 
